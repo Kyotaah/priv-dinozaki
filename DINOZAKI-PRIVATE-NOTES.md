@@ -79,7 +79,7 @@ Private releases must be signed with one stable key so Android accepts them as u
 - Actions secret `KEYSTORE_PASSWORD`: the keystore and private-key password.
 - Repository variable `SIGNING_CERT_SHA256`: the certificate SHA-256 fingerprint in lowercase hexadecimal without colons.
 
-The workflow verifies the fingerprint before publishing. Keep the keystore and password private; do not commit either into this repository. A release is published only when a pushed tag exactly matches the app version, for example `v1.7.4-dinozaki.4`.
+The workflow verifies the fingerprint before publishing. Keep the keystore and password private; do not commit either into this repository. A release is published only when a pushed tag exactly matches the app version (for example `v1.7.4-dinozaki.4`) or when the owner manually runs the `Сборка APK` workflow with `publish_release=true`. Manual publishing creates the same version tag at the selected workflow commit.
 
 ### One-time install migration warning
 The current GitHub Actions debug APK uses a temporary runner debug-signing key. A release signed with the stable Dinozaki key cannot update that debug install in place. Switching to the stable release channel requires uninstalling the debug build and installing the first signed release, which removes the app's local settings. After that one-time migration, future releases signed with the same key can update the app in place.
