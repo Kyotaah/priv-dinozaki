@@ -1,5 +1,14 @@
 # What's new
 
+## [1.7.4-dinozaki.5] — 2026-12-16
+
+### Updates
+- The existing update checker now looks for releases in the private Dinozaki repository.
+- Downloading and installation remain manual: the app only downloads after you tap Update, and Android asks for installation confirmation.
+- Private repository access is stored encrypted on the device.
+- Background checks only announce a release; they do not download or install it.
+
+
 ## [1.7.4-dinozaki.4] — 2026-12-16
 
 ### Dinozaki XOS Edition
