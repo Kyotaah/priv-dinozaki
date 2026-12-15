@@ -7,14 +7,14 @@ plugins {
 
 android {
     namespace = "com.akira.island"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.dinozaki.island"
         minSdk = 26
         targetSdk = 35
-        versionCode = 54
-        versionName = "1.7.4-dinozaki.1"
+        versionCode = 55
+        versionName = "1.7.4-dinozaki.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
