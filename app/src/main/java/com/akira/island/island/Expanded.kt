@@ -272,41 +272,97 @@ private fun ago(ms: Long): String {
 private fun MediaExpanded(m: MediaInfo, s: IslandSettings, lyrics: Lyrics?, battery: BatteryInfo) {
     val context = LocalContext.current
     val secondaryText = if (s.playerGradient) Color.White.copy(alpha = 0.80f) else Tints.Gray
-    Column {
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val narrow = maxWidth < 260.dp
-            Column {
-                if (narrow && s.showPlayerBattery && battery.level in 0..100) {
-                    Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.End) {
-                        PlayerBattery(battery, percentOnly = false)
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    PlayerArt(m, s, Modifier.size(if (narrow) 44.dp else 60.dp)
-                        .clickable(onClickLabel = tr("Открыть плеер", "Open player")) { Controls.openApp(context, m.pkg) })
-                    Spacer(Modifier.width(if (narrow) 8.dp else 14.dp))
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // Wide cards are used by landscape side-camera mode and large/foldable displays.
+        // Keep artwork and track identity together; put timeline and transport controls in a
+        // second column so the card uses horizontal space instead of becoming excessively tall.
+        val wideLayout = maxWidth >= 420.dp
+        if (wideLayout) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                Row(
+                    Modifier.weight(0.92f),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PlayerArt(m, s, Modifier.size(64.dp)
+                        .clickable(onClickLabel = tr("Открыть плеер", "Open player")) {
+                            Controls.openApp(context, m.pkg)
+                        })
+                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         val titleFit = rememberMarqueeOverflow(m.title)
-                        Text(m.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold.island, maxLines = 1,
-                            onTextLayout = titleFit.onTextLayout, modifier = Modifier.marqueeFade(titleFit).basicMarquee(iterations = Int.MAX_VALUE))
+                        Text(
+                            m.title,
+                            color = Color.White,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.SemiBold.island,
+                            maxLines = 2,
+                            onTextLayout = titleFit.onTextLayout,
+                            modifier = Modifier.marqueeFade(titleFit).basicMarquee(iterations = Int.MAX_VALUE),
+                        )
                         if (m.artist.isNotBlank()) {
-                            Spacer(Modifier.height(3.dp))
-                            Text(m.artist, color = secondaryText, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Spacer(Modifier.height(4.dp))
+                            Text(m.artist, color = secondaryText, fontSize = 14.sp,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                    }
-                    Spacer(Modifier.width(if (narrow) 6.dp else 10.dp))
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (!narrow && s.showPlayerBattery && battery.level in 0..100) {
+                        if (s.showPlayerBattery && battery.level in 0..100) {
+                            Spacer(Modifier.height(7.dp))
                             PlayerBattery(battery, percentOnly = false)
                         }
-                        PlayerIndicator(m, s, Modifier.size(if (narrow) 20.dp else 30.dp, 24.dp))
                     }
                 }
+                Column(
+                    Modifier.weight(1.08f),
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        PlayerIndicator(m, s, Modifier.size(26.dp, 22.dp))
+                    }
+                    MediaTimeline(m, s, lyrics, secondaryText)
+                    Spacer(Modifier.height(4.dp))
+                    MediaControls(m, s.playerGradient)
+                }
+            }
+        } else {
+            Column {
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val narrow = maxWidth < 260.dp
+                    Column {
+                        if (narrow && s.showPlayerBattery && battery.level in 0..100) {
+                            Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.End) {
+                                PlayerBattery(battery, percentOnly = false)
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            PlayerArt(m, s, Modifier.size(if (narrow) 44.dp else 60.dp)
+                                .clickable(onClickLabel = tr("Открыть плеер", "Open player")) { Controls.openApp(context, m.pkg) })
+                            Spacer(Modifier.width(if (narrow) 8.dp else 14.dp))
+                            Column(Modifier.weight(1f)) {
+                                val titleFit = rememberMarqueeOverflow(m.title)
+                                Text(m.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold.island, maxLines = 1,
+                                    onTextLayout = titleFit.onTextLayout, modifier = Modifier.marqueeFade(titleFit).basicMarquee(iterations = Int.MAX_VALUE))
+                                if (m.artist.isNotBlank()) {
+                                    Spacer(Modifier.height(3.dp))
+                                    Text(m.artist, color = secondaryText, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                            Spacer(Modifier.width(if (narrow) 6.dp else 10.dp))
+                            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (!narrow && s.showPlayerBattery && battery.level in 0..100) {
+                                    PlayerBattery(battery, percentOnly = false)
+                                }
+                                PlayerIndicator(m, s, Modifier.size(if (narrow) 20.dp else 30.dp, 24.dp))
+                            }
+                        }
+                    }
+                }
+                MediaTimeline(m, s, lyrics, secondaryText)
+                MediaControls(m, s.playerGradient)
             }
         }
-
-        MediaTimeline(m, s, lyrics, secondaryText)
-        MediaControls(m, s.playerGradient)
     }
 }
 
