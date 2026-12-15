@@ -10,22 +10,16 @@ on:
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
-    inputs:
-      publish_release:
-        description: "Publish a private Dinozaki release for the current app version (requires signing setup)."
-        required: true
-        type: boolean
-        default: false
 
 # Сборка только читает репозиторий: Gradle и его зависимости не получают права на запись.
 # Писать (выпускать релиз) может только отдельная задача ниже, и только на основной ветке или теге.
 permissions:
   contents: read
 
-# The release certificate fingerprint is a public repository variable; CI refuses a mismatched signing key.
+# Отпечаток сертификата, которым подписан остров с 1.6.1. Если секрет подменят другим ключом,
+# сборка остановится: иначе у всех перестали бы ставиться обновления.
 env:
-  # Public SHA-256 fingerprint of the Dinozaki release certificate, configured as a repository variable.
-  SIGNING_CERT_SHA256: ${{ vars.SIGNING_CERT_SHA256 }}
+  SIGNING_CERT_SHA256: c691aa99b1d38518d066066fcb31664374f6a21d65180f7c0565c37a073a12dd
 
 jobs:
   build:
@@ -53,27 +47,16 @@ jobs:
       - name: Install Android 16 SDK
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
-      # Only a version-matching v* tag publishes a private Dinozaki release. Branch pushes remain CI-only.
-      # Release notes are assembled from CHANGELOG.en.md and CHANGELOG.md.
+      # Dinozaki is intentionally private; CI builds and tests only and does not publish releases.
+      # Release signing and distribution can be enabled later by an explicit owner decision.
+      # (или когда пушат тег v*). Описание на двух языках: CHANGELOG.en.md и CHANGELOG.md.
+      # Если релиз этой версии уже есть, push в основную ветку обновляет его описание.
       - name: Версия
         id: ver
-        env:
-          PUBLISH_RELEASE: ${{ inputs.publish_release }}
         run: |
           v=$(grep -oP 'versionName = "\K[0-9A-Za-z.\-]+(?=")' app/build.gradle.kts)
-          tag="v$v"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            if [[ "$GITHUB_REF_NAME" != "$tag" ]]; then
-              echo "::error::Tag $GITHUB_REF_NAME does not match app version $tag"
-              exit 1
-            fi
-            echo "release=true" >> "$GITHUB_OUTPUT"
-          elif [[ "$PUBLISH_RELEASE" == "true" ]]; then
-            echo "release=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "release=false" >> "$GITHUB_OUTPUT"
-          fi
+          echo "tag=v$v" >> "$GITHUB_OUTPUT"
+          echo "release=false" >> "$GITHUB_OUTPUT"
           echo "update=false" >> "$GITHUB_OUTPUT"
 
       # Gradle собирает APK без подписи: ключ ему не нужен, и сторонний код сборки его не увидит
@@ -89,9 +72,9 @@ jobs:
           RELEASE: ${{ steps.ver.outputs.release }}
           UPDATE: ${{ steps.ver.outputs.update }}
         run: |
-          if [[ -z "$KEYSTORE_BASE64" || -z "$KEYSTORE_PASSWORD" || -z "$SIGNING_CERT_SHA256" ]]; then
+          if [[ -z "$KEYSTORE_BASE64" || -z "$KEYSTORE_PASSWORD" ]]; then
             if [[ "$RELEASE" == true || "$UPDATE" == true ]]; then
-              echo "::error::Configure KEYSTORE_BASE64, KEYSTORE_PASSWORD secrets and SIGNING_CERT_SHA256 repository variable before publishing a release."
+              echo "::error::Нет секретов KEYSTORE_BASE64 и KEYSTORE_PASSWORD — релиз без подписи не выпускается"
               exit 1
             fi
             echo "::notice::Секретов с ключом нет (например, pull request из форка) — APK собран, но не подписан и не выложен"
@@ -114,9 +97,9 @@ jobs:
           "$bt/zipalign" -f 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
           "$bt/apksigner" sign --ks "$ks" --ks-type PKCS12 --ks-key-alias island \
             --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD \
-            --out out/Dinozaki.apk "$RUNNER_TEMP/aligned.apk"
+            --out out/DynamicIsland.apk "$RUNNER_TEMP/aligned.apk"
           # Потом — что APK подписан именно им (сертификат не секрет, его видно в логе)
-          certs=$("$bt/apksigner" verify --verbose --print-certs out/Dinozaki.apk)
+          certs=$("$bt/apksigner" verify --verbose --print-certs out/DynamicIsland.apk)
           echo "$certs"
           got=$(awk 'tolower($0) ~ /certificate sha-256 digest:/ {print tolower($NF); exit}' <<<"$certs")
           if [[ "$got" != "$SIGNING_CERT_SHA256" ]]; then
@@ -125,12 +108,12 @@ jobs:
           fi
           echo "signed=true" >> "$GITHUB_OUTPUT"
 
-      # Подписанный APK доступен как короткоживущий CI artifact и как приватный Release asset
+      # Тестовые APK лежат неделю: потом пропадают сами, а версии для всех — в релизах
       - uses: actions/upload-artifact@v4
         if: steps.sign.outputs.signed == 'true'
         with:
-          name: Dinozaki-release-apk
-          path: out/Dinozaki.apk
+          name: DynamicIsland-apk
+          path: out/DynamicIsland.apk
           retention-days: 7
 
   release:
@@ -149,7 +132,7 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: Dinozaki-release-apk
+          name: DynamicIsland-apk
           path: out
 
       - name: Описание релиза из CHANGELOG.en.md и CHANGELOG.md
@@ -159,14 +142,14 @@ jobs:
           {
             cover="app/src/main/res/drawable-nodpi/release${v//./}_player.webp"
             if [[ -f "$cover" ]]; then
-              printf '![Dinozaki %s](https://raw.githubusercontent.com/%s/%s/%s)\n\n' "$v" "$GITHUB_REPOSITORY" "$TAG" "$cover"
+              printf '![Dynamic Island %s](https://raw.githubusercontent.com/%s/%s/%s)\n\n' "$v" "$GITHUB_REPOSITORY" "$TAG" "$cover"
             fi
             echo "## 🇬🇧 English"
             section CHANGELOG.en.md
-            printf '\n**Install:** download `Dinozaki.apk` below and open it on your phone. Android asks you to confirm installation. A new version updates the existing app only when it is signed with the same release key.\n\n---\n\n'
+            printf '\n**Install:** download `DynamicIsland.apk` below and open it on your phone. A new version installs over the old one, your settings are kept. **Coming from 1.6.0 or older:** uninstall the old version first — once, because the app now has a new signing key.\n\n---\n\n'
             echo "## 🇷🇺 Русский"
             section CHANGELOG.md
-            printf '\n**Установка:** скачайте `Dinozaki.apk` ниже и откройте на телефоне. Android попросит подтвердить установку. Новая версия обновляет установленное приложение только при той же подписи.\n'
+            printf '\n**Установка:** скачайте `DynamicIsland.apk` ниже и откройте на телефоне. Новая версия ставится поверх старой, настройки сохраняются. **С версии 1.6.0 и старше:** сначала удалите старую версию — один раз, потому что у приложения новый ключ подписи.\n'
           } > notes.md
           cat notes.md
 
@@ -174,10 +157,10 @@ jobs:
       - name: Релиз
         if: needs.build.outputs.release == 'true'
         run: |
-          gh release create "$TAG" out/Dinozaki.apk -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "Dinozaki $TAG" --notes-file notes.md --latest
+          gh release create "$TAG" out/DynamicIsland.apk -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Dynamic Island $TAG · Динамический остров" --notes-file notes.md --latest
 
       - name: Обновить описание вышедшего релиза
         if: needs.build.outputs.update == 'true'
         run: |
-          gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --notes-file notes.md --title "Dinozaki $TAG"
+          gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --notes-file notes.md --title "Dynamic Island $TAG · Динамический остров"
