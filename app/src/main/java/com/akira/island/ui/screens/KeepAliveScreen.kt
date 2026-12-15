@@ -1,5 +1,6 @@
 package com.akira.island.ui.screens
 
+import android.os.Build
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Lock
@@ -52,11 +53,11 @@ fun KeepAliveScreen(onBack: () -> Unit) {
 
         Group {
             GroupItem(
-                if (Perms.hasAutostart()) Pos.First else Pos.Single, Icons.Rounded.BatteryChargingFull,
+                if (Perms.hasAutostart(context)) Pos.First else Pos.Single, Icons.Rounded.BatteryChargingFull,
                 tr("Батарея без ограничений", "Unrestricted battery"),
                 batteryHint(vendor), onClick = { Perms.openBattery(context) }, color = Tile.Green,
             ) { Status(battery) }
-            if (Perms.hasAutostart()) {
+            if (Perms.hasAutostart(context)) {
                 GroupItem(
                     Pos.Last, Icons.Rounded.RocketLaunch, tr("Автозапуск", "Autostart"),
                     tr("Включите для «Динамического острова» — тогда он запустится сам после перезагрузки и закрытия",
@@ -64,6 +65,12 @@ fun KeepAliveScreen(onBack: () -> Unit) {
                     onClick = { Perms.openAutostart(context) }, color = Tile.Orange,
                 ) { Arrow() }
             }
+        }
+
+        if (vendor == Vendor.TRANSSION) {
+            SectionHeader(if (Build.VERSION.SDK_INT >= 36) tr("XOS 16 · работа в фоне", "XOS 16 · background activity")
+                else tr("Infinix / TECNO · работа в фоне", "Infinix / TECNO · background activity"))
+            InfoText(transsionBackgroundHint(Build.VERSION.SDK_INT >= 36))
         }
 
         SectionHeader(tr("Закрепите в недавних", "Lock it in recent apps"))
@@ -131,3 +138,12 @@ private fun lockHint(v: Vendor): String = when (v) {
             "isn't closed when you clear recent apps.",
     )
 }
+
+
+private fun transsionBackgroundHint(android16: Boolean): String = if (android16) tr(
+    "В XOS 16 откройте Настройки → Управление приложениями → Список приложений → Dinozaki → Батарея. Разрешите работу в фоне и, если такой переключатель есть, выключите «Останавливать приложение при бездействии». Если на вашей прошивке есть Phone Master / Auto-start management, разрешите Dinozaki в автозапуске и Protected apps. Названия и наличие пунктов могут отличаться после обновлений.",
+    "On XOS 16, open Settings → App management → App list → Dinozaki → Battery. Allow background activity and, if shown, turn off “Stop app when idle”. If your build includes Phone Master / Auto-start management, allow Dinozaki in Auto-start and Protected apps. Menu names and availability can vary by update."
+) else tr(
+    "Откройте Настройки → Управление приложениями → Dinozaki → Батарея и разрешите работу в фоне. Если Phone Master / Auto-start management доступен, разрешите Dinozaki в автозапуске и Protected apps. Названия пунктов зависят от версии XOS / HiOS.",
+    "Open Settings → App management → Dinozaki → Battery and allow background activity. If Phone Master / Auto-start management is available, allow Dinozaki in Auto-start and Protected apps. Menu names vary by XOS / HiOS version."
+)
