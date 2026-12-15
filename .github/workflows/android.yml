@@ -37,31 +37,20 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      # Релиз выходит сам, когда в app/build.gradle.kts повышают versionName
+      - name: Install Android 16 SDK
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      # Dinozaki is intentionally private; CI builds and tests only and does not publish releases.
+      # Release signing and distribution can be enabled later by an explicit owner decision.
       # (или когда пушат тег v*). Описание на двух языках: CHANGELOG.en.md и CHANGELOG.md.
       # Если релиз этой версии уже есть, push в основную ветку обновляет его описание.
       - name: Версия
         id: ver
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           v=$(grep -oP 'versionName = "\K[0-9A-Za-z.\-]+(?=")' app/build.gradle.kts)
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then tag="$GITHUB_REF_NAME"; else tag="v$v"; fi
-          # Тег идёт в имя релиза и в команды — только буквы, цифры, точки и дефисы
-          if [[ ! "$tag" =~ ^v[0-9A-Za-z.\-]+$ ]]; then echo "Странный тег: $tag" >&2; exit 1; fi
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          exists=false
-          gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 && exists=true
-          release=false
-          update=false
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            release=true
-          elif [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == "refs/heads/$DEFAULT_BRANCH" ]]; then
-            if [[ "$exists" == true ]]; then update=true; else release=true; fi
-          fi
-          echo "release=$release" >> "$GITHUB_OUTPUT"
-          echo "update=$update" >> "$GITHUB_OUTPUT"
+          echo "tag=v$v" >> "$GITHUB_OUTPUT"
+          echo "release=false" >> "$GITHUB_OUTPUT"
+          echo "update=false" >> "$GITHUB_OUTPUT"
 
       # Gradle собирает APK без подписи: ключ ему не нужен, и сторонний код сборки его не увидит
       - name: Сборка
