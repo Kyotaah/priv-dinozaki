@@ -199,7 +199,7 @@ fun AppInfoScreen(open: (Screen) -> Unit) {
         SectionHeader(tr("Обновления", "Updates"))
         Group {
             GroupToggle(Pos.First, Icons.Rounded.SystemUpdate, tr("Искать обновления", "Check for updates"),
-                tr("Раз в 3 часа смотреть на GitHub, не вышла ли новая версия", "Look on GitHub every 3 hours for a new version"),
+                tr("Раз в 3 часа проверять и заранее скачивать новую версию; установку подтвердит Android", "Check every 3 hours and pre-download new versions; Android asks before installing"),
                 s.autoUpdateCheck, color = Tile.Green) { v ->
                 SettingsRepo.update { copy(autoUpdateCheck = v) }
             }
