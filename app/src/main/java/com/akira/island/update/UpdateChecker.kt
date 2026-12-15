@@ -327,7 +327,7 @@ object UpdateChecker {
             ),
         )
         try {
-            if (conn.responseCode == 404) return null
+            if (conn.responseCode == 404) error("Private repository or published release was not found")
             if (conn.responseCode == 401 || conn.responseCode == 403) {
                 error("Private GitHub access was rejected")
             }
