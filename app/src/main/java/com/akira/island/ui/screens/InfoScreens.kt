@@ -28,7 +28,6 @@ import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,7 +53,6 @@ import com.akira.island.R
 import com.akira.island.core.Tints
 import com.akira.island.core.tr
 import com.akira.island.core.trf
-import com.akira.island.data.SettingsRepo
 import com.akira.island.service.LiveDebug
 import com.akira.island.service.NotifDebug
 import com.akira.island.service.PayDebug
