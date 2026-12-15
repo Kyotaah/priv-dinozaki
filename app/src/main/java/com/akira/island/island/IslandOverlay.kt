@@ -716,7 +716,7 @@ internal fun IslandBody(
     val gradientMedia = (primary as? Act.MediaA)?.m?.takeIf { expanded && s.playerGradient && !calibrating }
     val playerLightActive = gradientMedia != null
     val playerTouch = remember(playerLightActive) { mutableStateOf(PlayerLightTouch()) }
-    val cardRotation = if (s.expandStyle == ExpandStyle.SOFT &&
+    val cardRotation = if (rotation != 0 &&
         (frames.currentState.expanded || frames.targetState.expanded)) rotation else 0
     val waveArtwork = (primary as? Act.MediaA)?.m?.art?.takeIf {
         expanded && !calibrating && s.playerStyle == PlayerStyle.WAVES
@@ -927,7 +927,7 @@ internal fun IslandBody(
                                 Controls.expand(act.expansionTarget)
                             }
                             isExpanded && collapseSwipe(dx, dy, threshold,
-                                if (settings.expandStyle == ExpandStyle.SOFT) rotation else 0) -> {
+                                rotation) -> {
                                 haptic()
                                 Controls.collapse()
                             }
@@ -1016,7 +1016,7 @@ internal fun IslandBody(
                 layout(card.width, card.height) { card.place(0, 0) }
             } else Modifier
             Box(reportWidth.then(contentMotion).then(fitAtCamera)) {
-                if (frame.expanded && s.expandStyle == ExpandStyle.SOFT && rotation != 0) {
+                if (frame.expanded && rotation != 0) {
                     val scroll = rememberScrollState()
                     val inset = cameraInset(s)
                     Box(Modifier.uprightSideCard(rotation).absolutePadding(
