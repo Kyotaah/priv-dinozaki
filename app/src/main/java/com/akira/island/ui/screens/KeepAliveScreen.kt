@@ -131,6 +131,10 @@ private fun lockHint(v: Vendor): String = when (v) {
         "Откройте недавние приложения, нажмите на значок над карточкой «Динамический остров» и выберите «Не закрывать».",
         "Open recent apps, tap the icon above the Dynamic Island card and choose “Keep open”.",
     )
+    Vendor.TRANSSION -> tr(
+        "Откройте недавние приложения. Если над карточкой Dinozaki есть меню рядом с названием приложения, выберите «Закрепить» или «Заблокировать». На некоторых сборках XOS этот пункт отсутствует.",
+        "Open Recents. If a menu appears beside Dinozaki’s app name above its card, choose “Pin” or “Lock”. Some XOS builds do not show this option.",
+    )
     else -> tr(
         "Откройте недавние приложения и потяните карточку «Динамический остров» вниз или зажмите её — " +
             "появится замок. Закреплённое приложение не закрывается, когда вы чистите недавние.",
