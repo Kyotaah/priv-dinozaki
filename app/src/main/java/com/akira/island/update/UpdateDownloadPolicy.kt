@@ -18,18 +18,10 @@ internal object UpdateDownloadPolicy {
         uri.host.equals("api.github.com", ignoreCase = true) &&
             uri.fragment == null && uri.query == null &&
             pieces.size == 6 &&
-            "${pieces[0]}/${pieces[1]}".lowercase() == REPOSITORY &&
-            pieces[2] == "releases" && pieces[3] == "assets" &&
-            pieces[4].toLongOrNull()?.let { it > 0L } == true &&
-            pieces[5].isBlank()
-    } == true || secureUri(value)?.let { uri ->
-        val pieces = uri.path.orEmpty().trim('/').split('/')
-        uri.host.equals("api.github.com", ignoreCase = true) &&
-            uri.fragment == null && uri.query == null &&
-            pieces.size == 5 &&
-            "${pieces[0]}/${pieces[1]}".lowercase() == REPOSITORY &&
-            pieces[2] == "releases" && pieces[3] == "assets" &&
-            pieces[4].toLongOrNull()?.let { it > 0L } == true
+            pieces[0] == "repos" &&
+            "${pieces[1]}/${pieces[2]}".lowercase() == REPOSITORY &&
+            pieces[3] == "releases" && pieces[4] == "assets" &&
+            pieces[5].toLongOrNull()?.let { it > 0L } == true
     } == true
 
     fun isDownloadHop(value: String): Boolean = isReleaseAssetUrl(value) || secureUri(value)?.let {
