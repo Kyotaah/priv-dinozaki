@@ -132,13 +132,6 @@ object UpdateChecker {
         }
         val available = (state.value as? UpdateState.Available)?.release
         if (available != null && download.value is DownloadState.Failed) download.value = DownloadState.Idle
-        if (announce && available != null && readyFile(available, download.value) == null &&
-            download.value !is DownloadState.Running) {
-            // Auto-check can prepare the APK in the background; Android still owns installation confirmation.
-            IslandBus.scope.launch {
-                downloadAndInstall(context.applicationContext, available, installAfterDownload = false)
-            }
-        }
         if (announce && available != null && available.version != announced) {
             announced = available.version
             IslandBus.post(
@@ -201,7 +194,7 @@ object UpdateChecker {
     }
 
     /** Downloads into app-private cache and opens Android's confirmed install flow. */
-    suspend fun downloadAndInstall(context: Context, release: Release, installAfterDownload: Boolean = true) {
+    suspend fun downloadAndInstall(context: Context, release: Release) {
         val url = release.apkUrl
         if (url == DEMO_APK) {
             if (download.value is DownloadState.Running) return
@@ -288,7 +281,7 @@ object UpdateChecker {
             return
         }
         download.value = DownloadState.Ready(file)
-        if (installAfterDownload) install(context, file, release)
+        install(context, file, release)
     }
 
     /** Android owns the final install confirmation. */
