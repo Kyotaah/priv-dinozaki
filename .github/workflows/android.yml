@@ -12,8 +12,7 @@ on:
 permissions:
   contents: read
 
-# Отпечаток сертификата, которым подписан остров с 1.6.1. Если секрет подменят другим ключом,
-# сборка остановится: иначе у всех перестали бы ставиться обновления.
+# The release certificate fingerprint is a public repository variable; CI refuses a mismatched signing key.
 env:
   # Public SHA-256 fingerprint of the Dinozaki release certificate, configured as a repository variable.
   SIGNING_CERT_SHA256: ${{ vars.SIGNING_CERT_SHA256 }}
@@ -44,10 +43,8 @@ jobs:
       - name: Install Android 16 SDK
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
-      # Dinozaki is intentionally private; CI builds and tests only and does not publish releases.
-      # Release signing and distribution can be enabled later by an explicit owner decision.
-      # (или когда пушат тег v*). Описание на двух языках: CHANGELOG.en.md и CHANGELOG.md.
-      # Если релиз этой версии уже есть, push в основную ветку обновляет его описание.
+      # Only a version-matching v* tag publishes a private Dinozaki release. Branch pushes remain CI-only.
+      # Release notes are assembled from CHANGELOG.en.md and CHANGELOG.md.
       - name: Версия
         id: ver
         run: |
@@ -105,7 +102,7 @@ jobs:
             --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD \
             --out out/Dinozaki.apk "$RUNNER_TEMP/aligned.apk"
           # Потом — что APK подписан именно им (сертификат не секрет, его видно в логе)
-          certs=$("$bt/apksigner" verify --verbose --print-certs out/DynamicIsland.apk)
+          certs=$("$bt/apksigner" verify --verbose --print-certs out/Dinozaki.apk)
           echo "$certs"
           got=$(awk 'tolower($0) ~ /certificate sha-256 digest:/ {print tolower($NF); exit}' <<<"$certs")
           if [[ "$got" != "$SIGNING_CERT_SHA256" ]]; then
@@ -114,7 +111,7 @@ jobs:
           fi
           echo "signed=true" >> "$GITHUB_OUTPUT"
 
-      # Тестовые APK лежат неделю: потом пропадают сами, а версии для всех — в релизах
+      # Подписанный APK доступен как короткоживущий CI artifact и как приватный Release asset
       - uses: actions/upload-artifact@v4
         if: steps.sign.outputs.signed == 'true'
         with:
@@ -138,7 +135,7 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: DynamicIsland-apk
+          name: Dinozaki-release-apk
           path: out
 
       - name: Описание релиза из CHANGELOG.en.md и CHANGELOG.md
@@ -169,4 +166,4 @@ jobs:
       - name: Обновить описание вышедшего релиза
         if: needs.build.outputs.update == 'true'
         run: |
-          gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --notes-file notes.md --title "Dynamic Island $TAG · Динамический остров"
+          gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --notes-file notes.md --title "Dinozaki $TAG"
