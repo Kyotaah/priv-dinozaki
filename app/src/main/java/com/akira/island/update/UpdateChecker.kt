@@ -38,7 +38,7 @@ import com.akira.island.security.copyBoundedTo
 import com.akira.island.security.readUtf8Bounded
 import com.akira.island.security.openTrustedHttps
 
-/** Новая версия на GitHub: номер, что изменилось и откуда скачать APK. */
+/** New version in the private Dinozaki repository. */
 data class Release(
     val version: String,
     val notes: String,
@@ -62,19 +62,20 @@ sealed interface DownloadState {
     data class Failed(val message: String) : DownloadState
 }
 
+private class MissingPrivateUpdateAccess : Exception()
+
 /**
- * Обновление из приложения: смотрит последний релиз на GitHub, при новой версии показывает кнопку
- * «Обновить», скачивает APK и открывает системную установку. Подпись у всех сборок одна,
- * поэтому APK ставится поверх.
+ * Checks private GitHub Releases, downloads the matching Dinozaki APK, verifies its package and
+ * signing identity against the installed app, then asks Android's package installer to finish.
  */
 object UpdateChecker {
-    const val REPO = "Arusaky/Dynamic-Island-"
+    const val REPO = "Kyotaah/priv-dinozaki"
     private const val CHECK_EVERY_MS = 3 * 60 * 60 * 1000L
 
     val state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val download = MutableStateFlow<DownloadState>(DownloadState.Idle)
 
-    /** О какой версии остров уже сообщил плашкой — чтобы не повторять каждые 3 часа */
+    /** The release which has already been announced, avoiding repeated island banners. */
     private var announced: String? = null
     private var installation: Job? = null
 
@@ -82,11 +83,19 @@ object UpdateChecker {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName
     }.getOrNull() ?: "0"
 
+    fun hasPrivateAccess(context: Context): Boolean = UpdateTokenStore.hasToken(context)
+
+    fun savePrivateAccess(context: Context, token: String) = UpdateTokenStore.save(context, token)
+
+    fun removePrivateAccess(context: Context) {
+        UpdateTokenStore.clear(context)
+        state.value = UpdateState.Idle
+        download.value = DownloadState.Idle
+    }
+
     /**
-     * [force] — проверка по кнопке: показывает «последняя версия» и ошибки связи.
-     * Фоновая раз в 3 часа молчит, если сети нет или версия, от которой отказались, не изменилась.
-     * [announce] — проверка из службы острова: о новой версии сообщает плашка на острове
-     * (нажатие открывает приложение с кнопкой «Обновить»).
+     * [force] checks on demand. Background checks are rate-limited and stay quiet when offline
+     * or when the configured GitHub token has been removed.
      */
     suspend fun check(context: Context, force: Boolean, announce: Boolean = false) {
         val s = SettingsRepo.current
@@ -95,25 +104,33 @@ object UpdateChecker {
         if (state.value is UpdateState.Checking) return
         state.value = UpdateState.Checking
         val result = try {
-            Result.success(withContext(Dispatchers.IO) { fetchLatest() })
+            Result.success(withContext(Dispatchers.IO) { fetchLatest(context.applicationContext) })
         } catch (cancel: CancellationException) {
             state.value = UpdateState.Idle
             throw cancel
-        } catch (error: Exception) { Result.failure(error) }
-        // Без связи проверка не считается: повторим при следующей возможности, а не через 3 часа
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
+        // An unsuccessful request is not cached: retry when connectivity or credentials are fixed.
         if (result.isSuccess) SettingsRepo.update { copy(lastUpdateCheck = now) }
         val release = result.getOrNull()
         state.value = when {
-            result.isFailure -> if (force) UpdateState.Error(
-                tr("Нет связи с GitHub. Проверьте интернет и попробуйте ещё раз.", "Can't reach GitHub. Check your internet connection and try again."),
-            ) else UpdateState.Idle
+            result.isFailure -> if (force) {
+                val message = if (result.exceptionOrNull() is MissingPrivateUpdateAccess) {
+                    tr("Подключите доступ к приватному GitHub-репозиторию Dinozaki.",
+                        "Connect private GitHub access for Dinozaki.")
+                } else {
+                    tr("Не удалось проверить приватный GitHub-репозиторий. Проверьте доступ и интернет.",
+                        "Couldn't check the private GitHub repository. Check access and internet.")
+                }
+                UpdateState.Error(message)
+            } else UpdateState.Idle
             release == null -> if (force) UpdateState.UpToDate else UpdateState.Idle
             !isNewer(release.version, currentVersion(context)) -> if (force) UpdateState.UpToDate else UpdateState.Idle
             !force && release.version == s.skippedVersion -> UpdateState.Idle
             else -> UpdateState.Available(release)
         }
         val available = (state.value as? UpdateState.Available)?.release
-        // Ошибка прошлой попытки к новой проверке не относится — карточка снова предлагает «Обновить»
         if (available != null && download.value is DownloadState.Failed) download.value = DownloadState.Idle
         if (announce && available != null && available.version != announced) {
             announced = available.version
@@ -122,7 +139,7 @@ object UpdateChecker {
                     title = trf("Доступна версия {0}", "Version {0} is available", available.version),
                     icon = Ios.load(context, R.drawable.ios_download),
                     tint = Tints.Lavender,
-                    caption = releaseHighlights(available.notes) ?: tr("Скачается и установится в одно нажатие", "Downloads and installs in one tap"),
+                    caption = releaseHighlights(available.notes) ?: tr("Доступно обновление Dinozaki", "A Dinozaki update is available"),
                     style = NoticeStyle.UPDATE,
                     appIcon = NotificationParser.icon(context, context.packageName),
                     update = available,
@@ -133,10 +150,9 @@ object UpdateChecker {
         }
     }
 
-    /** Пример из «Проверки»: ничего не скачивается, проценты бегут сами, потом «Обновлено». */
+    /** A preview-only update used by the in-app test screen. */
     const val DEMO_APK = "demo://update"
 
-    /** Карточка «Обновлено до …» в острове — после установки и в примере. */
     fun updatedNotice(context: Context, version: String) = Notice(
         title = trf("Обновлено до {0}", "Updated to {0}", version),
         icon = Ios.load(context, R.drawable.ios_check),
@@ -148,7 +164,6 @@ object UpdateChecker {
         extraMs = 2_000,
     )
 
-    /** «Проверка» → «Обновление»: та же карточка, что придёт с новой версией, только понарошку. */
     fun showDemo(context: Context) {
         download.value = DownloadState.Idle
         IslandBus.post(
@@ -166,24 +181,19 @@ object UpdateChecker {
         )
     }
 
-    /** Имя скачанного APK: по версии, без лишних символов из тега. */
-    private fun apkName(version: String) = "DynamicIsland-${version.filter { it.isLetterOrDigit() || it == '.' }}.apk"
+    private fun apkName(version: String) =
+        "Dinozaki-${version.filter { it.isLetterOrDigit() || it == '.' || it == '-' }}.apk"
 
-    /**
-     * Скачанный APK именно этой версии, если он ещё лежит в кэше: тогда «Установить» ставит его без новой
-     * загрузки. Файл другой версии или стёртый системой не подходит — нужно скачать заново.
-     */
     fun readyFile(release: Release, state: DownloadState): File? =
         (state as? DownloadState.Ready)?.file?.takeIf { it.name == apkName(release.version) && it.exists() }
 
-    /** «Позже»: про эту версию больше не напоминаем, пока не выйдет следующая. */
     fun skip(version: String) {
         SettingsRepo.update { copy(skippedVersion = version) }
         state.value = UpdateState.Idle
         download.value = DownloadState.Idle
     }
 
-    /** Скачивает APK в кэш приложения и сразу открывает установку. */
+    /** Downloads into app-private cache and opens Android's confirmed install flow. */
     suspend fun downloadAndInstall(context: Context, release: Release) {
         val url = release.apkUrl
         if (url == DEMO_APK) {
@@ -199,7 +209,13 @@ object UpdateChecker {
             return
         }
         if (url == null) {
-            download.value = DownloadState.Failed(tr("В релизе нет APK. Откройте страницу релиза.", "The release has no APK. Open the release page."))
+            download.value = DownloadState.Failed(tr("В релизе нет Dinozaki.apk.", "The release has no Dinozaki.apk asset."))
+            return
+        }
+        val token = UpdateTokenStore.get(context)
+        if (token == null) {
+            download.value = DownloadState.Failed(tr("Сначала подключите приватный GitHub-доступ.",
+                "Connect private GitHub access first."))
             return
         }
         if (download.value is DownloadState.Running) return
@@ -207,18 +223,25 @@ object UpdateChecker {
         val result = try {
             val downloaded = withContext(Dispatchers.IO) {
                 require(UpdateDownloadPolicy.isReleaseAssetUrl(url))
-                require(release.sizeBytes in 0..UpdateDownloadPolicy.MAX_APK_BYTES)
+                require(release.sizeBytes in 1..UpdateDownloadPolicy.MAX_APK_BYTES)
                 val job = currentCoroutineContext()
                 val dir = File(context.cacheDir, "update").apply { mkdirs() }
                 dir.listFiles()?.forEach { it.delete() }
                 val file = File(dir, apkName(release.version))
                 val partial = File(dir, file.name + ".part")
-                val conn = openTrustedHttps(url, 15_000, 30_000,
-                    mapOf("User-Agent" to "DynamicIsland-Android"), UpdateDownloadPolicy::isDownloadHop)
+                val conn = openTrustedHttps(
+                    url, 15_000, 30_000,
+                    mapOf(
+                        "User-Agent" to "Dinozaki-Android",
+                        "Accept" to "application/octet-stream",
+                        "Authorization" to "Bearer $token",
+                    ),
+                    UpdateDownloadPolicy::isDownloadHop,
+                )
                 try {
                     if (conn.responseCode !in 200..299) error("HTTP ${conn.responseCode}")
                     val total = conn.contentLengthLong.takeIf { it > 0 } ?: release.sizeBytes
-                    require(total in 0..UpdateDownloadPolicy.MAX_APK_BYTES)
+                    require(total in 1..UpdateDownloadPolicy.MAX_APK_BYTES)
                     if (release.sizeBytes > 0 && total > 0) require(total == release.sizeBytes)
                     conn.inputStream.use { input ->
                         partial.outputStream().use { out ->
@@ -248,21 +271,20 @@ object UpdateChecker {
         } catch (cancel: CancellationException) {
             download.value = DownloadState.Idle
             throw cancel
-        } catch (error: Exception) { Result.failure(error) }
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
         val file = result.getOrNull()
         if (file == null) {
-            download.value = DownloadState.Failed(tr("Не удалось скачать. Проверьте интернет и попробуйте ещё раз.",
-                "Couldn't download. Check your internet and try again."))
+            download.value = DownloadState.Failed(tr("Не удалось скачать или проверить Dinozaki. Проверьте доступ и попробуйте ещё раз.",
+                "Couldn't download or verify Dinozaki. Check access and try again."))
             return
         }
         download.value = DownloadState.Ready(file)
         install(context, file, release)
     }
 
-    /**
-     * Открывает системную установку. Если приложению ещё не разрешена установка из неизвестных
-     * источников, сначала открываются нужные настройки — после разрешения нажмите «Установить» снова.
-     */
+    /** Android owns the final install confirmation. */
     fun install(context: Context, file: File, release: Release) {
         if (installation?.isActive == true) return
         installation = IslandBus.scope.launch {
@@ -285,19 +307,30 @@ object UpdateChecker {
                     Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
                 )
-            } catch (cancel: CancellationException) { throw cancel }
-            catch (_: Exception) {
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
                 download.value = DownloadState.Failed(tr("Не удалось открыть установку", "Couldn't open the installer"))
             }
         }
     }
 
-    private fun fetchLatest(): Release? {
-        val conn = openTrustedHttps("https://api.github.com/repos/$REPO/releases/latest", 10_000, 15_000,
-            mapOf("Accept" to "application/vnd.github+json", "User-Agent" to "DynamicIsland-Android"))
+    private fun fetchLatest(context: Context): Release? {
+        val token = UpdateTokenStore.get(context) ?: throw MissingPrivateUpdateAccess()
+        val address = "https://api.github.com/repos/$REPO/releases/latest"
+        val conn = openTrustedHttps(
+            address, 10_000, 15_000,
+            mapOf(
+                "Accept" to "application/vnd.github+json",
+                "User-Agent" to "Dinozaki-Android",
+                "Authorization" to "Bearer $token",
+            ),
+        )
         try {
-            // Релизов ещё нет
             if (conn.responseCode == 404) return null
+            if (conn.responseCode == 401 || conn.responseCode == 403) {
+                error("Private GitHub access was rejected")
+            }
             if (conn.responseCode !in 200..299) error("HTTP ${conn.responseCode}")
             return parseRelease(conn.inputStream.use { it.readUtf8Bounded(1_000_000) })
         } finally {
@@ -305,43 +338,53 @@ object UpdateChecker {
         }
     }
 
-    /** Разбор ответа GitHub API `releases/latest`. */
+    /** Parses a private GitHub Releases response and selects only the Dinozaki APK asset. */
     internal fun parseRelease(json: String): Release? {
         val o = Json.parseToJsonElement(json).jsonObject
         val tag = o["tag_name"]?.jsonPrimitive?.contentOrNull ?: return null
         val apk: JsonObject? = o["assets"]?.jsonArray?.map { it.jsonObject }?.firstOrNull { a ->
-            val name = a["name"]?.jsonPrimitive?.contentOrNull.orEmpty().lowercase()
-            val url = a["browser_download_url"]?.jsonPrimitive?.contentOrNull.orEmpty()
-            val size = a["size"]?.jsonPrimitive?.longOrNull ?: 0
-            name.endsWith(".apk") && "debug" !in name && UpdateDownloadPolicy.isReleaseAssetUrl(url) && size in 0..UpdateDownloadPolicy.MAX_APK_BYTES
+            val name = a["name"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val size = a["size"]?.jsonPrimitive?.longOrNull ?: 0L
+            val id = a["id"]?.jsonPrimitive?.longOrNull ?: 0L
+            name.equals("Dinozaki.apk", ignoreCase = true) &&
+                id > 0L && size in 1..UpdateDownloadPolicy.MAX_APK_BYTES
         }
+        val assetId = apk?.get("id")?.jsonPrimitive?.longOrNull
         return Release(
             version = tag.removePrefix("v").removePrefix("V"),
             notes = o["body"]?.jsonPrimitive?.contentOrNull.orEmpty().trim(),
-            apkUrl = apk?.get("browser_download_url")?.jsonPrimitive?.contentOrNull,
+            apkUrl = assetId?.let { "https://api.github.com/repos/$REPO/releases/assets/$it" },
             pageUrl = o["html_url"]?.jsonPrimitive?.contentOrNull ?: "https://github.com/$REPO/releases",
             sizeBytes = apk?.get("size")?.jsonPrimitive?.longOrNull ?: 0L,
         )
     }
 
-    /** 1.10.0 новее 1.9.2: сравниваем по числам, а не по строкам. */
+    /** Compares regular versions and Dinozaki's numeric suffix (for example .dinozaki.4). */
     internal fun isNewer(remote: String, local: String): Boolean {
-        fun parts(v: String) = v.takeWhile { it.isDigit() || it == '.' }.split('.').map { it.toIntOrNull() ?: 0 }
-        val r = parts(remote)
-        val l = parts(local)
-        for (i in 0 until maxOf(r.size, l.size)) {
-            val a = r.getOrElse(i) { 0 }
-            val b = l.getOrElse(i) { 0 }
+        data class Parsed(val base: List<Int>, val revision: Int, val prerelease: Boolean)
+        fun parse(value: String): Parsed {
+            val raw = value.removePrefix("v").removePrefix("V")
+            val baseText = raw.substringBefore('-')
+            val base = baseText.split('.').map { it.toIntOrNull() ?: 0 }
+            val revision = Regex("dinozaki[.-](\\d+)", RegexOption.IGNORE_CASE)
+                .find(raw)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
+            val suffix = raw.substringAfter('-', "")
+            val prerelease = suffix.isNotEmpty() && revision == 0
+            return Parsed(base, revision, prerelease)
+        }
+        val r = parse(remote)
+        val l = parse(local)
+        for (i in 0 until maxOf(r.base.size, l.base.size)) {
+            val a = r.base.getOrElse(i) { 0 }
+            val b = l.base.getOrElse(i) { 0 }
             if (a != b) return a > b
         }
-        return false
+        if (r.prerelease != l.prerelease) return !r.prerelease
+        return r.revision > l.revision
     }
 }
 
-/**
- * Описание релиза на двух языках («## 🇬🇧 English» и «## 🇷🇺 Русский») — строки на языке приложения.
- * Если нужного раздела нет, описание целиком.
- */
+/** Selects the release-note section written in the app's language. */
 fun localNotes(markdown: String): List<String> {
     val all = markdown.lines()
     val start = all.indexOfFirst { it.startsWith("## ") && (if (Lang.en) "English" in it else "Русский" in it) }
