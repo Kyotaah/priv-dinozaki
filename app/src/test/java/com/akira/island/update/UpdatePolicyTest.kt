@@ -4,31 +4,64 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class UpdatePolicyTest {
-    @Test fun releaseIgnoresForeignAndDebugAssetsAndKeepsTheRealApk() {
+    @Test fun releaseSelectsOnlyThePrivateDinozakiApkAsset() {
         val result = UpdateChecker.parseRelease("""{
-            "tag_name":"v1.8.0","body":"New version","assets":[
-                {"name":"DynamicIsland.apk","browser_download_url":"https://evil.test/app.apk","size":100},
-                {"name":"app-debug.apk","browser_download_url":"https://github.com/Akira9021/Dynamic-Island-/releases/download/v1.8.0/app-debug.apk","size":100},
-                {"name":"DynamicIsland.apk","browser_download_url":"https://github.com/Akira9021/Dynamic-Island-/releases/download/v1.8.0/DynamicIsland.apk","size":100}
-            ]}""")!!
-        assertEquals("1.8.0", result.version)
-        assertTrue(result.apkUrl!!.endsWith("/v1.8.0/DynamicIsland.apk"))
-        assertEquals(100L, result.sizeBytes)
-    }
-    @Test fun releaseKeepsTheRealApkUnderTheCurrentRepositoryName() {
-        // Так выглядит настоящий ответ releases/latest после переименования репозитория
-        val result = UpdateChecker.parseRelease("""{"tag_name":"v1.7.1","assets":[
-            {"name":"DynamicIsland.apk","browser_download_url":"https://github.com/Arusaky/Dynamic-Island-/releases/download/v1.7.1/DynamicIsland.apk","size":2822408}
-        ]}""")!!
-        assertEquals("1.7.1", result.version)
-        assertEquals("https://github.com/Arusaky/Dynamic-Island-/releases/download/v1.7.1/DynamicIsland.apk", result.apkUrl)
-        assertEquals(2822408L, result.sizeBytes)
+            "tag_name":"v1.7.4-dinozaki.4",
+            "body":"Landscape improvements",
+            "html_url":"https://github.com/Kyotaah/priv-dinozaki/releases/tag/v1.7.4-dinozaki.4",
+            "assets":[
+                {"id":11,"name":"Dinozaki-debug.apk","browser_download_url":"https://github.com/Kyotaah/priv-dinozaki/releases/download/v1.7.4-dinozaki.4/Dinozaki-debug.apk","size":100},
+                {"id":12,"name":"Other.apk","browser_download_url":"https://github.com/Kyotaah/priv-dinozaki/releases/download/v1.7.4-dinozaki.4/Other.apk","size":100},
+                {"id":13,"name":"Dinozaki.apk","browser_download_url":"https://github.com/Kyotaah/priv-dinozaki/releases/download/v1.7.4-dinozaki.4/Dinozaki.apk","size":2500000}
+            ]
+        }""")!!
+        assertEquals("1.7.4-dinozaki.4", result.version)
+        assertEquals(2500000L, result.sizeBytes)
+        assertEquals(
+            "https://api.github.com/repos/Kyotaah/priv-dinozaki/releases/assets/13",
+            result.apkUrl,
+        )
     }
 
-    @Test fun oversizedReleaseCanBeShownButItsApkCannotBeDownloaded() {
-        val result = UpdateChecker.parseRelease("""{"tag_name":"v1.8.0","assets":[
-            {"name":"app.apk","browser_download_url":"https://github.com/Akira9021/Dynamic-Island-/releases/download/v1.8.0/app.apk","size":999999999999}
+    @Test fun privateAssetApiEndpointIsRestrictedToDinozakiRepository() {
+        assertTrue(UpdateDownloadPolicy.isReleaseAssetUrl(
+            "https://api.github.com/repos/Kyotaah/priv-dinozaki/releases/assets/13",
+        ))
+        assertFalse(UpdateDownloadPolicy.isReleaseAssetUrl(
+            "https://api.github.com/repos/another-owner/another-repo/releases/assets/13",
+        ))
+        assertFalse(UpdateDownloadPolicy.isReleaseAssetUrl(
+            "http://api.github.com/repos/Kyotaah/priv-dinozaki/releases/assets/13",
+        ))
+        assertFalse(UpdateDownloadPolicy.isReleaseAssetUrl(
+            "https://evil.example/repos/Kyotaah/priv-dinozaki/releases/assets/13",
+        ))
+    }
+
+    @Test fun assetRedirectsAcceptOnlyKnownGitHubCdnHosts() {
+        assertTrue(UpdateDownloadPolicy.isDownloadHop(
+            "https://release-assets.githubusercontent.com/signed/path",
+        ))
+        assertTrue(UpdateDownloadPolicy.isDownloadHop(
+            "https://objects.githubusercontent.com/signed/path",
+        ))
+        assertFalse(UpdateDownloadPolicy.isDownloadHop(
+            "https://evil.example/signed/path",
+        ))
+    }
+
+    @Test fun versionComparisonIncludesDinozakiRevisionSuffix() {
+        assertTrue(UpdateChecker.isNewer("1.7.4-dinozaki.4", "1.7.4-dinozaki.3"))
+        assertFalse(UpdateChecker.isNewer("1.7.4-dinozaki.3", "1.7.4-dinozaki.4"))
+        assertFalse(UpdateChecker.isNewer("1.7.4-dinozaki.4", "1.7.4-dinozaki.4"))
+        assertTrue(UpdateChecker.isNewer("1.7.5-dinozaki.1", "1.7.4-dinozaki.4"))
+    }
+
+    @Test fun oversizedAssetIsNotSelectedForDownload() {
+        val result = UpdateChecker.parseRelease("""{"tag_name":"v1.8.0-dinozaki.1","assets":[
+            {"id":99,"name":"Dinozaki.apk","browser_download_url":"https://github.com/Kyotaah/priv-dinozaki/releases/download/v1.8.0-dinozaki.1/Dinozaki.apk","size":999999999999}
         ]}""")!!
         assertNull(result.apkUrl)
+        assertEquals(0L, result.sizeBytes)
     }
 }
