@@ -48,6 +48,8 @@
         android:required="false" />
 
     <queries>
+        <!-- Used only to show XOS auto-start settings when Phone Master exposes them. -->
+        <package android:name="com.transsion.phonemaster" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
