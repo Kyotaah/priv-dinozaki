@@ -63,6 +63,10 @@ sealed interface DownloadState {
 }
 
 private class MissingPrivateUpdateAccess : Exception()
+private class InvalidPrivateUpdateToken : Exception()
+private class PrivateRepositoryReadDenied : Exception()
+private class NoPublishedPrivateRelease : Exception()
+private class GitHubRateLimited : Exception()
 
 /**
  * Checks private GitHub Releases, downloads the matching Dinozaki APK, verifies its package and
@@ -116,12 +120,31 @@ object UpdateChecker {
         val release = result.getOrNull()
         state.value = when {
             result.isFailure -> if (force) {
-                val message = if (result.exceptionOrNull() is MissingPrivateUpdateAccess) {
-                    tr("Подключите доступ к приватному GitHub-репозиторию Dinozaki.",
-                        "Connect private GitHub access for Dinozaki.")
-                } else {
-                    tr("Не удалось проверить приватный GitHub-репозиторий. Проверьте доступ и интернет.",
-                        "Couldn't check the private GitHub repository. Check access and internet.")
+                val message = when (result.exceptionOrNull()) {
+                    is MissingPrivateUpdateAccess -> tr(
+                        "Подключите доступ к приватному GitHub-репозиторию Dinozaki.",
+                        "Connect private GitHub access for Dinozaki.",
+                    )
+                    is InvalidPrivateUpdateToken -> tr(
+                        "GitHub отклонил токен. Создайте новый Fine-grained token и подключите его снова.",
+                        "GitHub rejected the token. Create a new fine-grained token and connect it again.",
+                    )
+                    is PrivateRepositoryReadDenied -> tr(
+                        "У токена нет доступа к Kyotaah/priv-dinozaki. Выберите этот репозиторий и Contents: Read-only.",
+                        "The token cannot read Kyotaah/priv-dinozaki. Select that repository and grant Contents: Read-only.",
+                    )
+                    is NoPublishedPrivateRelease -> tr(
+                        "В Kyotaah/priv-dinozaki пока нет опубликованного релиза. Сначала создайте GitHub Release с Dinozaki.apk.",
+                        "No release is published in Kyotaah/priv-dinozaki yet. Create a GitHub Release with Dinozaki.apk attached.",
+                    )
+                    is GitHubRateLimited -> tr(
+                        "GitHub временно ограничил запросы. Попробуйте проверить обновления позже.",
+                        "GitHub temporarily rate-limited this request. Try checking again later.",
+                    )
+                    else -> tr(
+                        "Не удалось связаться с GitHub. Проверьте интернет и повторите проверку.",
+                        "Couldn't reach GitHub. Check your internet connection and try again.",
+                    )
                 }
                 UpdateState.Error(message)
             } else UpdateState.Idle
@@ -317,9 +340,12 @@ object UpdateChecker {
 
     private fun fetchLatest(context: Context): Release? {
         val token = UpdateTokenStore.get(context) ?: throw MissingPrivateUpdateAccess()
-        val address = "https://api.github.com/repos/$REPO/releases/latest"
-        val conn = openTrustedHttps(
-            address, 10_000, 15_000,
+
+        // First verify that this token can actually read this private repository's contents.
+        // GitHub may return 404 for private resources when the repository or permission is missing.
+        val accessProbe = openTrustedHttps(
+            "https://api.github.com/repos/$REPO/contents/README.md",
+            10_000, 15_000,
             mapOf(
                 "Accept" to "application/vnd.github+json",
                 "User-Agent" to "Dinozaki-Android",
@@ -327,12 +353,44 @@ object UpdateChecker {
             ),
         )
         try {
-            if (conn.responseCode == 404) error("Private repository or published release was not found")
-            if (conn.responseCode == 401 || conn.responseCode == 403) {
-                error("Private GitHub access was rejected")
+            when (accessProbe.responseCode) {
+                in 200..299 -> Unit
+                401 -> throw InvalidPrivateUpdateToken()
+                403 -> {
+                    if (accessProbe.getHeaderField("X-RateLimit-Remaining") == "0") {
+                        throw GitHubRateLimited()
+                    }
+                    throw PrivateRepositoryReadDenied()
+                }
+                404 -> throw PrivateRepositoryReadDenied()
+                else -> error("GitHub repository access check failed: HTTP ${accessProbe.responseCode}")
             }
-            if (conn.responseCode !in 200..299) error("HTTP ${conn.responseCode}")
-            return parseRelease(conn.inputStream.use { it.readUtf8Bounded(1_000_000) })
+        } finally {
+            accessProbe.disconnect()
+        }
+
+        val conn = openTrustedHttps(
+            "https://api.github.com/repos/$REPO/releases/latest",
+            10_000, 15_000,
+            mapOf(
+                "Accept" to "application/vnd.github+json",
+                "User-Agent" to "Dinozaki-Android",
+                "Authorization" to "Bearer $token",
+            ),
+        )
+        try {
+            when (conn.responseCode) {
+                in 200..299 -> return parseRelease(conn.inputStream.use { it.readUtf8Bounded(1_000_000) })
+                401 -> throw InvalidPrivateUpdateToken()
+                403 -> {
+                    if (conn.getHeaderField("X-RateLimit-Remaining") == "0") {
+                        throw GitHubRateLimited()
+                    }
+                    throw PrivateRepositoryReadDenied()
+                }
+                404 -> throw NoPublishedPrivateRelease()
+                else -> error("GitHub release check failed: HTTP ${conn.responseCode}")
+            }
         } finally {
             conn.disconnect()
         }
