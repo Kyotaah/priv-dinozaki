@@ -298,14 +298,6 @@ class IslandService : AccessibilityService() {
         scope.launch { IslandBus.locked.collect { if (it) { IslandBus.reply.value = null; scrollToTop?.cancel() } } }
         scope.launch { IslandBus.keyguard.collect { if (it) scrollToTop?.cancel() } }
 
-        // Новая версия на GitHub: проверка сама ограничена разом в 3 часа, здесь только будим её
-        scope.launch {
-            while (isActive) {
-                if (IslandBus.screenOn.value) UpdateChecker.check(this@IslandService, force = false, announce = true)
-                delay(60 * 60 * 1000L)
-            }
-        }
-
         // Датчик не нужен при выключенном экране, статичных эффектах и экономии заряда.
         scope.launch {
             combine(SettingsRepo.state, IslandBus.screenOn, IslandBus.powerSave) { saved, on, saving ->
