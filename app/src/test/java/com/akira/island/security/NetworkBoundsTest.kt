@@ -27,22 +27,24 @@ class NetworkBoundsTest {
         for (url in listOf("http://lrclib.net/get", "https://evil.test/get", "https://lrclib.net:8443/get", "https://x@lrclib.net/get", "https://lrclib.net.evil.test/get"))
             assertFalse(url, sameHttpsOrigin(original, url))
     }
-    @Test fun updaterOnlyAcceptsAssetsFromTheActualRepository() {
-        val path = "https://github.com/Akira9021/Dynamic-Island-/releases/download/v1.7.0/DynamicIsland.apk"
-        assertTrue(UpdateDownloadPolicy.isReleaseAssetUrl(path))
-        // GitHub отдаёт ссылки уже с новым именем владельца — раньше из-за этого не скачивалось обновление
-        assertTrue(UpdateDownloadPolicy.isReleaseAssetUrl(path.replace("Akira9021", "Arusaky")))
+    @Test fun updaterOnlyAcceptsAssetsFromThePrivateDinozakiRepository() {
+        val asset = "https://api.github.com/repos/Kyotaah/priv-dinozaki/releases/assets/13"
+        assertTrue(UpdateDownloadPolicy.isReleaseAssetUrl(asset))
+        assertTrue(UpdateDownloadPolicy.isDownloadHop(asset))
         assertTrue(UpdateDownloadPolicy.isDownloadHop("https://release-assets.githubusercontent.com/a.apk?signature=test"))
+
         for (url in listOf(
-            path.replace("https", "http"),
-            path.replace("Akira9021", "SomeoneElse"),
-            path.replace("github.com", "github.com.evil.test"),
-            path + "?redirect=elsewhere",
-            path.replace("v1.7.0", "%2e%2e"),
-            path.replace("Dynamic-Island-", "Other-App"),
-            path.replace("/releases/download/", "/releases/tag/"),
-        ))
+            "http://api.github.com/repos/Kyotaah/priv-dinozaki/releases/assets/13",
+            "https://api.github.com/repos/SomeoneElse/priv-dinozaki/releases/assets/13",
+            "https://api.github.com/repos/Kyotaah/Other-App/releases/assets/13",
+            "https://api.github.com/repos/Kyotaah/priv-dinozaki/releases/assets/0",
+            "https://api.github.com.evil.test/repos/Kyotaah/priv-dinozaki/releases/assets/13",
+            "https://api.github.com/repos/Kyotaah/priv-dinozaki/releases/assets/13?redirect=elsewhere",
+            "https://github.com/Kyotaah/priv-dinozaki/releases/download/v1.7.4/Dinozaki.apk",
+            "https://github.com/Akira9021/Dynamic-Island-/releases/download/v1.7.0/DynamicIsland.apk",
+        )) {
             assertFalse(url, UpdateDownloadPolicy.isReleaseAssetUrl(url))
+        }
         assertFalse(UpdateDownloadPolicy.isDownloadHop("https://evil.test/a.apk"))
     }
 }
