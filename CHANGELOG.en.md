@@ -1,5 +1,14 @@
 # What's new
 
+## [1.7.4-dinozaki.4] — 2026-12-16
+
+### Dinozaki XOS Edition
+- Private GitHub update channel for the Dinozaki repository, with device-local encrypted read access.
+- Background checks can pre-download a matching release APK; Android still asks before installation.
+- Update packages are checked for the installed package name, version and signing identity.
+- Wide media cards use a two-column player layout on landscape and larger screens; portrait keeps the compact player.
+
+
 [🇷🇺 Русская версия](CHANGELOG.md)
 
 Versioning: the second number (1.5, 1.6…) means new and changed features, the third (1.5.1…) means optimization and small fixes.
