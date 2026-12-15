@@ -13,8 +13,8 @@ android {
         applicationId = "com.dinozaki.island"
         minSdk = 26
         targetSdk = 35
-        versionCode = 56
-        versionName = "1.7.4-dinozaki.3"
+        versionCode = 57
+        versionName = "1.7.4-dinozaki.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
