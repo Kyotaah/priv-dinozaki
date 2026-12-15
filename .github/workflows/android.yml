@@ -6,6 +6,12 @@ on:
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "Publish a private Dinozaki release for the current app version (requires signing setup)."
+        required: true
+        type: boolean
+        default: false
 
 # Сборка только читает репозиторий: Gradle и его зависимости не получают права на запись.
 # Писать (выпускать релиз) может только отдельная задача ниже, и только на основной ветке или теге.
@@ -47,6 +53,8 @@ jobs:
       # Release notes are assembled from CHANGELOG.en.md and CHANGELOG.md.
       - name: Версия
         id: ver
+        env:
+          PUBLISH_RELEASE: ${{ inputs.publish_release }}
         run: |
           v=$(grep -oP 'versionName = "\K[0-9A-Za-z.\-]+(?=")' app/build.gradle.kts)
           tag="v$v"
@@ -56,6 +64,8 @@ jobs:
               echo "::error::Tag $GITHUB_REF_NAME does not match app version $tag"
               exit 1
             fi
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          elif [[ "$PUBLISH_RELEASE" == "true" ]]; then
             echo "release=true" >> "$GITHUB_OUTPUT"
           else
             echo "release=false" >> "$GITHUB_OUTPUT"
