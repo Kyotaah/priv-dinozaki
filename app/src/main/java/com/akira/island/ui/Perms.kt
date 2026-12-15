@@ -94,6 +94,7 @@ object Perms {
         SAMSUNG(listOf("samsung")),
         TRANSSION(listOf("infinix", "tecno", "itel", "transsion"), listOf(
             "com.transsion.phonemaster/com.cyin.himgr.autostart.AutoStartActivity",
+            "com.transsion.phonemaster/com.transsion.phonemaster.startupmanager.StartupManagerActivity",
         )),
         ASUS(listOf("asus"), listOf(
             "com.asus.mobilemanager/com.asus.mobilemanager.autostart.AutoStartActivity",
@@ -109,15 +110,20 @@ object Perms {
 
     fun vendor(): Vendor = vendor
 
-    /** Есть ли у этой прошивки свой «Автозапуск». */
-    fun hasAutostart(): Boolean = vendor.autostart.isNotEmpty()
+    /** Only advertise a vendor auto-start shortcut when this ROM actually exposes its settings page. */
+    fun hasAutostart(context: Context): Boolean = autostartIntent(context) != null
 
-    /** Открыть «Автозапуск» прошивки; не вышло — «О приложении». */
+    private fun autostartIntent(context: Context): Intent? = vendor.autostart.firstNotNullOfOrNull { name ->
+        val component = ComponentName.unflattenFromString(name) ?: return@firstNotNullOfOrNull null
+        val intent = Intent().setComponent(component)
+        runCatching { context.packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY) }
+            .getOrNull()?.let { intent }
+    }
+
+    /** Open the vendor auto-start screen when it exists; otherwise use the app details page. */
     fun openAutostart(context: Context) {
-        val opened = vendor.autostart.any { name ->
-            ComponentName.unflattenFromString(name)?.let { start(context, Intent().setComponent(it)) } == true
-        }
-        if (!opened) openAppDetails(context)
+        val intent = autostartIntent(context)
+        if (intent == null || !start(context, intent)) openAppDetails(context)
     }
 
     private fun start(context: Context, intent: Intent): Boolean = runCatching {
