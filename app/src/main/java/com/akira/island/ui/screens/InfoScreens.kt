@@ -64,6 +64,7 @@ import com.akira.island.ui.GroupToggle
 import com.akira.island.ui.NotesDialog
 import com.akira.island.ui.Page
 import com.akira.island.ui.Perms
+import com.akira.island.ui.PrivateUpdateAccessSection
 import com.akira.island.ui.PillAction
 import com.akira.island.ui.Pos
 import com.akira.island.ui.Screen
@@ -193,6 +194,7 @@ fun AppInfoScreen(open: (Screen) -> Unit) {
     Page(tr("О приложении", "About")) {
         AppHeader(version, update)
         UpdateSection()
+        PrivateUpdateAccessSection()
 
         SectionHeader(tr("Обновления", "Updates"))
         Group {
