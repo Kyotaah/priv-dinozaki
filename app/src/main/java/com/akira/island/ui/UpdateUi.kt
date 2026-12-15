@@ -1,5 +1,7 @@
 package com.akira.island.ui
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.aspectRatio
@@ -29,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,6 +47,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -65,6 +71,125 @@ import kotlinx.coroutines.launch
  * Карточка «Доступна версия X». Кнопка «Обновить» скачивает APK и открывает установку,
  * «Позже» прячет напоминание об этой версии. «Что нового» показывает список изменений из релиза.
  */
+/**
+ * Connects this install to its own private GitHub repository. The fine-grained read token is
+ * encrypted locally using Android Keystore; it is never copied into logs or sent to this chat.
+ */
+@Composable
+fun PrivateUpdateAccessSection() {
+    val context = LocalContext.current
+    var connected by remember { mutableStateOf(UpdateChecker.hasPrivateAccess(context)) }
+    var showDialog by remember { mutableStateOf(false) }
+    var token by remember { mutableStateOf("") }
+    var saveError by remember { mutableStateOf<String?>(null) }
+
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Ui.Card).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(tr("Приватные обновления Dinozaki", "Private Dinozaki updates"),
+            color = Ui.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            if (connected)
+                tr("GitHub-доступ сохранён на этом устройстве.", "GitHub access is saved on this device.")
+            else
+                tr("Подключите доступ только для чтения, чтобы приложение могло проверять приватные релизы.",
+                    "Connect read-only access so the app can check private releases."),
+            color = Ui.Sub, style = MaterialTheme.typography.bodySmall,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            FilledPill(
+                if (connected) tr("Изменить доступ", "Change access")
+                else tr("Подключить GitHub", "Connect GitHub"),
+            ) {
+                token = ""
+                saveError = null
+                showDialog = true
+            }
+            if (connected) {
+                Spacer(Modifier.width(8.dp))
+                TextButton(onClick = {
+                    UpdateChecker.removePrivateAccess(context)
+                    connected = false
+                }) { Text(tr("Удалить", "Remove"), color = Ui.Sub) }
+            }
+        }
+    }
+
+    if (showDialog) {
+        AlertDialog(
+            onDismissRequest = { showDialog = false; token = "" },
+            containerColor = Ui.Card,
+            titleContentColor = Ui.Text,
+            title = { Text(tr("Подключить приватный GitHub", "Connect private GitHub")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        tr(
+                            "Создайте Fine-grained token только для Kyotaah/priv-dinozaki и разрешите Contents: Read-only. Не выбирайте другие репозитории и не отправляйте токен никому.",
+                            "Create a fine-grained token for Kyotaah/priv-dinozaki only and grant Contents: Read-only. Do not select other repositories or share the token.",
+                        ),
+                        color = Ui.Sub, style = MaterialTheme.typography.bodySmall,
+                    )
+                    OutlinedTextField(
+                        value = token,
+                        onValueChange = { token = it.take(512); saveError = null },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text(tr("GitHub token", "GitHub token")) },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    )
+                    if (saveError != null) {
+                        Text(saveError!!, color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                    TextButton(onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/settings/personal-access-tokens/new"))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        }
+                    }) { Text(tr("Открыть настройки токенов GitHub", "Open GitHub token settings")) }
+                    Text(
+                        tr(
+                            "Токен шифруется Android Keystore и хранится только на этом телефоне. Удаление здесь не отзывает его в GitHub — при необходимости отзовите его там.",
+                            "The token is encrypted with Android Keystore and kept on this phone only. Removing it here does not revoke it on GitHub; revoke it there when needed.",
+                        ),
+                        color = Ui.Sub, style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = token.trim().length >= 20,
+                    onClick = {
+                        runCatching { UpdateChecker.savePrivateAccess(context, token) }
+                            .onSuccess {
+                                connected = true
+                                showDialog = false
+                                token = ""
+                                saveError = null
+                                IslandBus.scope.launch {
+                                    UpdateChecker.check(context.applicationContext, force = true, announce = false)
+                                }
+                            }
+                            .onFailure {
+                                saveError = tr("Не удалось сохранить токен на устройстве.", "Couldn't save the token on this device.")
+                            }
+                    },
+                ) { Text(tr("Сохранить", "Save"), color = Ui.Primary) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDialog = false; token = "" }) {
+                    Text(tr("Отмена", "Cancel"), color = Ui.Sub)
+                }
+            },
+        )
+    }
+}
+
 @Composable
 fun UpdateSection() {
     val context = LocalContext.current
