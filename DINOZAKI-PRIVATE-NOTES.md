@@ -56,32 +56,28 @@ Product direction selected: **Hybrid visual style**, **complete feature developm
 
 Keep this repository private. Do not publish or redistribute the upstream-derived app or APK.
 
-## Private Dinozaki auto-updates — version 1.7.4-dinozaki.4
+## Private Dinozaki update checker — version 1.7.4-dinozaki.5
 
-### App behavior
-- The update checker now targets `Kyotaah/priv-dinozaki`, not the original upstream repository.
-- The app uses a fine-grained GitHub token restricted to this repository with **Contents: Read-only** permission.
-- The token is encrypted with an Android Keystore AES-GCM key and stored locally. It is never printed to logs.
-- Background checks remain enabled by default and are rate-limited to once every 3 hours. When a new release is found, Dinozaki can download and verify the APK in the background.
-- The app verifies the downloaded APK's package ID, version name, and signing identity before it invokes Android's package installer.
-- Android still asks the user to confirm installation. Silent installation is not part of this feature.
-- The Authorization header is removed when the GitHub API redirects to a different CDN host.
+### Existing update flow
+- The original About screen's update checker now targets `Kyotaah/priv-dinozaki`.
+- It checks the latest private GitHub Release and shows its version and release notes.
+- Background checks (if enabled in the existing setting) only check and announce. They do not download or install APKs.
+- The APK downloads only after the user taps **Update**. Android still asks for final installation confirmation.
+- Before opening Android's installer, Dinozaki verifies the APK package ID, version name and signing certificate against the installed app.
+- The GitHub access token is encrypted locally with an Android Keystore AES-GCM key. It is restricted in the setup instructions to this repository with Contents: Read-only.
+- GitHub API credentials are stripped when a download redirects to a different CDN host.
 
-### Configure private repository access in the app
+### Connect the existing updater
 1. Open **About → Private Dinozaki updates → Connect GitHub**.
-2. Create a fine-grained token for **Only select repositories → priv-dinozaki**.
-3. Set repository permissions to **Contents: Read-only**, then create and paste the token into the app. Do not share the token in chats or screenshots.
-4. Dinozaki encrypts the token locally. Removing the token in Dinozaki does not revoke it at GitHub; revoke it separately in GitHub settings when it is no longer needed.
+2. Create a fine-grained token restricted to **Only select repositories → priv-dinozaki**.
+3. Grant **Contents: Read-only**, create the token, and paste it directly into Dinozaki. Never share the token in chats or screenshots.
+4. After connecting, use **About → Check now**. The latest private release is shown in the existing update card.
 
-### Configure stable APK signing in GitHub
-Private releases must be signed with one stable key so Android accepts them as updates to the installed package. Add these repository settings:
-- Actions secret `KEYSTORE_BASE64`: base64 encoding of a PKCS12 keystore containing alias `island`.
-- Actions secret `KEYSTORE_PASSWORD`: the keystore and private-key password.
-- Repository variable `SIGNING_CERT_SHA256`: the certificate SHA-256 fingerprint in lowercase hexadecimal without colons.
+### Publish a release for the checker
+- The checker reads **GitHub Releases**, not Actions artifacts. Publish a release in this private repository and attach the APK as `Dinozaki.apk`.
+- The release tag must match the APK's `versionName`, with a leading `v` (for example `v1.7.4-dinozaki.5`).
+- The APK must use the same signing certificate as the currently installed Dinozaki build. A mismatched signature is rejected before installation.
+- The Actions workflows remain CI builds; they do not automatically publish releases.
 
-The workflow verifies the fingerprint before publishing. Keep the keystore and password private; do not commit either into this repository. A release is published only when a pushed tag exactly matches the app version (for example `v1.7.4-dinozaki.4`) or when the owner manually runs the `Сборка APK` workflow with `publish_release=true`. Manual publishing creates the same version tag at the selected workflow commit.
-
-### One-time install migration warning
-The current GitHub Actions debug APK uses a temporary runner debug-signing key. A release signed with the stable Dinozaki key cannot update that debug install in place. Switching to the stable release channel requires uninstalling the debug build and installing the first signed release, which removes the app's local settings. After that one-time migration, future releases signed with the same key can update the app in place.
-
-Until the signing secrets and repository variable are configured, tag-based release publishing intentionally stops rather than creating an unsigned or mismatched APK.
+### Signing / existing test installation
+GitHub Actions debug APKs are suitable for testing but may not have a persistent signing key across separate runners. To use the in-app updater, the release APK must be signed with the same stable certificate as the installed app. Switching from a differently signed test APK requires a one-time uninstall/reinstall, which removes local settings. Do not uninstall until a matching signed build is ready.
