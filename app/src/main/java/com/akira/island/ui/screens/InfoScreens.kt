@@ -60,7 +60,6 @@ import com.akira.island.service.NotifDebug
 import com.akira.island.service.PayDebug
 import com.akira.island.ui.Group
 import com.akira.island.ui.GroupItem
-import com.akira.island.ui.GroupToggle
 import com.akira.island.ui.NotesDialog
 import com.akira.island.ui.Page
 import com.akira.island.ui.Perms
@@ -185,7 +184,6 @@ private fun openGithub(context: Context) {
 @Composable
 fun AppInfoScreen(open: (Screen) -> Unit) {
     val context = LocalContext.current
-    val s by SettingsRepo.state.collectAsState()
     val update by UpdateChecker.state.collectAsState()
     val scope = rememberCoroutineScope()
     val version = remember { UpdateChecker.currentVersion(context) }
@@ -198,12 +196,7 @@ fun AppInfoScreen(open: (Screen) -> Unit) {
 
         SectionHeader(tr("Обновления", "Updates"))
         Group {
-            GroupToggle(Pos.First, Icons.Rounded.SystemUpdate, tr("Искать обновления", "Check for updates"),
-                tr("Раз в 3 часа проверять наличие новой версии; загрузка начнётся только после нажатия «Обновить»", "Check for a new version every 3 hours; downloading starts only when you tap Update"),
-                s.autoUpdateCheck, color = Tile.Green) { v ->
-                SettingsRepo.update { copy(autoUpdateCheck = v) }
-            }
-            GroupItem(Pos.Middle, Icons.Rounded.Refresh, tr("Проверить сейчас", "Check now"), updateStatusText(update, version),
+            GroupItem(Pos.First, Icons.Rounded.Refresh, tr("Проверить сейчас", "Check now"), updateStatusText(update, version),
                 onClick = { scope.launch { UpdateChecker.check(context.applicationContext, force = true) } }, color = Tile.Blue)
             GroupItem(Pos.Last, Icons.Rounded.NewReleases, tr("Что нового", "What's new"), trf(
                 "Изменения в версии {0}",
