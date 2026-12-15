@@ -123,7 +123,7 @@ fun InstructionScreen(onBack: () -> Unit) {
             ))
         Row {
             PillAction(tr("Батарея", "Battery")) { Perms.openBattery(context) }
-            if (Perms.hasAutostart()) {
+            if (Perms.hasAutostart(context)) {
                 Spacer(Modifier.width(8.dp))
                 PillAction(tr("Автозапуск", "Autostart")) { Perms.openAutostart(context) }
             }
