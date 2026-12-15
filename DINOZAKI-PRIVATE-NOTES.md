@@ -61,7 +61,7 @@ Keep this repository private. Do not publish or redistribute the upstream-derive
 ### Existing update flow
 - The original About screen's update checker now targets `Kyotaah/priv-dinozaki`.
 - It checks the latest private GitHub Release and shows its version and release notes.
-- Background checks (if enabled in the existing setting) only check and announce. They do not download or install APKs.
+- No background update polling or downloading runs. Use **Check now** to look for a release.
 - The APK downloads only after the user taps **Update**. Android still asks for final installation confirmation.
 - Before opening Android's installer, Dinozaki verifies the APK package ID, version name and signing certificate against the installed app.
 - The GitHub access token is encrypted locally with an Android Keystore AES-GCM key. It is restricted in the setup instructions to this repository with Contents: Read-only.
