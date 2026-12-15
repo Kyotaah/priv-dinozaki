@@ -1,6 +1,8 @@
 name: Build Dinozaki debug APK
 
 on:
+  push:
+    branches: ["**"]
   workflow_dispatch:
 
 permissions:
