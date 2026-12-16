@@ -123,7 +123,6 @@ private fun SurfaceGlassSettings(s: IslandSettings, card: Boolean) {
     val islandRunning by IslandBus.serviceRunning.collectAsState()
     val opacity = s.glassOpacityFor(card)
     val strength = s.glassBlurStrengthFor(card)
-    val surfaceName = if (card) tr("Карточки", "Cards") else tr("Пилюля", "Pill")
     SectionHeader(if (card) tr("Стекло карточек", "Card glass") else tr("Стекло пилюли", "Pill glass"))
     Group {
         GroupSlider(Pos.First, Icons.Rounded.Opacity, tr("Плотность стекла", "Glass density"),
