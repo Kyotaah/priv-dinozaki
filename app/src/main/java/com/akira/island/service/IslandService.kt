@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.PixelFormat
+import android.graphics.Point
 import android.hardware.Sensor
 import android.hardware.display.DisplayManager
 import android.hardware.SensorEvent
@@ -526,11 +527,12 @@ class IslandService : AccessibilityService() {
                 runCatching { serviceInfo = info }
             }
         }
+        val actualLandscape = landscape || rotation == -90 || rotation == 90
         visible = s.enabled && !(s.hideWhileRecording && IslandBus.chrono.value.values.any { it.screenRecording }) &&
-            !(landscape && s.landscape == LandscapeMode.HIDE) && !IslandBus.offSchedule.value &&
+            !(actualLandscape && s.landscape == LandscapeMode.HIDE) && !IslandBus.offSchedule.value &&
             !(keyguard && s.lockScreen == LockScreenMode.HIDE) && !(s.hideOnAod && isAmbientDisplay())
-        // «У камеры»: в альбомной ориентации остров повёрнут к краю с камерой; иначе — как обычно, сверху
-        val turn = com.akira.island.data.landscapeContentRotation(landscape, s.landscape, rotation)
+        // Rotate the entire Compose scene; infer landscape from display rotation as well as configuration.
+        val turn = com.akira.island.data.landscapeContentRotation(actualLandscape, s.landscape, rotation)
         IslandBus.contentRotation.value = turn
         IslandBus.overlayVisible.value = visible
         display?.visibility = if (visible) View.VISIBLE else View.GONE
@@ -578,6 +580,21 @@ class IslandService : AccessibilityService() {
         IslandBus.displayState.value = current?.state ?: Display.STATE_UNKNOWN
         val rotation = current?.rotation ?: Surface.ROTATION_0
         screenRotation = rotation
+
+        // Some OEMs keep the service Configuration in portrait while the physical display is
+        // already landscape. Read the active display bounds as the primary orientation signal.
+        val bounds = Point()
+        val hasBounds = current != null && runCatching {
+            current.getRealSize(bounds)
+            bounds.x > 0 && bounds.y > 0
+        }.getOrDefault(false)
+        val configurationLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        IslandBus.landscape.value = com.akira.island.data.isLandscapeViewport(
+            if (hasBounds) bounds.x else 0,
+            if (hasBounds) bounds.y else 0,
+            configurationLandscape || rotation == Surface.ROTATION_90 || rotation == Surface.ROTATION_270,
+        )
+
         IslandBus.displayRotation.value = when (rotation) {
             Surface.ROTATION_90 -> -90
             Surface.ROTATION_270 -> 90
