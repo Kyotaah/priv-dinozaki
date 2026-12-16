@@ -368,7 +368,12 @@ class IslandService : AccessibilityService() {
                     LangScope {
                         // Rotate the whole scene in landscape; CAMERA changes its edge placement, TOP keeps it centered.
                         val rotation by IslandBus.contentRotation.collectAsState()
-                        Rotated(rotation) {
+                        val savedSettings by SettingsRepo.state.collectAsState()
+                        Rotated(
+                            rotation,
+                            topCenter = rotation != 0 && savedSettings.landscape == LandscapeMode.TOP,
+                            capsuleHeightDp = savedSettings.heightDp,
+                        ) {
                             IslandOverlay(
                                 // До целых пикселей: доли пикселя в конце пружины не двигают окна
                                 onBodyBounds = { r -> val q = r.snapped(); if (q != body) { body = q; onBoundsChanged() } },
