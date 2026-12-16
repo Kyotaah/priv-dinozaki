@@ -2,7 +2,7 @@ package com.akira.island.face
 
 /** Only semantic events leave the read-only shell process. No log text or biometric IDs. */
 internal enum class FaceSignal { START, ACCEPTED, REJECTED, STOPPED, OTHER_UNLOCK, NON_CREDENTIAL_ENTRY }
-enum class FacePhase { HIDDEN, SCANNING, AUTHENTICATED, UNLOCKED, SUCCESS, FAILURE }
+enum class FacePhase { HIDDEN, WAITING_FOR_UNLOCK, SCANNING, AUTHENTICATED, UNLOCKED, SUCCESS, FAILURE }
 
 /** Face authentication, positive non-credential entry and verified device presence must agree. */
 internal class FaceSession {
@@ -21,8 +21,9 @@ internal class FaceSession {
         blocked -> null
         finished -> expires.takeIf { phase != FacePhase.HIDDEN }
         complete -> maxOf(acceptedReceived, entryReceived, present) + SETTLE_MS
-        phase != FacePhase.HIDDEN -> expires
         firstEvidenceReceived != null -> firstEvidenceReceived!! + PAIR_MS
+        phase == FacePhase.WAITING_FOR_UNLOCK -> null
+        phase != FacePhase.HIDDEN -> expires.takeIf { it >= 0 }
         else -> null
     }
     private val complete get() = accepted >= 0 && entry >= 0 && present >= 0
@@ -32,6 +33,9 @@ internal class FaceSession {
     fun lock(now: Long) {
         clear()
         began = now
+        // The lock screen is active. Show a generic waiting/scan animation until
+        // a real biometric event refines it or Android confirms the unlock.
+        phase = FacePhase.WAITING_FOR_UNLOCK
     }
 
     fun clear() {
@@ -72,7 +76,7 @@ internal class FaceSession {
                 phase = if (present < 0) FacePhase.FAILURE else FacePhase.HIDDEN
                 expires = now + 700
             }
-            FaceSignal.STOPPED -> if (accepted < 0) { phase = FacePhase.HIDDEN; expires = -1 }
+            FaceSignal.STOPPED -> if (accepted < 0) { phase = FacePhase.WAITING_FOR_UNLOCK; expires = -1 }
             FaceSignal.OTHER_UNLOCK -> Unit
         }
         tick(now)
@@ -94,7 +98,14 @@ internal class FaceSession {
 
     fun tick(now: Long) {
         if (blocked) return
-        if (phase != FacePhase.HIDDEN && now >= expires) phase = FacePhase.HIDDEN
+        if (phase != FacePhase.HIDDEN && phase != FacePhase.WAITING_FOR_UNLOCK &&
+            expires >= 0 && now >= expires) {
+            phase = when (phase) {
+                FacePhase.SCANNING, FacePhase.AUTHENTICATED, FacePhase.FAILURE -> FacePhase.WAITING_FOR_UNLOCK
+                else -> FacePhase.HIDDEN
+            }
+            expires = -1
+        }
         if (finished) return
         if (complete) {
             if (maxOf(accepted, entry, present) - minOf(accepted, entry, present) > PAIR_MS) {
