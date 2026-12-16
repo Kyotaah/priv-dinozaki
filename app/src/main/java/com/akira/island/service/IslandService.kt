@@ -459,7 +459,7 @@ class IslandService : AccessibilityService() {
     private fun scheduleBackdrop() {
         val s = SettingsRepo.current
         val gameModeActive = s.gameMode && IslandBus.gameModeActive.value
-        if (backdropClosed || (backdrop == null &&
+        if (backdropClosed || (backdrop == null && bubbleBackdrop == null &&
                 (!s.hasBackdropGlass || gameModeActive || Build.VERSION.SDK_INT < 31))) return
         if (!s.enabled || !visible || !IslandBus.screenOn.value || IslandBus.locked.value ||
             IslandBus.powerSave.value || s.reduceEffects || !s.hasBackdropGlass || gameModeActive) {
