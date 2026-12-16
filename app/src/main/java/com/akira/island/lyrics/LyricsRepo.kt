@@ -3,6 +3,8 @@ package com.akira.island.lyrics
 import com.akira.island.core.LyricLine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -17,9 +19,11 @@ import java.util.concurrent.TimeUnit
 import com.akira.island.security.openTrustedHttps
 import com.akira.island.security.readUtf8Bounded
 import kotlin.math.abs
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /** Найденный текст: [synced] — с настоящими метками времени; иначе обычный текст без караоке. */
-data class FoundLyrics(val lines: List<LyricLine>, val synced: Boolean)
+data class FoundLyrics(val lines: List<LyricLine>, val synced: Boolean, val provider: String = "")
 
 /**
  * Текст песен: сначала LRCLIB (https://lrclib.net), как в ПК-версии острова,
@@ -59,30 +63,102 @@ object LyricsRepo {
     internal fun cached(title: String, artist: String, album: String?, durationMs: Long): LyricsCache.Entry? =
         cache.get(lookup(title, artist, album, durationMs).third)
 
-    suspend fun find(title: String, artist: String, album: String?, durationMs: Long, refreshUnsynced: Boolean = false): FoundLyrics? =
-        withContext(Dispatchers.IO) {
-            val lookupContext = currentCoroutineContext()
-            lookupContext.ensureActive()
-            val (t, mainArtist, key) = lookup(title, artist, album, durationMs)
-            cache.get(key, refreshUnsynced)?.let { return@withContext it.lyrics }
+    suspend fun find(
+        title: String,
+        artist: String,
+        album: String?,
+        durationMs: Long,
+        refreshUnsynced: Boolean = false,
+        mediaId: String = "",
+    ): FoundLyrics? = withContext(Dispatchers.IO) {
+        val lookupContext = currentCoroutineContext()
+        lookupContext.ensureActive()
+        val (t, mainArtist, key) = lookup(title, artist, album, durationMs)
+        cache.get(key, refreshUnsynced)?.let { return@withContext it.lyrics }
 
-            var failed = false
-            var plain: String? = null
-            val found = attempt({ failed = true }) {
-                lrclib(t, mainArtist, album, durationMs,
-                    onPlain = { plain = plain ?: it }, onError = { failed = true },
-                    checkActive = { lookupContext.ensureActive() })
-            }
-                ?: attempt({ failed = true }) {
-                    lookupContext.ensureActive()
-                    netease(t, mainArtist, durationMs)
+        val failed = AtomicBoolean(false)
+        val plain = AtomicReference<String?>(null)
+        val (lrclibResult, neteaseResult, externalResults) = coroutineScope {
+            val lrclibTask = async(Dispatchers.IO) {
+                attempt({ failed.set(true) }) {
+                    lrclib(
+                        t,
+                        mainArtist,
+                        album,
+                        durationMs,
+                        onPlain = { value -> plain.compareAndSet(null, value) },
+                        onError = { failed.set(true) },
+                        checkActive = { lookupContext.ensureActive() },
+                    )?.copy(provider = "LRCLIB")
                 }
-                ?: plain?.let { FoundLyrics(LyricTiming.plain(it), synced = false) }
-            currentCoroutineContext().ensureActive()
-            // Сетевую ошибку не кешируем — попробуем при следующем включении трека
-            if (found?.synced == true || !failed) cache.put(key, found)
-            found
+            }
+            val neteaseTask = async(Dispatchers.IO) {
+                attempt({ failed.set(true) }) {
+                    lookupContext.ensureActive()
+                    netease(t, mainArtist, durationMs)?.copy(provider = "NetEase")
+                }
+            }
+            val externalTask = async(Dispatchers.IO) {
+                MochyLyricsProviders.fetchAll(t, mainArtist, album, durationMs, mediaId)
+            }
+            Triple(lrclibTask.await(), neteaseTask.await(), externalTask.await())
         }
+
+        val candidates = ArrayList<FoundLyrics>()
+        lrclibResult?.let(candidates::add)
+        neteaseResult?.let(candidates::add)
+        plain.get()?.let { candidates += FoundLyrics(LyricTiming.plain(it), false, "LRCLIB") }
+        externalResults.forEach { result ->
+            if (result.lines.isNotEmpty()) {
+                candidates += FoundLyrics(result.lines, result.synced, result.provider)
+            }
+        }
+
+        val bestSynced = candidates.asSequence()
+            .filter { it.synced && it.lines.isNotEmpty() }
+            .maxByOrNull(::lyricsQualityScore)
+        val bestPlain = candidates.asSequence()
+            .filter { !it.synced && it.lines.isNotEmpty() }
+            .maxByOrNull { plainSourcePriority(it.provider) }
+        val found = bestSynced ?: bestPlain
+
+        lookupContext.ensureActive()
+        // Do not cache an incomplete lookup caused by provider/network errors.
+        if (found?.synced == true || !failed.get()) cache.put(key, found)
+        found
+    }
+
+    /**
+     * Match validation is done by each source before it creates a candidate. Among verified
+     * matches, native word timing wins; line timing beats plain text. Provider order is only
+     * a tie-breaker, matching Mochy's "best result, not first response" approach.
+     */
+    private fun lyricsQualityScore(found: FoundLyrics): Int {
+        val wordCount = found.lines.sumOf { it.words.size }
+        val timedLines = found.lines.count { it.timeMs > 0L || it.words.isNotEmpty() }
+        val timingTier = if (wordCount > 0) 1_000_000 else 100_000
+        return timingTier + timedLines * 100 + wordCount * 10 + sourcePriority(found.provider)
+    }
+
+    private fun sourcePriority(provider: String): Int = when (provider) {
+        "BetterLyrics" -> 140
+        "Unison" -> 130
+        "YouLyPlus" -> 120
+        "Paxsenix" -> 110
+        "Deezer" -> 100
+        "LrcRed" -> 95
+        "LRCLIB" -> 90
+        "SimpMusic" -> 85
+        "NetEase" -> 80
+        "QQMusic" -> 70
+        "Kugou" -> 65
+        "YouTubeMusic" -> 50
+        "YouTubeSubtitle" -> 40
+        "YouTubeCaptions" -> 30
+        else -> 0
+    }
+
+    private fun plainSourcePriority(provider: String): Int = sourcePriority(provider)
 
     private inline fun attempt(onError: () -> Unit, stopOnBackoff: Boolean = false, block: () -> FoundLyrics?): FoundLyrics? =
         try {
@@ -191,12 +267,43 @@ object LyricsRepo {
             if (durationMs > 0 && dur > 0 && abs(dur - durationMs) > MAX_DIFF_S * 1000) continue
             val lyric = get("https://music.163.com/api/song/lyric?id=${song.optLong("id")}&lv=1&kv=1&tv=-1", netease = true)
                 ?: continue
-            val lrc = JSONObject(lyric).optJSONObject("lrc")?.optString("lyric").orEmpty()
-            val lines = parse(lrc).filterNot { isCredit(it.text) }
-            if (lines.size >= 4) return FoundLyrics(lines, true)
+            val lyricObject = JSONObject(lyric)
+            val yrc = lyricObject.optJSONObject("yrc")?.optString("lyric").orEmpty()
+            val lrc = lyricObject.optJSONObject("lrc")?.optString("lyric").orEmpty()
+            val timedWords = parseNeteaseYrc(yrc)
+            val lines = (timedWords.ifEmpty { parse(lrc) }).filterNot { isCredit(it.text) }
+            if (lines.size >= 4) return FoundLyrics(lines, true, "NetEase")
         }
         return null
     }
+
+    internal fun parseNeteaseYrc(raw: String): List<LyricLine> {
+        if (raw.isBlank()) return emptyList()
+        val linePattern = Regex("""^\\[(\\d+),\\d+](.*)$""")
+        val wordPattern = Regex("""\\((\\d+),(\\d+),-?\\d+\\)(.*?)(?=\\(\\d+,\\d+,-?\\d+\\)|$)""")
+        return raw.lineSequence().mapNotNull { source ->
+            val line = linePattern.matchEntire(source.trim()) ?: return@mapNotNull null
+            val words = wordPattern.findAll(line.groupValues[2]).mapNotNull { match ->
+                val time = match.groupValues[1].toLongOrNull() ?: return@mapNotNull null
+                val text = match.groupValues[3]
+                if (text.isEmpty()) null else LyricLineWord(time, text)
+            }.toList()
+            if (words.isEmpty()) return@mapNotNull null
+            val text = words.joinToString("") { it.text }.trim()
+            if (text.isBlank()) return@mapNotNull null
+            val lineTime = line.groupValues[1].toLongOrNull() ?: words.first().timeMs
+            val normalizedWords = words.mapIndexed { index, word ->
+                when (index) {
+                    0 -> word.copy(text = word.text.trimStart())
+                    words.lastIndex -> word.copy(text = word.text.trimEnd())
+                    else -> word
+                }
+            }.filter { it.text.isNotEmpty() }
+            LyricLine(lineTime, text, normalizedWords.map { com.akira.island.core.LyricWord(it.timeMs, it.text) })
+        }.sortedBy { it.timeMs }
+    }
+
+    private data class LyricLineWord(val timeMs: Long, val text: String)
 
     /** NetEase в начале пишет авторов: «作词 : …», «Composer: …» */
     private val credit = Regex("""^(作词|作曲|编曲|制作人|lyrics|composer|producer|arranger|автор|музыка|слова)\s*[:：]""", RegexOption.IGNORE_CASE)
