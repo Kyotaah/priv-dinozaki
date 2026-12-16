@@ -51,6 +51,7 @@ fun ColorsScreen(onBack: () -> Unit) {
         SettingsPreview(card, scene, onScene = { scene = it }, onCardChange = { card = it })
     }) {
         SurfaceSettings(s, card)
+        AmoledAppearanceSettings(s, card)
         BorderSettings(s, card)
         SectionHeader(tr("Текст и кнопки", "Text and controls"))
         Group {
@@ -68,6 +69,52 @@ fun ColorsScreen(onBack: () -> Unit) {
                 scene = PreviewScene.TIMER
                 SettingsRepo.update { copy(actionColor = color) }
             }
+        }
+    }
+}
+
+private val amoledSurfacePresets = listOf(
+    0xFF000000, // True black
+    0xFF080B12, // Deep OLED
+    0xFF111827, // Midnight graphite
+)
+private val amoledBorderPresets = listOf(
+    0xFF70DDEB, // Dinozaki cyan
+    0xFFB49AFF, // Iris
+    0xFF68E2B1, // Mint
+    0xFFFF94CF, // Neon rose
+)
+
+@Composable
+private fun AmoledAppearanceSettings(s: IslandSettings, card: Boolean) {
+    SectionHeader(tr("AMOLED-поверхность", "AMOLED surface"))
+    SettingsHint(tr(
+        "Три тёмных оттенка для OLED-экрана. Пилюля и карточки настраиваются отдельно.",
+        "Three OLED-friendly dark surfaces. The pill and expanded cards are configured independently.",
+    ))
+    Swatches(
+        amoledSurfacePresets,
+        if (card) s.expandedColor else s.color,
+    ) { value ->
+        SettingsRepo.update {
+            if (card) copy(expandedColor = value, expandedColorEnabled = true, islandOpacity = 100)
+            else copy(color = value, islandOpacity = 100)
+        }
+    }
+
+    SectionHeader(tr("Акценты AMOLED-рамки", "AMOLED border accents"), topSpace = 12.dp)
+    SettingsHint(tr(
+        "Выбор акцента включает свою рамку; её ширину и прозрачность можно настроить ниже.",
+        "Choosing an accent enables a custom border; adjust its width and opacity below.",
+    ))
+    Swatches(
+        amoledBorderPresets,
+        if (card) s.expandedOutlineColor else if (s.outlineFromArt) 0L else s.outlineColor,
+    ) { value ->
+        SettingsRepo.update {
+            val custom = withBorderMode(card, BorderMode.CUSTOM)
+            if (card) custom.copy(expandedOutlineColor = value, expandedOutlineOpacity = 100)
+            else custom.copy(outlineFromArt = false, outlineColor = value, outlineOpacity = 100)
         }
     }
 }
