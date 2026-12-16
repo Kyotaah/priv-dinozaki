@@ -27,6 +27,9 @@ fun Modifier.islandSurface(
     val outline = s.resolveOutline(card)
     val base = Color(if (card && s.expandedColorEnabled) s.expandedColor else s.color)
     val fill = base.copy(alpha = base.alpha * s.islandOpacity.coerceIn(20, 100) / 100f)
+    val material = s.materialFor(card)
+    val usesGlass = s.usesBackdropBlur(card)
+    val glassOpacity = s.glassOpacityFor(card) / 100f
     val balance = if (outline.fromActivity && accent != null && s.glowBalance) glowBalance(accent, compact = !card) else 1f
     val color = (if (outline.fromActivity) accent ?: Color(outline.color) else Color(outline.color)).let {
         it.copy(alpha = it.alpha * outline.opacity / 100f * balance)
@@ -37,20 +40,20 @@ fun Modifier.islandSurface(
         else -> 0
     }
     fun widthAt(edge: Int) = outline.edges[(edge + edgeShift) % 4].dp
-    val shadow = if ((s.shadow || s.usesBackdropBlur) && !s.reduceEffects) {
-        val elevation = if (s.usesBackdropBlur) 6.dp else 10.dp
-        val alpha = if (s.usesBackdropBlur) base.alpha * glassBodyDensity(s.glassOpacity / 100f) else fill.alpha
+    val shadow = if ((s.shadow || usesGlass) && !s.reduceEffects) {
+        val elevation = if (usesGlass) 6.dp else 10.dp
+        val alpha = if (usesGlass) base.alpha * glassBodyDensity(glassOpacity) else fill.alpha
         if (alpha < 1f) Modifier.outsideSurfaceShadow(shape, elevation)
         else Modifier.shadow(elevation, shape, clip = false)
     } else Modifier
     return this
         .then(shadow)
         .clip(shape)
-        .then(when (s.material) {
-            com.akira.island.data.IslandMaterial.GLASS -> Modifier.glassSurface(shape, base, s.glassOpacity / 100f,
+        .then(when (material) {
+            com.akira.island.data.IslandMaterial.GLASS -> Modifier.glassSurface(shape, base, glassOpacity,
                 tilt = { if (s.reduceEffects) GlassTilt.Zero else tilt() },
                 sheen = { if (s.reduceEffects) -1f else sheen() })
-            com.akira.island.data.IslandMaterial.FROSTED -> Modifier.frostedSurface(shape, base, s.glassOpacity / 100f)
+            com.akira.island.data.IslandMaterial.FROSTED -> Modifier.frostedSurface(shape, base, glassOpacity)
             com.akira.island.data.IslandMaterial.PLAIN -> Modifier.background(fill)
         })
         .then(artworkBackdrop)
