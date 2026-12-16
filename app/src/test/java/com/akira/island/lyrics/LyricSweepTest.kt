@@ -75,6 +75,16 @@ class LyricSweepTest {
         assertTrue(after - before < 0.1f)
     }
 
+
+    @Test fun `long silence gap advances at the same rate as its source timestamps`() {
+        val words = listOf(
+            LyricWord(1_000, "Hello ", 2_000),
+            LyricWord(3_000, "world", 4_000),
+        )
+        assertEquals(5.25f, lyricWordHeadOffset(2_250, "Hello world", words, 1_000, 5_000), 0.0001f)
+        assertEquals(5.75f, lyricWordHeadOffset(2_750, "Hello world", words, 1_000, 5_000), 0.0001f)
+    }
+
     @Test fun `seek and wake jumps follow playback position without trailing animation`() {
         assertFalse(animateLyricSweep(12_000, 12_000, true))
         assertTrue(animateLyricSweep(12_000, 12_100, true))
