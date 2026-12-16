@@ -137,13 +137,24 @@ fun Scaled(percent: Int, content: @Composable () -> Unit) {
  * −90 means the camera is on the left; 90 means it is on the right. Compose maps touch and bounds through
  * the same layer transform, so content and its interaction geometry stay aligned.
  */
+internal fun landscapeTopCenterTranslation(widthPx: Int, capsuleHeightPx: Int, padPx: Int, rotation: Int): Float {
+    val capsuleCenter = padPx + capsuleHeightPx / 2f
+    return if (rotation < 0) widthPx / 2f - capsuleCenter else -widthPx / 2f + capsuleCenter
+}
+
 @Composable
-fun Rotated(degrees: Int, content: @Composable () -> Unit) {
+fun Rotated(
+    degrees: Int,
+    topCenter: Boolean = false,
+    capsuleHeightDp: Int = 31,
+    content: @Composable () -> Unit,
+) {
     if (degrees == 0) {
         content()
         return
     }
     val conf = LocalConfiguration.current
+    val density = LocalDensity.current
     // Ширина экрана для острова — как в портрете: раскрытый остров и уведомления не растягиваются на всю альбомную ширину
     val portrait = remember(conf) {
         Configuration(conf).apply {
@@ -155,20 +166,28 @@ fun Rotated(degrees: Int, content: @Composable () -> Unit) {
     }
     CompositionLocalProvider(LocalConfiguration provides portrait) {
         Layout(content) { measurables, constraints ->
-            // Вдоль края с камерой — ширина «портретного» острова, от края внутрь — высота его окна
+            // The content is measured in portrait coordinates and turned as one scene.
             val along = constraints.maxHeight
             val inward = constraints.maxWidth
             val placeables = measurables.map { it.measure(Constraints.fixed(along, inward)) }
+            val topCenterShift = if (topCenter) landscapeTopCenterTranslation(
+                constraints.maxWidth,
+                (capsuleHeightDp * density.density).toInt(),
+                (ISLAND_PAD_DP * density.density).toInt(),
+                degrees,
+            ) else 0f
             layout(constraints.maxWidth, constraints.maxHeight) {
                 placeables.forEach { p ->
                     if (degrees < 0) {
                         p.placeWithLayer(0, along) {
                             rotationZ = -90f
+                            translationX = topCenterShift
                             transformOrigin = TransformOrigin(0f, 0f)
                         }
                     } else {
                         p.placeWithLayer(inward, 0) {
                             rotationZ = 90f
+                            translationX = topCenterShift
                             transformOrigin = TransformOrigin(0f, 0f)
                         }
                     }
