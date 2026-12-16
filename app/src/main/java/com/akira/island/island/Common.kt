@@ -169,19 +169,15 @@ fun rememberNowState(periodMs: Long, active: Boolean = true): State<Long> {
 fun rememberPlaybackFrameClock(active: Boolean): State<Long> {
     val now = remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     LaunchedEffect(active) {
-        var lastFrameNanos = 0L
         while (active) {
             if (!IslandBus.screenOn.value) IslandBus.screenOn.first { it }
             while (active && IslandBus.screenOn.value) {
-                withFrameNanos { frameNanos ->
-                    // Cap state updates to ~60 Hz even on 90/120 Hz displays.
-                    if (lastFrameNanos == 0L || frameNanos - lastFrameNanos >= 16_000_000L) {
-                        now.longValue = SystemClock.elapsedRealtime()
-                        lastFrameNanos = frameNanos
-                    }
+                // Sample on every display frame. Capping this at 60 Hz made the karaoke
+                // head visibly step on 90/120 Hz panels instead of tracking each refresh.
+                withFrameNanos {
+                    now.longValue = SystemClock.elapsedRealtime()
                 }
             }
-            lastFrameNanos = 0L
         }
     }
     return now
