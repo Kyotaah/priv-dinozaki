@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.HourglassBottom
+import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.Nfc
@@ -146,7 +147,10 @@ fun HomeScreen(open: (Screen) -> Unit) {
     val (perms, _) = rememberPermState()
     val missing = perms.missing
 
-    Page(tr("Динамический остров", "Dynamic Island")) {
+    Page(
+        tr("Dinozaki", "Dinozaki"),
+        subtitle = tr("Умная оболочка для вашего XOS-устройства", "A smarter layer for your XOS device"),
+    ) {
         IslandPreview()
         UpdateSection()
 
@@ -189,9 +193,15 @@ fun HomeScreen(open: (Screen) -> Unit) {
             // И про банки, которые не пускают, пока остров включён
             BanksItem(Pos.Middle, open)
             GroupItem(
-                Pos.Last, Icons.Rounded.Science, tr("Проверка", "Try it"),
+                Pos.Middle, Icons.Rounded.Science, tr("Проверка", "Try it"),
                 tr("Событие, сообщение, звонок, оплата — прямо в острове", "An event, message, call, payment — right in the island"),
                 color = Tile.Purple, onClick = { open(Screen.TESTS) },
+            ) { Arrow() }
+            GroupItem(
+                Pos.Last, Icons.Rounded.Memory,
+                tr("Интеллект устройства", "Device intelligence"),
+                tr("Экран, частота обновления, питание и возможности", "Display, refresh rate, power and capabilities"),
+                color = Tile.Device, onClick = { open(Screen.DEVICE) },
             ) { Arrow() }
         }
     }
