@@ -1,23 +1,28 @@
-name: Build Dinozaki debug APK
+name: Dinozaki Android CI
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: dinozaki-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 on:
   push:
     branches: ["**"]
+    tags: ["v*"]
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  build:
+  verify:
+    name: Test, lint and build
     runs-on: ubuntu-latest
     steps:
-      - name: Check out private Dinozaki source
+      - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -32,15 +37,101 @@ jobs:
       - name: Install Android SDK 36
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
-      - name: Build debug APK
-        run: |
-          chmod +x ./gradlew
-          ./gradlew --no-daemon assembleDebug
+      - name: Run unit tests, lint and build debug APK
+        run: ./gradlew --no-daemon --max-workers=4 testDebugUnitTest lintDebug assembleDebug
 
-      - name: Upload Dinozaki APK
+      - name: Build unsigned release APK for version tags
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: ./gradlew --no-daemon --max-workers=4 assembleRelease
+
+      - name: Upload Dinozaki debug APK
         uses: actions/upload-artifact@v4
         with:
           name: Dinozaki-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
+
+      - name: Upload unsigned release APK
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v4
+        with:
+          name: Dinozaki-unsigned-release
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    name: Sign and publish Dinozaki.apk
+    needs: verify
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download unsigned release APK
+        uses: actions/download-artifact@v4
+        with:
+          name: Dinozaki-unsigned-release
+          path: unsigned
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Sign using the owner-managed stable key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEYSTORE_ALIAS: ${{ secrets.KEYSTORE_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          SIGNING_CERT_SHA256: ${{ secrets.SIGNING_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD SIGNING_CERT_SHA256; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Missing required repository secret: $name"
+              exit 1
+            fi
+          done
+          ks="$RUNNER_TEMP/dinozaki-release.p12"
+          trap 'rm -f "$ks"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$ks"
+          store_info="$(keytool -list -v -keystore "$ks" -storetype PKCS12 -storepass:env KEYSTORE_PASSWORD)"
+          alias_name="${KEYSTORE_ALIAS:-$(awk -F': ' '/Alias name:/{print $2; exit}' <<<"$store_info")}"
+          if [[ -z "$alias_name" ]]; then
+            echo "::error::Could not determine signing alias. Set KEYSTORE_ALIAS."
+            exit 1
+          fi
+          cert="$(awk -F'SHA256: *' 'NF > 1 {gsub(":", "", $2); print tolower($2); exit}' <<<"$store_info")"
+          expected="$(tr '[:upper:]' '[:lower:]' <<<"$SIGNING_CERT_SHA256" | tr -d ':[:space:]')"
+          if [[ "$cert" != "$expected" ]]; then
+            echo "::error::The keystore certificate does not match SIGNING_CERT_SHA256."
+            exit 1
+          fi
+          key_password="${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+          bt="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          mkdir -p out
+          "$bt/zipalign" -f 4 unsigned/app-release-unsigned.apk "$RUNNER_TEMP/dinozaki-aligned.apk"
+          KEY_PASSWORD="$key_password" "$bt/apksigner" sign \
+            --ks "$ks" --ks-type PKCS12 --ks-key-alias "$alias_name" \
+            --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD \
+            --out out/Dinozaki.apk "$RUNNER_TEMP/dinozaki-aligned.apk"
+          "$bt/apksigner" verify --verbose --print-certs out/Dinozaki.apk
+
+      - name: Confirm tag matches app version
+        run: |
+          app_version="$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts || true)"
+          tag_version="${GITHUB_REF_NAME#v}"
+          if [[ -z "$app_version" || "$app_version" != "$tag_version" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME must match app versionName ($app_version)."
+            exit 1
+          fi
+
+      - name: Publish private GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" out/Dinozaki.apk \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Dinozaki $GITHUB_REF_NAME" \
+            --generate-notes --latest
