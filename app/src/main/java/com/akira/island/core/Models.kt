@@ -30,6 +30,8 @@ data class MediaInfo(
     val artworkSecondaryAccent: Color? = null,
     val loading: Boolean = false,
     val sessionToken: MediaSession.Token? = null,
+    /** Media-session track/video identifier; used only by sources that require an exact media ID. */
+    val mediaId: String = "",
 ) {
     internal val hasPlaybackPosition: Boolean get() = positionMs >= 0L
 
