@@ -12,6 +12,7 @@ internal data class DinozakiSettingsBackup(
     val formatVersion: Int,
     val createdAtEpochMillis: Long,
     val settings: IslandSettings,
+    val extras: ExtraSettings,
 )
 
 internal object SettingsBackupCodec {
@@ -25,23 +26,24 @@ internal object SettingsBackupCodec {
         coerceInputValues = true
     }
 
-    fun encode(settings: IslandSettings): String {
+    fun encode(settings: IslandSettings, extras: ExtraSettings): String {
         val backup = DinozakiSettingsBackup(
             app = APP_MARKER,
             formatVersion = FORMAT_VERSION,
             createdAtEpochMillis = System.currentTimeMillis(),
             settings = settings,
+            extras = extras,
         )
         return json.encodeToString(backup)
     }
 
-    fun decode(raw: String): IslandSettings {
+    fun decode(raw: String): DinozakiSettingsBackup {
         require(raw.toByteArray(Charsets.UTF_8).size <= MAX_BACKUP_BYTES) {
             "Backup file is larger than 1 MB"
         }
         val backup = json.decodeFromString<DinozakiSettingsBackup>(raw)
         require(backup.app == APP_MARKER) { "This file is not a Dinozaki settings backup" }
         require(backup.formatVersion == FORMAT_VERSION) { "This backup version is not supported" }
-        return backup.settings
+        return backup
     }
 }
