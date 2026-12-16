@@ -9,6 +9,10 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.system.exitProcess
 
+/** Parse pidof output defensively; some OEM builds list more than one process for a package. */
+internal fun parsePidofOutput(output: String): Int =
+    output.trim().split(Regex("\\s+")).firstNotNullOfOrNull { it.toIntOrNull()?.takeIf { pid -> pid > 0 } } ?: -1
+
 /** A public Shizuku UserService. Fixed read-only commands; no shell interpolation or settings writes. */
 @Keep
 class FaceSourceService(context: Context) : IFaceSource.Stub() {
@@ -82,11 +86,11 @@ class FaceSourceService(context: Context) : IFaceSource.Stub() {
     }
 
     private fun pid(name: String): Int {
-        val p = ProcessBuilder("/system/bin/pidof", name).redirectError(java.io.File("/dev/null")).start()
+        val p = ProcessBuilder("/system/bin/pidof", "-s", name)
+            .redirectError(java.io.File("/dev/null")).start()
         return try {
             if (!p.waitFor(1, TimeUnit.SECONDS)) return -1
-            val values = p.inputStream.bufferedReader().readText().trim().split(Regex("\\s+"))
-            values.singleOrNull()?.toIntOrNull() ?: -1
+            parsePidofOutput(p.inputStream.bufferedReader().readText())
         } finally { p.destroy() }
     }
 
