@@ -128,6 +128,7 @@ import com.akira.island.core.LyricsStatus
 import com.akira.island.core.MediaInfo
 import com.akira.island.core.PlayerAction
 import com.akira.island.core.ProgressInfo
+import com.akira.island.core.LyricWord
 import com.akira.island.core.StopwatchState
 import com.akira.island.core.Tints
 import com.akira.island.core.TimerState
@@ -369,7 +370,7 @@ private fun MediaExpanded(m: MediaInfo, s: IslandSettings, lyrics: Lyrics?, batt
 /** Only the lyric/timeline subtree ticks; artwork, title and playback controls stay outside it. */
 @Composable
 private fun MediaTimeline(m: MediaInfo, s: IslandSettings, lyrics: Lyrics?, secondaryText: Color) {
-    val clock = rememberNowState(if (s.reduceEffects) 1_000 else 100, active = m.playing)
+    val clock = rememberNowState(33, active = m.playing)
     MediaLyrics(m, s, lyrics, clock)
     if (m.durationMs > 0) MediaSeek(m, clock, secondaryText, s)
 }
@@ -514,12 +515,21 @@ private fun KaraokeLine(lyrics: Lyrics, pos: Long, s: IslandSettings, playing: B
         return
     }
     val index = lyrics.indexAt(pos)
-    val text = lyrics.lines.getOrNull(index)?.text?.ifBlank { null } ?: "• • •"
+    val activeLine = lyrics.lines.getOrNull(index)
+    val text = activeLine?.text?.ifBlank { null } ?: "• • •"
+    val target = KaraokeLineTarget(
+        key = lyrics.key,
+        index = index,
+        text = text,
+        startMs = activeLine?.timeMs ?: 0L,
+        endMs = lyrics.lines.getOrNull(index + 1)?.timeMs ?: durationMs,
+        words = activeLine?.words.orEmpty(),
+    )
     AnimatedContent(
-        // Snapshot the outgoing text too: a new track can have the same line index.
-        targetState = Triple(lyrics.key, index, text),
+        // Snapshot each line's own timestamps so the outgoing line cannot borrow the next line's clocks.
+        targetState = target,
         transitionSpec = {
-            val duration = if (s.reduceEffects) 0 else 260
+            val duration = if (s.reduceEffects) 0 else 80
             val transition = if (s.reduceEffects) {
                 fadeIn(tween(0)) togetherWith fadeOut(tween(0))
             } else {
@@ -530,15 +540,19 @@ private fun KaraokeLine(lyrics: Lyrics, pos: Long, s: IslandSettings, playing: B
         },
         label = "lyrics",
     ) { line ->
-        val interval = remember(line) {
-            val start = lyrics.lines.getOrNull(line.second)?.timeMs ?: 0L
-            val end = if (line.second < 0) start else lyrics.lines.getOrNull(line.second + 1)?.timeMs ?: durationMs
-            start to end
-        }
-        SmoothKaraokeText(line.third, pos, interval.first, interval.second, playing,
-            current = line.first == lyrics.key && line.second == index, settings = s)
+        SmoothKaraokeText(line.text, pos, line.startMs, line.endMs, playing,
+            current = line.key == lyrics.key && line.index == index, settings = s, words = line.words)
     }
 }
+
+private data class KaraokeLineTarget(
+    val key: String,
+    val index: Int,
+    val text: String,
+    val startMs: Long,
+    val endMs: Long,
+    val words: List<LyricWord>,
+)
 
 @Composable
 private fun SeekBar(
