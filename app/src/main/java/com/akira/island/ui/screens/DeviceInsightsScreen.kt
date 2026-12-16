@@ -80,7 +80,7 @@ fun DeviceInsightsScreen(onBack: () -> Unit) {
             GroupItem(
                 Pos.Middle, Icons.Rounded.Monitor,
                 tr("Версия Android", "Android version"),
-                "Android ${Build.VERSION.RELEASE} · API ${Build.VERSION.SDK_INT}",
+                snapshot.android,
                 color = Tile.Indigo,
             )
             GroupItem(
