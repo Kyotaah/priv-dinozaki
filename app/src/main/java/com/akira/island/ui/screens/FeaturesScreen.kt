@@ -6,6 +6,7 @@ import com.akira.island.island.PreviewScene
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.rounded.BatteryFull
 import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.AlarmAdd
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.Icons
@@ -217,6 +218,14 @@ fun BehaviorScreen(onBack: () -> Unit) {
             GroupToggle(Pos.Last, Icons.Rounded.BatteryChargingFull, tr("Оценивать время зарядки", "Estimate charging time"),
                 tr("Если Android не дал оценку — приблизительно, после двух измеренных изменений заряда", "When Android provides no estimate, approximate after two measured increases"),
                 s.adaptiveChargeEta, color = Tile.Green) { value -> SettingsRepo.update { copy(adaptiveChargeEta = value) } }
+        }
+
+        SectionHeader(tr("Игры", "Gaming"))
+        Group {
+            GroupToggle(Pos.Single, Icons.Rounded.BatterySaver, tr("Режим игры", "Game Mode"),
+                tr("Автоматически уменьшать размытие и анимационные эффекты, пока открыта игра. Важные карточки и звонки остаются доступны.",
+                    "Automatically reduce blur and animation effects while an Android-recognized game is open. Important cards and calls remain available."),
+                s.gameMode, color = Tile.Green) { value -> SettingsRepo.update { copy(gameMode = value) } }
         }
 
         SectionHeader(tr("Карточки и экран", "Cards and screen"))
