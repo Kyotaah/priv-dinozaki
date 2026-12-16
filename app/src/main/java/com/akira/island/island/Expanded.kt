@@ -369,7 +369,8 @@ private fun MediaExpanded(m: MediaInfo, s: IslandSettings, lyrics: Lyrics?, batt
 /** Only the lyric/timeline subtree ticks; artwork, title and playback controls stay outside it. */
 @Composable
 private fun MediaTimeline(m: MediaInfo, s: IslandSettings, lyrics: Lyrics?, secondaryText: Color) {
-    val clock = rememberNowState(if (s.reduceEffects) 1_000 else 100, active = m.playing)
+    // Keep lyrics and seek position tied to the playback clock even when visual effects are reduced.
+    val clock = rememberNowState(100, active = m.playing)
     MediaLyrics(m, s, lyrics, clock)
     if (m.durationMs > 0) MediaSeek(m, clock, secondaryText, s)
 }
