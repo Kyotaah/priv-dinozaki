@@ -299,6 +299,6 @@ private class GlassGradient(private val shader: Shader) : ShaderBrush() {
     fun radial(x: Float, y: Float, radius: Float) {
         shaderMatrix.setScale(radius, radius)
         shaderMatrix.postTranslate(x, y)
-        shader.setLocalMatrix(transform)
+        shader.setLocalMatrix(shaderMatrix)
     }
 }
