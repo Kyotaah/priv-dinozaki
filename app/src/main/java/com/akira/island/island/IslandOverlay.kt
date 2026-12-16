@@ -877,22 +877,23 @@ internal fun IslandBody(
                 val breath = if (s.glowPulse) glowBreath(glowClock.value) else 1f
                 val balance = if (s.glowBalance) glowBalance(glowTint.value, compact = !large) else 1f
                 val alpha = (opacity * breath * balance).coerceAtMost(1f)
-                if (s.glowBooster) {
-                    val boosterSpread = (s.glowSpread * 2).coerceAtMost(48)
-                    val boosterSoftness = (s.glowSoftness + 18).coerceAtMost(100)
-                    val boosterAlpha = alpha * (0.28f + 0.72f * beatPulse)
-                    if (ambientOn && ambient?.ready == true) {
-                        ambientIslandGlow(ambient, boosterAlpha * 0.48f, radiusPx, s.notch,
-                            s.glowStrength / 100f * 0.55f, boosterSpread.dp, boosterSoftness)
-                    } else {
-                        islandGlow(glowTint.value, boosterAlpha * 0.5f, radiusPx, s.notch,
-                            s.glowStrength * 72 / 100, boosterSpread, boosterSoftness)
-                    }
-                }
+                // Render the music pulse in the same halo pass. The previous implementation drew
+                // a second complete 10–32 ring halo every frame, doubling work during playback.
+                val booster = s.glowBooster
+                val pulseGain = if (booster) 0.78f + 0.22f * beatPulse else 1f
+                val combinedAlpha = alpha * pulseGain
+                val combinedSpread = if (booster) (s.glowSpread + 5).coerceAtMost(32) else s.glowSpread
+                val combinedSoftness = if (booster) (s.glowSoftness + 6).coerceAtMost(100) else s.glowSoftness
                 if (ambientOn && ambient?.ready == true) {
-                    ambientIslandGlow(ambient, alpha, radiusPx, s.notch, s.glowStrength / 100f, s.glowSpread.dp, s.glowSoftness)
+                    ambientIslandGlow(
+                        ambient, combinedAlpha, radiusPx, s.notch,
+                        s.glowStrength / 100f, combinedSpread.dp, combinedSoftness,
+                    )
                 } else {
-                    islandGlow(glowTint.value, alpha, radiusPx, s.notch, s.glowStrength, s.glowSpread, s.glowSoftness)
+                    islandGlow(
+                        glowTint.value, combinedAlpha, radiusPx, s.notch,
+                        s.glowStrength, combinedSpread, combinedSoftness,
+                    )
                 }
             } else Modifier)
             .then(
@@ -1066,8 +1067,17 @@ internal fun IslandBody(
                     ).verticalScroll(scroll, enabled = scroll.maxValue > 0)) {
                         ExpandedContent(act, s, lyrics, battery, expandedWidth, sideCamera = true)
                     }
-                } else if (frame.expanded) ExpandedContent(act, s, lyrics, battery, expandedWidth, sideCamera = belowStatusBar)
-                else CompactContent(act, s, expandedWidth, belowStatusBar)
+                } else if (frame.expanded) {
+                    ExpandedContent(act, s, lyrics, battery, expandedWidth, sideCamera = belowStatusBar)
+                } else if (rotation != 0) {
+                    // Keep compact notification text and media artwork upright in screen axes.
+                    // The capsule shell and its camera-side position still follow the outer rotation.
+                    Box(Modifier.uprightSideCard(rotation)) {
+                        CompactContent(act, s, expandedWidth, belowStatusBar)
+                    }
+                } else {
+                    CompactContent(act, s, expandedWidth, belowStatusBar)
+                }
             }
         }
     }
