@@ -67,7 +67,8 @@ class LyricSweepTest {
             LyricWord(2_000, "morning"),
         )
         assertEquals(2.5f, lyricWordHeadOffset(1_500, "Good morning", words, 1_000, 3_000), 0.0001f)
-        assertEquals(4f, lyricWordHeadOffset(2_000, "Good morning", words, 1_000, 3_000), 0f)
+        // The trailing separator is part of the preceding timed word, avoiding a one-character jump.
+        assertEquals(5f, lyricWordHeadOffset(2_000, "Good morning", words, 1_000, 3_000), 0f)
     }
 
     @Test fun `seek and wake jumps follow playback position without trailing animation`() {
