@@ -932,6 +932,10 @@ class IslandService : AccessibilityService() {
         super.onConfigurationChanged(newConfig)
         scrollToTop?.cancel()
         IslandBus.landscape.value = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE
+        // Configuration changes and display-rotation callbacks can arrive in either order on OEM builds.
+        // Refresh both values together so the whole-scene Rotated wrapper never receives a stale 0° angle.
+        readDisplayState()
+        applyCurrentSettings()
     }
 
     override fun onDestroy() {
