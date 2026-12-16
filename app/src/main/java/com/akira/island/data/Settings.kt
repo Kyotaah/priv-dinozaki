@@ -196,6 +196,16 @@ enum class LandscapeMode(private val ru: String, private val en: String, private
     val hint: String get() = tr(hintRu, hintEn)
 }
 
+/** Select the full-island rotation for landscape camera-edge placement. */
+internal fun landscapeContentRotation(
+    isLandscape: Boolean,
+    mode: LandscapeMode,
+    displayRotationDegrees: Int,
+): Int {
+    if (!isLandscape || mode != LandscapeMode.CAMERA) return 0
+    return displayRotationDegrees.takeIf { it == -90 || it == 90 } ?: -90
+}
+
 /** Правило для уведомлений одного приложения. */
 @Serializable
 enum class AppRule { ALWAYS, NEVER }
