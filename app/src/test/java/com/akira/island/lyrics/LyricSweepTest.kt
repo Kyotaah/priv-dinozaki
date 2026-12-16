@@ -85,6 +85,38 @@ class LyricSweepTest {
         assertEquals(5.75f, lyricWordHeadOffset(2_750, "Hello world", words, 1_000, 5_000), 0.0001f)
     }
 
+
+    @Test fun `slightly out of order provider timestamps never rewind the word head`() {
+        val words = listOf(
+            LyricWord(1_000, "This ", 1_900),
+            LyricWord(2_100, "is ", 2_400),
+            // A small timestamp regression occasionally appears in fallback-provider data.
+            LyricWord(2_050, "smooth", 3_000),
+        )
+        var previous = 0f
+        for (position in 1_000L..3_000L step 5L) {
+            val current = lyricWordHeadOffset(position, "This is smooth", words, 1_000L, 3_500L)
+            assertTrue("head moved backwards at $position ms: $previous -> $current", current + 0.0001f >= previous)
+            previous = current
+        }
+        assertEquals("This is smooth".length.toFloat(),
+            lyricWordHeadOffset(3_000L, "This is smooth", words, 1_000L, 3_500L), 0.0001f)
+    }
+
+    @Test fun `overlapping word durations cannot make the cursor retreat`() {
+        val words = listOf(
+            LyricWord(1_000, "one ", 2_400),
+            LyricWord(2_000, "two ", 2_900),
+            LyricWord(2_700, "three", 3_600),
+        )
+        var previous = 0f
+        for (position in 1_000L..3_600L step 5L) {
+            val current = lyricWordHeadOffset(position, "one two three", words, 1_000L, 4_000L)
+            assertTrue("head moved backwards at $position ms: $previous -> $current", current + 0.0001f >= previous)
+            previous = current
+        }
+    }
+
     @Test fun `seek and wake jumps follow playback position without trailing animation`() {
         assertFalse(animateLyricSweep(12_000, 12_000, true))
         assertTrue(animateLyricSweep(12_000, 12_100, true))
