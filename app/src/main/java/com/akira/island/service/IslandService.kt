@@ -372,7 +372,7 @@ class IslandService : AccessibilityService() {
                         Rotated(
                             rotation,
                             topCenter = rotation != 0 && savedSettings.landscape == LandscapeMode.TOP,
-                            capsuleHeightDp = savedSettings.heightDp,
+                            capsuleHeightDp = savedSettings.heightDp.toInt(),
                         ) {
                             IslandOverlay(
                                 // До целых пикселей: доли пикселя в конце пружины не двигают окна
