@@ -573,7 +573,7 @@ internal fun IslandRow(
     Layout(
         modifier = Modifier.padding(vertical = ISLAND_PAD_DP.dp),
         content = {
-            BubbleSlot(bubbleVisible, bubbleAct, s, bubbleDiameter, onBubbleBounds, left, rotation)
+            BubbleSlot(bubbleVisible, bubbleAct, s, bubbleDiameter, onBubbleBounds, left)
             IslandBody(primary, showExpanded, s, lyrics, battery, calibrating, onBodyBounds,
                 onBackdropShape, onBackdropSampler, onCompactWidth = reportCompactWidth, rotation = rotation, belowStatusBar = moveBelow)
         },
@@ -646,7 +646,7 @@ internal fun islandPlacement(
 }
 
 @Composable
-private fun BubbleSlot(visible: Boolean, act: Act?, s: IslandSettings, diameter: Dp, onBounds: (Rect) -> Unit, left: Boolean, rotation: Int) {
+private fun BubbleSlot(visible: Boolean, act: Act?, s: IslandSettings, diameter: Dp, onBounds: (Rect) -> Unit, left: Boolean) {
     LaunchedEffect(visible) { if (!visible) onBounds(Rect.Zero) }
     Box {
         val drop = TransformOrigin(if (left) 1f else 0f, 0.5f)
@@ -665,10 +665,9 @@ private fun BubbleSlot(visible: Boolean, act: Act?, s: IslandSettings, diameter:
                 else -> scaleOut(islandSpec(s), targetScale = 0.72f, transformOrigin = drop) + exit
             },
         ) {
-            if (act != null) Box(
-                Modifier.then(if (rotation != 0) Modifier.uprightSideCard(rotation) else Modifier)
-                    .onGloballyPositioned { onBounds(if (visible) it.boundsInWindow() else Rect.Zero) },
-            ) { IslandTextTheme(s) { BubbleContent(act, s, diameter) } }
+            if (act != null) Box(Modifier.onGloballyPositioned {
+                onBounds(if (visible) it.boundsInWindow() else Rect.Zero)
+            }) { IslandTextTheme(s) { BubbleContent(act, s, diameter) } }
         }
     }
 }
@@ -1031,21 +1030,12 @@ internal fun IslandBody(
             Box(reportWidth.then(contentMotion).then(fitAtCamera)) {
                 if (frame.expanded && rotation != 0) {
                     val scroll = rememberScrollState()
-                    val inset = cameraInset(s)
-                    Box(Modifier.uprightSideCard(rotation).absolutePadding(
-                        left = if (rotation < 0) inset else 0.dp,
-                        right = if (rotation > 0) inset else 0.dp,
-                    ).verticalScroll(scroll, enabled = scroll.maxValue > 0)) {
+                    // The outer Rotated layout turns this entire scene; expanded content follows it too.
+                    Box(Modifier.verticalScroll(scroll, enabled = scroll.maxValue > 0)) {
                         ExpandedContent(act, s, lyrics, battery, expandedWidth, sideCamera = true)
                     }
                 } else if (frame.expanded) ExpandedContent(act, s, lyrics, battery, expandedWidth, sideCamera = belowStatusBar)
-                else if (rotation != 0) {
-                    // Keep every compact activity readable in screen axes, just like expanded cards.
-                    // The capsule and camera-relative placement remain rotated by the outer Rotated layout.
-                    Box(Modifier.uprightSideCard(rotation)) {
-                        CompactContent(act, s, expandedWidth, belowStatusBar)
-                    }
-                } else CompactContent(act, s, expandedWidth, belowStatusBar)
+                else CompactContent(act, s, expandedWidth, belowStatusBar)
             }
         }
     }
