@@ -209,6 +209,7 @@ fun IslandOverlay(
     val s = remember(saved, powerSave, gameForeground) {
         saved.forPowerSave(powerSave).forGameMode(gameForeground)
     }
+    SideEffect { IslandBus.gameModeActive.value = gameForeground }
     val media by IslandBus.media.collectAsState()
     val lyrics by IslandBus.lyrics.collectAsState()
     val progress by IslandBus.progress.collectAsState()
