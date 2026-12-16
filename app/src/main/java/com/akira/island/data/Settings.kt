@@ -729,12 +729,13 @@ object SettingsRepo {
     }
 
     /** Export all current settings into a versioned, portable JSON backup. */
-    fun exportBackup(): String = SettingsBackupCodec.encode(current)
+    fun exportBackup(): String = SettingsBackupCodec.encode(current, ExtrasRepo.state.value)
 
-    /** Validate the whole backup before replacing current settings in one persisted update. */
+    /** Validate the whole backup before replacing both preference stores. */
     fun restoreBackup(raw: String) {
         val restored = SettingsBackupCodec.decode(raw)
-        update { restored }
+        update { restored.settings }
+        ExtrasRepo.update { restored.extras }
     }
 
     fun reset() = update { IslandSettings() }
