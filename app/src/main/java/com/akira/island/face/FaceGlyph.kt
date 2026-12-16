@@ -46,19 +46,13 @@ import kotlin.math.roundToInt
 @Composable
 fun FaceGlyph(phase: FacePhase, reduced: Boolean, modifier: Modifier = Modifier) {
     val sweep = remember { Animatable(0f) }
-    val glyphAlpha = remember { Animatable(1f) }
+
     val checkmarkPhase = phase == FacePhase.AUTHENTICATED || phase == FacePhase.SUCCESS
     LaunchedEffect(checkmarkPhase, phase == FacePhase.SCANNING, reduced) {
-        glyphAlpha.snapTo(1f)
-        sweep.snapTo(0f)
+         sweep.snapTo(0f)
         if (!reduced && phase != FacePhase.HIDDEN) {
             sweep.animateTo(1f, tween(if (phase == FacePhase.SCANNING) 1_400 else 260))
-            if (checkmarkPhase) {
-                // The immediate check fades once; AUTHENTICATED -> SUCCESS must not restart it.
-                delay(600)
-                glyphAlpha.animateTo(0f, tween(180))
-            }
-        }
+         }
     }
     Canvas(modifier) {
         if (phase == FacePhase.HIDDEN) return@Canvas
@@ -66,10 +60,10 @@ fun FaceGlyph(phase: FacePhase, reduced: Boolean, modifier: Modifier = Modifier)
             FacePhase.AUTHENTICATED, FacePhase.SUCCESS -> Color(0xFF56DB91)
             FacePhase.FAILURE -> Color(0xFFD0C7F5)
             else -> Color.White
-        }.copy(alpha=glyphAlpha.value)
+        }
         val u = size.minDimension / 40f
         val stroke = Stroke(2.1f * u, cap = StrokeCap.Round)
-        drawRoundRect(Color.Black.copy(alpha = .82f*glyphAlpha.value), cornerRadius = androidx.compose.ui.geometry.CornerRadius(11*u))
+        drawRoundRect(Color.Black.copy(alpha = .82f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(11*u))
         val l=7*u; val r=size.width-l; val t=7*u; val b=size.height-t; val c=6*u
         val corners = Path().apply {
             moveTo(l,t+c); lineTo(l,t+2*u); quadraticBezierTo(l,t,l+2*u,t); lineTo(l+c,t)
@@ -80,7 +74,7 @@ fun FaceGlyph(phase: FacePhase, reduced: Boolean, modifier: Modifier = Modifier)
         drawPath(corners,tint,style=stroke)
         if (phase == FacePhase.AUTHENTICATED || phase == FacePhase.SUCCESS) {
             val check=Path().apply { moveTo(13*u,20*u); lineTo(18*u,25*u); lineTo(28*u,14*u) }
-            drawPath(check,tint.copy(alpha=(if(reduced) 1f else sweep.value.coerceAtLeast(.15f))*glyphAlpha.value),style=stroke)
+            drawPath(check,tint.copy(alpha=if(reduced) 1f else sweep.value.coerceAtLeast(.15f)),style=stroke)
         } else {
             drawLine(tint,Offset(14*u,15*u),Offset(14*u,18*u),2*u,StrokeCap.Round)
             drawLine(tint,Offset(26*u,15*u),Offset(26*u,18*u),2*u,StrokeCap.Round)
