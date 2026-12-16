@@ -102,7 +102,9 @@ class FaceUnlockController(private val context: Context, parent: CoroutineScope)
                         if (connection == null) connect()
                     } else {
                         disconnect()
-                        if (status != FaceAvailability.PAUSED) wake.clear()
+                        // Keep the secure-screen epoch alive even without Shizuku. USER_PRESENT
+                        // can still provide a generic unlocked animation; it cannot identify face.
+                        if (!enabled) wake.clear()
                         publish(); FaceUnlockState.availability.value = status
                     }
                 }
@@ -197,7 +199,8 @@ class FaceUnlockController(private val context: Context, parent: CoroutineScope)
         }
     }
     private fun failSource(status: FaceAvailability = FaceAvailability.CONNECTION_FAILED) {
-        disconnect(); wake.clear(); publish()
+        // The optional reader failed, not the lock session. Keep USER_PRESENT fallback available.
+        disconnect(); publish()
         FaceUnlockState.availability.value = status
     }
     private fun disconnect() {
