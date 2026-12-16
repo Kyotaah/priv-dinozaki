@@ -862,56 +862,10 @@ internal fun IslandBody(
                 translationX = shake.value.dp.toPx()
                 transformOrigin = TransformOrigin(0.5f, 0f)
             }
-            .onGloballyPositioned { backdropCoordinates[0] = it; reportBackdrop() }
             .then(if (s.usesBackdropBlur(large) && !preview && onBackdropShape != null) Modifier.drawWithContent {
                 reportBackdrop()
                 drawContent()
             } else Modifier)
-            .then(if (s.fxGlow && !s.reduceEffects && !calibrating) Modifier.drawBehind {
-                val opacity = glowAlpha.value
-                if (opacity <= 0f) return@drawBehind
-                val radiusPx = corner.value.coerceAtLeast(0.dp).toPx()
-                val breath = if (s.glowPulse) glowBreath(glowClock.value) else 1f
-                val balance = if (s.glowBalance) glowBalance(glowTint.value, compact = !large) else 1f
-                val alpha = (opacity * breath * balance).coerceAtMost(1f)
-                // Render the music pulse in the same halo pass. The previous implementation drew
-                // a second complete 10–32 ring halo every frame, doubling work during playback.
-                val booster = s.glowBooster
-                // Read the animation clock in the draw phase. Reading it while composing IslandBody
-                // invalidates the entire Compose subtree on every 60-fps pulse.
-                val beatPulse = if (booster && playingMedia != null) {
-                    val frameElapsedRealtime = glowClock.value +
-                        (SystemClock.elapsedRealtime() - SystemClock.uptimeMillis())
-                    boosterTiming?.pulseAt(playingMedia.positionAt(frameElapsedRealtime))
-                        ?: ((glowBreath(glowClock.value) - 0.85f) / 0.15f).coerceIn(0f, 1f)
-                } else 0f
-                val pulseGain = if (booster) 0.78f + 0.22f * beatPulse else 1f
-                val combinedAlpha = alpha * pulseGain
-                val combinedSpread = if (booster) (s.glowSpread + 5).coerceAtMost(32) else s.glowSpread
-                val combinedSoftness = if (booster) (s.glowSoftness + 6).coerceAtMost(100) else s.glowSoftness
-                if (ambientOn && ambient?.ready == true) {
-                    ambientIslandGlow(
-                        ambient, combinedAlpha, radiusPx, s.notch,
-                        s.glowStrength / 100f, combinedSpread.dp, combinedSoftness,
-                    )
-                } else {
-                    islandGlow(
-                        glowTint.value, combinedAlpha, radiusPx, s.notch,
-                        s.glowStrength, combinedSpread, combinedSoftness,
-                    )
-                }
-            } else Modifier)
-            .then(
-                if (egg && !calibrating) {
-                    Modifier.drawWithContent {
-                        drawContent()
-                        eggRim(corner.value.coerceAtLeast(0.dp).toPx(), s.notch)
-                    }
-                } else {
-                    Modifier
-                },
-            )
-            .then(if (playerLightActive) Modifier.trackPlayerLight(playerTouch) else Modifier)
             .then(if (preview) Modifier else Modifier
             // Любое касание — раскрытый остров не свернётся сам из-под пальца
             .pointerInput(Unit) {
@@ -1020,12 +974,48 @@ internal fun IslandBody(
                 Box(
                     Modifier
                         .onGloballyPositioned { backdropCoordinates[0] = it; reportBackdrop() }
+                        .then(if (s.fxGlow && !s.reduceEffects && !calibrating) Modifier.drawBehind {
+                            val opacity = glowAlpha.value
+                            if (opacity > 0f) {
+                                val radiusPx = corner.value.coerceAtLeast(0.dp).toPx()
+                                val breath = if (s.glowPulse) glowBreath(glowClock.value) else 1f
+                                val balance = if (s.glowBalance) glowBalance(glowTint.value, compact = !large) else 1f
+                                val alpha = (opacity * breath * balance).coerceAtMost(1f)
+                                val booster = s.glowBooster
+                                val beatPulse = if (booster && playingMedia != null) {
+                                    val frameElapsedRealtime = glowClock.value +
+                                        (SystemClock.elapsedRealtime() - SystemClock.uptimeMillis())
+                                    boosterTiming?.pulseAt(playingMedia.positionAt(frameElapsedRealtime))
+                                        ?: ((glowBreath(glowClock.value) - 0.85f) / 0.15f).coerceIn(0f, 1f)
+                                } else 0f
+                                val pulseGain = if (booster) 0.78f + 0.22f * beatPulse else 1f
+                                val combinedAlpha = alpha * pulseGain
+                                val combinedSpread = if (booster) (s.glowSpread + 5).coerceAtMost(32) else s.glowSpread
+                                val combinedSoftness = if (booster) (s.glowSoftness + 6).coerceAtMost(100) else s.glowSoftness
+                                if (ambientOn && ambient?.ready == true) {
+                                    ambientIslandGlow(
+                                        ambient, combinedAlpha, radiusPx, s.notch,
+                                        s.glowStrength / 100f, combinedSpread.dp, combinedSoftness,
+                                    )
+                                } else {
+                                    islandGlow(
+                                        glowTint.value, combinedAlpha, radiusPx, s.notch,
+                                        s.glowStrength, combinedSpread, combinedSoftness,
+                                    )
+                                }
+                            }
+                        } else Modifier)
                         .then(
                             if (calibrating) Modifier.clip(shape).background(CalibrationRed).border(2.dp, Color.White, shape)
                             else Modifier.islandSurface(s, large, shape, accent,
                                 tilt = { previewTilt ?: tilt.value }, sheen = { sheen.value },
                                 artworkBackdrop = playerBackdrop, touchHighlight = playerHighlight, rotation = cardRotation),
-                        ),
+                        )
+                        .then(if (egg && !calibrating) Modifier.drawWithContent {
+                            drawContent()
+                            eggRim(corner.value.coerceAtLeast(0.dp).toPx(), s.notch)
+                        } else Modifier)
+                        .then(if (playerLightActive) Modifier.trackPlayerLight(playerTouch) else Modifier),
                 )
             frames.AnimatedContent(
                 contentAlignment = Alignment.TopCenter,
