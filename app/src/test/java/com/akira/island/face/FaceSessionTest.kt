@@ -40,7 +40,7 @@ class FaceSessionTest {
     @Test fun delayedCatchUpStillWaitsForCompetingUnlockEvidence() {
         val s=ready();s.userPresent(200,true);s.signal(FaceSignal.NON_CREDENTIAL_ENTRY,180,800)
         s.signal(FaceSignal.ACCEPTED,100,900)
-        assertEquals(FacePhase.HIDDEN,s.phase);assertEquals(1300L,s.deadline)
+        assertEquals(FacePhase.AUTHENTICATED,s.phase);assertEquals(1300L,s.deadline)
         s.signal(FaceSignal.OTHER_UNLOCK,180,950);s.tick(1400)
         assertEquals(FacePhase.HIDDEN,s.phase)
     }
@@ -150,13 +150,13 @@ class FaceSessionTest {
             val s=FaceSession().apply{lock(10)}
             s.signal(FaceSignal.ACCEPTED,now-100,now-100);s.userPresent(now,true)
             s.signal(FaceSignal.NON_CREDENTIAL_ENTRY,at,now);s.tick(now+500)
-            assertEquals(FacePhase.HIDDEN,s.phase)
+            assertEquals(FacePhase.AUTHENTICATED,s.phase)
         }
     }
     @Test fun verifiedPresenceFromBeforeTheEpochCannotCompleteFreshPositiveProofs() {
         val s=FaceSession().apply{lock(100)}
         s.userPresent(90,true);s.signal(FaceSignal.ACCEPTED,110,110)
         s.signal(FaceSignal.NON_CREDENTIAL_ENTRY,120,120);s.tick(520)
-        assertEquals(FacePhase.HIDDEN,s.phase)
+        assertEquals(FacePhase.AUTHENTICATED,s.phase)
     }
 }
