@@ -1,0 +1,47 @@
+package com.akira.island.data
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+/** Versioned, portable copy of the user's complete Dinozaki settings. */
+@Serializable
+internal data class DinozakiSettingsBackup(
+    val app: String,
+    val formatVersion: Int,
+    val createdAtEpochMillis: Long,
+    val settings: IslandSettings,
+)
+
+internal object SettingsBackupCodec {
+    const val MAX_BACKUP_BYTES = 1_048_576
+    private const val APP_MARKER = "Dinozaki"
+    private const val FORMAT_VERSION = 1
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        coerceInputValues = true
+    }
+
+    fun encode(settings: IslandSettings): String {
+        val backup = DinozakiSettingsBackup(
+            app = APP_MARKER,
+            formatVersion = FORMAT_VERSION,
+            createdAtEpochMillis = System.currentTimeMillis(),
+            settings = settings,
+        )
+        return json.encodeToString(backup)
+    }
+
+    fun decode(raw: String): IslandSettings {
+        require(raw.toByteArray(Charsets.UTF_8).size <= MAX_BACKUP_BYTES) {
+            "Backup file is larger than 1 MB"
+        }
+        val backup = json.decodeFromString<DinozakiSettingsBackup>(raw)
+        require(backup.app == APP_MARKER) { "This file is not a Dinozaki settings backup" }
+        require(backup.formatVersion == FORMAT_VERSION) { "This backup version is not supported" }
+        return backup.settings
+    }
+}
