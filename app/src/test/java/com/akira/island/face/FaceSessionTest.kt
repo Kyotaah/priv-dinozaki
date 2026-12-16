@@ -74,13 +74,13 @@ class FaceSessionTest {
             assertEquals(FacePhase.SUCCESS,s.phase)
         }
     }
-    @Test fun oldFutureAndDelayedResultsAreIgnored() {
+    @Test fun staleAndFutureFaceResultsDoNotBecomeFaceAuthentication() {
         for(at in listOf(9L,2200L,20L)) {
             val s=FaceSession().apply{lock(10)}
             val now=if(at==20L) 1800L else 2000L
             s.signal(FaceSignal.ACCEPTED,at,now);s.signal(FaceSignal.NON_CREDENTIAL_ENTRY,now-50,now)
             s.userPresent(now,true);s.tick(now+500)
-            assertEquals(FacePhase.HIDDEN,s.phase)
+            assertEquals(if(at==20L) FacePhase.HIDDEN else FacePhase.UNLOCKED,s.phase)
         }
     }
     @Test fun missingSessionNeverAuthenticatesAndStillLockedOnlyShowsFaceRecognition() {
@@ -126,9 +126,9 @@ class FaceSessionTest {
         val s=ready(); s.signal(FaceSignal.START,10,10); s.tick(3210)
         assertEquals(FacePhase.HIDDEN,s.phase); assertNull(s.deadline)
     }
-    @Test fun nonCredentialEntryAndPresenceNeverReplaceFaceAuthentication() {
+    @Test fun nonCredentialEntryAndPresenceOnlyShowGenericUnlockedState() {
         val s=ready();s.signal(FaceSignal.NON_CREDENTIAL_ENTRY,150,150);s.userPresent(200,true)
-        assertEquals(FacePhase.HIDDEN,s.phase)
+        assertEquals(FacePhase.UNLOCKED,s.phase)
         s.tick(1600);assertEquals(FacePhase.HIDDEN,s.phase);assertNull(s.deadline)
     }
     @Test fun faceAndNonCredentialEntryNeverReplaceVerifiedPresence() {
