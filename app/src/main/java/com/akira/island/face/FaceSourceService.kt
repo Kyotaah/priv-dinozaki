@@ -46,7 +46,7 @@ class FaceSourceService(context: Context) : IFaceSource.Stub() {
                 }
                 if (serial.get() != token) return@Thread
                 val wallNow = System.currentTimeMillis()
-                val wallFloor = wallNow - FaceSession.PAIR_MS
+                val wallFloor = wallNow - FaceSession.MAX_SIGNAL_AGE_MS
                 val offset = wallNow - SystemClock.elapsedRealtime()
                 val parser = FaceLogParser(sources)
                 // Bounded catch-up covers a fast face result during binding. The app also enforces
@@ -71,7 +71,7 @@ class FaceSourceService(context: Context) : IFaceSource.Stub() {
                         // A delayed competing method must still withdraw a result from this lock.
                         // The client applies its session epoch to vetoes as well as positive events.
                         if (signal != FaceSignal.OTHER_UNLOCK &&
-                            (record.wallMs < wallFloor || now - at > FaceSession.PAIR_MS)) continue
+                            (record.wallMs < wallFloor || now - at > FaceSession.MAX_SIGNAL_AGE_MS)) continue
                         if (serial.get() == token) events.onSignal(signal.ordinal, at)
                     }
                 }
