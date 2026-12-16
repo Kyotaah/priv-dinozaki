@@ -484,6 +484,8 @@ data class IslandSettings(
     val adaptiveChargeEta: Boolean = false,
     val showAlarmCreator: Boolean = false,
     val showPlayerBattery: Boolean = false,
+    /** Reduce heavy visual effects while an Android-recognized game is foregrounded. */
+    val gameMode: Boolean = false,
     val swipeActivities: Boolean = false,
     val vinylArt: Boolean = false,
     val vinylStyle: VinylStyle = VinylStyle.CLASSIC,
