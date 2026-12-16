@@ -10,6 +10,8 @@ internal fun openTrustedHttps(
     connectTimeoutMs: Int,
     readTimeoutMs: Int,
     headers: Map<String, String> = emptyMap(),
+    method: String = "GET",
+    body: ByteArray? = null,
     allowed: (String) -> Boolean = { sameHttpsOrigin(address, it) },
 ): HttpURLConnection {
     var next = address
@@ -21,8 +23,11 @@ internal fun openTrustedHttps(
             connectTimeout = connectTimeoutMs
             readTimeout = readTimeoutMs
             requestHeaders.forEach { (name, value) -> setRequestProperty(name, value) }
+            requestMethod = method
+            if (body != null) doOutput = true
         }
         try {
+            if (body != null) connection.outputStream.use { it.write(body) }
             if (connection.responseCode !in listOf(301, 302, 303, 307, 308)) return connection
             val location = connection.getHeaderField("Location") ?: error("Missing redirect destination")
             val destination = URL(URL(next), location).toExternalForm()
