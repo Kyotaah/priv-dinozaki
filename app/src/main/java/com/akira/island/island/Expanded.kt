@@ -367,6 +367,9 @@ private fun MediaExpanded(m: MediaInfo, s: IslandSettings, lyrics: Lyrics?, batt
     }
 }
 
+/** Small visual compensation for overlay frame presentation latency, matching karaoke render lead. */
+private const val LYRICS_FRAME_LEAD_MS = 40L
+
 /** Lyrics use display-frame timing; the seek bar keeps its lighter independent clock. */
 @Composable
 private fun MediaTimeline(m: MediaInfo, s: IslandSettings, lyrics: Lyrics?, secondaryText: Color) {
@@ -386,7 +389,11 @@ private fun MediaLyrics(m: MediaInfo, s: IslandSettings, lyrics: Lyrics?, clock:
     if (lines != null) {
         // The derived line index changes only at a lyric boundary; the sweep itself reads the
         // frame clock from the draw phase and does not recompose the whole player every frame.
-        val position = remember(m, clock) { derivedStateOf { m.positionAt(clock.value) } }
+        // A small visual lead compensates for the frame between sampling playback
+        // time and presenting the overlay. It never changes the actual media position.
+        val position = remember(m, clock) {
+            derivedStateOf { m.positionAt(clock.value) + if (m.playing) LYRICS_FRAME_LEAD_MS else 0L }
+        }
         Spacer(Modifier.height(14.dp))
         KaraokeLine(lines, position, s, m.durationMs)
     } else if (s.lyricsEnabled && status?.first == m.key) {
