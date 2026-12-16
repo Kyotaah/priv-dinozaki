@@ -47,6 +47,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -155,6 +156,32 @@ fun rememberNowState(periodMs: Long, active: Boolean = true): State<Long> {
             if (!IslandBus.screenOn.value) IslandBus.screenOn.first { it }
             now.longValue = SystemClock.elapsedRealtime()
             delay(periodMs)
+        }
+    }
+    return now
+}
+
+/**
+ * Playback clock for karaoke: advances on display frames instead of coroutine-delay intervals.
+ * Only consumers that read it from drawing or a derived line index are invalidated.
+ */
+@Composable
+fun rememberPlaybackFrameClock(active: Boolean): State<Long> {
+    val now = remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    LaunchedEffect(active) {
+        var lastFrameNanos = 0L
+        while (active) {
+            if (!IslandBus.screenOn.value) IslandBus.screenOn.first { it }
+            while (active && IslandBus.screenOn.value) {
+                withFrameNanos { frameNanos ->
+                    // Cap state updates to ~60 Hz even on 90/120 Hz displays.
+                    if (lastFrameNanos == 0L || frameNanos - lastFrameNanos >= 16_000_000L) {
+                        now.longValue = SystemClock.elapsedRealtime()
+                        lastFrameNanos = frameNanos
+                    }
+                }
+            }
+            lastFrameNanos = 0L
         }
     }
     return now
