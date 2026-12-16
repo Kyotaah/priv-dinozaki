@@ -2,9 +2,11 @@ package com.akira.island.update
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import java.security.KeyStore
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -45,9 +47,20 @@ internal object UpdateTokenStore {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
             String(cipher.doFinal(ciphertext), Charsets.UTF_8).takeIf { it.isNotBlank() }
-        } catch (_: Exception) {
-            // A restored preference without its original Keystore key cannot be decrypted safely.
+        } catch (_: AEADBadTagException) {
+            // The GCM authentication tag failed: this ciphertext/key pair is permanently unusable.
             prefs.edit().remove(TOKEN_KEY).apply()
+            null
+        } catch (_: IllegalArgumentException) {
+            // Malformed Base64 or an invalid encrypted-token envelope is permanent corruption.
+            prefs.edit().remove(TOKEN_KEY).apply()
+            null
+        } catch (_: KeyPermanentlyInvalidatedException) {
+            // Android explicitly reports that this key can no longer be used.
+            prefs.edit().remove(TOKEN_KEY).apply()
+            null
+        } catch (_: Exception) {
+            // Keystore/provider failures can be transient. Preserve the ciphertext for a later retry.
             null
         }
     }
