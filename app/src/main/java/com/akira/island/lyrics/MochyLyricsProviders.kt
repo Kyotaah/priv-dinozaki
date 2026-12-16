@@ -48,41 +48,42 @@ internal object MochyLyricsProviders {
         durationMs: Long,
         mediaId: String,
     ): List<ExternalLyricsCandidate> = coroutineScope {
-        val tasks = buildList<suspend () -> List<ExternalLyricsCandidate>> {
-            add { single { betterLyrics(title, artist, album, durationMs) } }
-            add { single { unison(title, artist, album, durationMs, mediaId) } }
-            add { single { youLyPlus(title, artist, album, durationMs, mediaId) } }
-            add { single { paxsenix(title, artist, album, durationMs) } }
-            add { single { simpMusic(title, artist, durationMs, mediaId) } }
-            add { single { kugou(title, artist, album, durationMs) } }
-            add { single { qqMusic(title, artist, durationMs) } }
-            add { single { deezer(title, artist, durationMs) } }
-            add { single { lrcRed(title, artist, durationMs) } }
-            if (videoIdPattern.matches(mediaId)) {
-                add { single { youtubeMusic(mediaId) } }
-                add { single { youtubeCaption(mediaId, preferAuto = false) } }
-                add { single { youtubeCaption(mediaId, preferAuto = true) } }
-            }
+        val tasks = listOf<suspend () -> ExternalLyricsCandidate?>(
+            { betterLyrics(title, artist, album, durationMs) },
+            { unison(title, artist, album, durationMs, mediaId) },
+            { youLyPlus(title, artist, album, durationMs, mediaId) },
+            { paxsenix(title, artist, album, durationMs) },
+            { simpMusic(title, artist, durationMs, mediaId) },
+            { kugou(title, artist, album, durationMs) },
+            { qqMusic(title, artist, durationMs) },
+            { deezer(title, artist, durationMs) },
+            { lrcRed(title, artist, durationMs) },
+        ) + if (videoIdPattern.matches(mediaId)) {
+            listOf<suspend () -> ExternalLyricsCandidate?>(
+                { youtubeMusic(mediaId) },
+                { youtubeCaption(mediaId, preferAuto = false) },
+                { youtubeCaption(mediaId, preferAuto = true) },
+            )
+        } else {
+            emptyList()
         }
-        tasks.map { task ->
+
+        tasks.map { provider ->
             async(Dispatchers.IO) {
                 requestGate.withPermit {
                     withTimeoutOrNull(PROVIDER_TIMEOUT_MS) {
                         try {
-                            task()
+                            provider()
                         } catch (error: CancellationException) {
                             throw error
                         } catch (_: Exception) {
-                            emptyList()
+                            null
                         }
-                    } ?: emptyList()
+                    }
                 }
             }
-        }.awaitAll().flatten()
+        }.awaitAll().filterNotNull()
     }
-
-    private suspend fun single(block: suspend () -> ExternalLyricsCandidate?): List<ExternalLyricsCandidate> =
-        listOfNotNull(block())
 
     private suspend fun betterLyrics(title: String, artist: String, album: String?, durationMs: Long): ExternalLyricsCandidate? {
         if (title.isBlank() || artist.isBlank()) return null
