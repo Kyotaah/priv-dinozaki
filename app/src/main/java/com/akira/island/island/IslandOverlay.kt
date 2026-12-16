@@ -1072,13 +1072,9 @@ internal fun IslandBody(
                     }
                 } else if (frame.expanded) {
                     ExpandedContent(act, s, lyrics, battery, expandedWidth, sideCamera = belowStatusBar)
-                } else if (rotation != 0) {
-                    // Keep compact notification text and media artwork upright in screen axes.
-                    // The capsule shell and its camera-side position still follow the outer rotation.
-                    Box(Modifier.uprightSideCard(rotation)) {
-                        CompactContent(act, s, expandedWidth, belowStatusBar)
-                    }
                 } else {
+                    // Keep the compact capsule's measured width and height unchanged in landscape.
+                    // Do not apply the side-card rotation to the pill itself.
                     CompactContent(act, s, expandedWidth, belowStatusBar)
                 }
             }
