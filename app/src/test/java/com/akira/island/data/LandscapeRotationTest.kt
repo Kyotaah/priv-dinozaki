@@ -14,10 +14,21 @@ class LandscapeRotationTest {
         assertEquals(LandscapeMode.CAMERA, IslandSettings().landscape)
     }
 
-    @Test fun hideAndTopCenterDoNotApplyTheCameraEdgeRotation() {
+    @Test fun allVisibleLandscapeModesRotateContentButHideDoesNot() {
+        assertEquals(-90, landscapeContentRotation(true, LandscapeMode.CAMERA, -90))
+        assertEquals(90, landscapeContentRotation(true, LandscapeMode.CAMERA, 90))
+        assertEquals(-90, landscapeContentRotation(true, LandscapeMode.TOP, -90))
+        assertEquals(90, landscapeContentRotation(true, LandscapeMode.TOP, 90))
         assertEquals(0, landscapeContentRotation(true, LandscapeMode.HIDE, -90))
-        assertEquals(0, landscapeContentRotation(true, LandscapeMode.TOP, 90))
-        assertEquals(0, landscapeContentRotation(false, LandscapeMode.CAMERA, -90))
+        assertEquals(0, landscapeContentRotation(false, LandscapeMode.TOP, 90))
+    }
+
+    @Test fun onlyCameraModeMovesTheWindowToTheSideEdge() {
+        assertEquals(-90, landscapePlacementRotation(true, LandscapeMode.CAMERA, -90))
+        assertEquals(90, landscapePlacementRotation(true, LandscapeMode.CAMERA, 90))
+        assertEquals(0, landscapePlacementRotation(true, LandscapeMode.TOP, 90))
+        assertEquals(0, landscapePlacementRotation(true, LandscapeMode.HIDE, 90))
+        assertEquals(0, landscapePlacementRotation(false, LandscapeMode.CAMERA, 90))
     }
 
     @Test fun cameraModeUsesTheActualLandscapeSide() {
