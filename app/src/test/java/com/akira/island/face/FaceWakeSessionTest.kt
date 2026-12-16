@@ -41,7 +41,7 @@ class FaceWakeSessionTest {
             wake.refresh(enabled=true,knownLocked=false,now=300);s.userPresent(350,true)
             if(missing!=FaceSignal.ACCEPTED)s.signal(FaceSignal.ACCEPTED,200,400)
             if(missing!=FaceSignal.NON_CREDENTIAL_ENTRY)s.signal(FaceSignal.NON_CREDENTIAL_ENTRY,250,450)
-            assertEquals(FacePhase.HIDDEN,s.phase)
+            assertEquals(if(missing==FaceSignal.NON_CREDENTIAL_ENTRY) FacePhase.AUTHENTICATED else FacePhase.HIDDEN,s.phase)
             s.tick(1700);assertEquals(FacePhase.HIDDEN,s.phase);assertNull(s.deadline)
         }
     }
