@@ -530,7 +530,7 @@ class IslandService : AccessibilityService() {
             !(landscape && s.landscape == LandscapeMode.HIDE) && !IslandBus.offSchedule.value &&
             !(keyguard && s.lockScreen == LockScreenMode.HIDE) && !(s.hideOnAod && isAmbientDisplay())
         // «У камеры»: в альбомной ориентации остров повёрнут к краю с камерой; иначе — как обычно, сверху
-        val turn = if (landscape && s.landscape == LandscapeMode.CAMERA) rotation else 0
+        val turn = com.akira.island.data.landscapeContentRotation(landscape, s.landscape, rotation)
         IslandBus.contentRotation.value = turn
         IslandBus.overlayVisible.value = visible
         display?.visibility = if (visible) View.VISIBLE else View.GONE
