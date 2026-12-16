@@ -2,7 +2,6 @@ package com.akira.island.ui.screens
 
 import android.app.ActivityManager
 import android.content.Context
-import android.hardware.display.DisplayManager
 import android.os.BatteryManager
 import android.os.Build
 import android.os.PowerManager
@@ -80,6 +79,12 @@ fun DeviceInsightsScreen(onBack: () -> Unit) {
             )
             GroupItem(
                 Pos.Middle, Icons.Rounded.Monitor,
+                tr("Версия Android", "Android version"),
+                "Android ${Build.VERSION.RELEASE} · API ${Build.VERSION.SDK_INT}",
+                color = Tile.Indigo,
+            )
+            GroupItem(
+                Pos.Middle, Icons.Rounded.Monitor,
                 tr("Разрешение экрана", "Display resolution"),
                 snapshot.resolution,
                 color = Tile.Blue,
@@ -113,6 +118,12 @@ fun DeviceInsightsScreen(onBack: () -> Unit) {
                 if (snapshot.batterySaver) tr("Включено в Android", "Enabled by Android")
                 else tr("Сейчас выключено", "Currently off"),
                 color = if (snapshot.batterySaver) Tile.Orange else Tile.Green,
+            )
+            GroupItem(
+                Pos.Middle, Icons.Rounded.BatterySaver,
+                tr("Уровень заряда", "Battery level"),
+                snapshot.batteryPercent?.let { "$it%" } ?: tr("Недоступно", "Unavailable"),
+                color = Tile.Green,
             )
             GroupItem(
                 Pos.Middle, Icons.Rounded.BlurOn,
