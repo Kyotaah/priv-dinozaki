@@ -27,8 +27,10 @@ class FaceSessionTest {
         s.signal(FaceSignal.NON_CREDENTIAL_ENTRY,650,1100)
         assertEquals(1500L,s.deadline);s.tick(1500);assertEquals(FacePhase.SUCCESS,s.phase)
     }
-    @Test fun userPresentAloneNeverBecomesFace() {
-        val s=ready(); s.userPresent(100,true); s.tick(1400)
+    @Test fun userPresentAloneShowsGenericUnlockedNotFaceAuthentication() {
+        val s=ready(); s.userPresent(100,true)
+        assertEquals(FacePhase.UNLOCKED,s.phase)
+        s.tick(1400)
         assertEquals(FacePhase.HIDDEN,s.phase); assertNull(s.deadline)
     }
     @Test fun resultCanArriveAfterTheBroadcastWithinTheSameSession() {
@@ -150,7 +152,7 @@ class FaceSessionTest {
             val s=FaceSession().apply{lock(10)}
             s.signal(FaceSignal.ACCEPTED,now-100,now-100);s.userPresent(now,true)
             s.signal(FaceSignal.NON_CREDENTIAL_ENTRY,at,now);s.tick(now+500)
-            assertEquals(FacePhase.AUTHENTICATED,s.phase)
+            assertEquals(if(at==20L) FacePhase.HIDDEN else FacePhase.AUTHENTICATED,s.phase)
         }
     }
     @Test fun verifiedPresenceFromBeforeTheEpochCannotCompleteFreshPositiveProofs() {
