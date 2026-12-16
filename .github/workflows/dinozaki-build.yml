@@ -75,6 +75,11 @@ jobs:
           name: Dinozaki-unsigned-release
           path: unsigned
 
+      - name: Checkout tag source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
 
@@ -87,7 +92,7 @@ jobs:
           SIGNING_CERT_SHA256: ${{ secrets.SIGNING_CERT_SHA256 }}
         run: |
           set -euo pipefail
-          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD SIGNING_CERT_SHA256; do
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEYSTORE_ALIAS SIGNING_CERT_SHA256; do
             if [[ -z "${!name:-}" ]]; then
               echo "::error::Missing required repository secret: $name"
               exit 1
@@ -96,13 +101,12 @@ jobs:
           ks="$RUNNER_TEMP/dinozaki-release.p12"
           trap 'rm -f "$ks"' EXIT
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$ks"
-          store_info="$(keytool -list -v -keystore "$ks" -storetype PKCS12 -storepass:env KEYSTORE_PASSWORD)"
-          alias_name="${KEYSTORE_ALIAS:-$(awk -F': ' '/Alias name:/{print $2; exit}' <<<"$store_info")}"
-          if [[ -z "$alias_name" ]]; then
-            echo "::error::Could not determine signing alias. Set KEYSTORE_ALIAS."
+          store_info="$(keytool -list -v -keystore "$ks" -storetype PKCS12 -storepass:env KEYSTORE_PASSWORD -alias "$KEYSTORE_ALIAS")"
+          cert="$(awk -F'SHA256: *' 'NF > 1 {gsub(":", "", $2); print tolower($2); exit}' <<<"$store_info")"
+          if [[ -z "$cert" ]]; then
+            echo "::error::Unable to read the configured signing certificate fingerprint."
             exit 1
           fi
-          cert="$(awk -F'SHA256: *' 'NF > 1 {gsub(":", "", $2); print tolower($2); exit}' <<<"$store_info")"
           expected="$(tr '[:upper:]' '[:lower:]' <<<"$SIGNING_CERT_SHA256" | tr -d ':[:space:]')"
           if [[ "$cert" != "$expected" ]]; then
             echo "::error::The keystore certificate does not match SIGNING_CERT_SHA256."
@@ -113,7 +117,7 @@ jobs:
           mkdir -p out
           "$bt/zipalign" -f 4 unsigned/app-release-unsigned.apk "$RUNNER_TEMP/dinozaki-aligned.apk"
           KEY_PASSWORD="$key_password" "$bt/apksigner" sign \
-            --ks "$ks" --ks-type PKCS12 --ks-key-alias "$alias_name" \
+            --ks "$ks" --ks-type PKCS12 --ks-key-alias "$KEYSTORE_ALIAS" \
             --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD \
             --out out/Dinozaki.apk "$RUNNER_TEMP/dinozaki-aligned.apk"
           "$bt/apksigner" verify --verbose --print-certs out/Dinozaki.apk
