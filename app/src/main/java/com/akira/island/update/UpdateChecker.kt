@@ -344,7 +344,7 @@ object UpdateChecker {
         // First verify that this token can actually read this private repository's contents.
         // GitHub may return 404 for private resources when the repository or permission is missing.
         val accessProbe = openTrustedHttps(
-            "https://api.github.com/repos/$REPO/contents/README.md",
+            "https://api.github.com/repos/$REPO",
             10_000, 15_000,
             mapOf(
                 "Accept" to "application/vnd.github+json",
