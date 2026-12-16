@@ -521,7 +521,7 @@ internal object MochyLyricsProviders {
                     "span" -> {
                         val value = spanText?.toString().orEmpty()
                         if (value.isNotBlank() && spanStart >= 0L) {
-                            words += LyricWord(spanStart, value, spanEnd)
+                            words += LyricWord(spanStart, value, spanEnd.takeIf { it > spanStart } ?: 0L)
                         }
                         spanStart = -1L
                         spanEnd = -1L
