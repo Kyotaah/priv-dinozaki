@@ -41,7 +41,7 @@ class FaceWakeSessionTest {
             wake.refresh(enabled=true,knownLocked=false,now=300);s.userPresent(350,true)
             if(missing!=FaceSignal.ACCEPTED)s.signal(FaceSignal.ACCEPTED,200,400)
             if(missing!=FaceSignal.NON_CREDENTIAL_ENTRY)s.signal(FaceSignal.NON_CREDENTIAL_ENTRY,250,450)
-            assertEquals(if(missing==FaceSignal.NON_CREDENTIAL_ENTRY) FacePhase.AUTHENTICATED else FacePhase.HIDDEN,s.phase)
+            assertEquals(if(missing==FaceSignal.ACCEPTED) FacePhase.UNLOCKED else FacePhase.AUTHENTICATED,s.phase)
             s.tick(1700);assertEquals(FacePhase.HIDDEN,s.phase);assertNull(s.deadline)
         }
     }
@@ -53,7 +53,9 @@ class FaceWakeSessionTest {
         assertEquals(FacePhase.HIDDEN,s.phase)
         wake.refresh(enabled=true,knownLocked=false,now=1100)
         s.signal(FaceSignal.ACCEPTED,200,1150);s.signal(FaceSignal.NON_CREDENTIAL_ENTRY,250,1150)
-        s.userPresent(1200,true);s.tick(1600)
+        s.userPresent(1200,true)
+        assertEquals(FacePhase.UNLOCKED,s.phase)
+        s.tick(2400)
         assertEquals(FacePhase.HIDDEN,s.phase)
     }
     @Test fun disablingThenEnablingAfterUnlockCannotReplayTheOldCandidate() {
