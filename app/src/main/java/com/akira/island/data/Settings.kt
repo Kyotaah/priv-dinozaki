@@ -189,7 +189,7 @@ enum class LandscapeMode(private val ru: String, private val en: String, private
     CAMERA("У камеры", "At the camera",
         "Остров остаётся над камерой, как на iPhone: повёрнут вместе с телефоном и не уезжает",
         "The island stays over the camera, like on iPhone: it rotates with the phone and stays in place"),
-    TOP("Сверху по центру", "Top center", "Посередине верхнего края экрана без поворота", "At the top center without rotating"),
+    TOP("Сверху по центру", "Top center", "Посередине верхнего края; содержимое поворачивается вместе с телефоном", "At the top center; content rotates with the phone"),
     ;
 
     val title: String get() = tr(ru, en)
@@ -200,14 +200,24 @@ enum class LandscapeMode(private val ru: String, private val en: String, private
 internal fun isLandscapeViewport(widthPx: Int, heightPx: Int, configurationLandscape: Boolean): Boolean =
     configurationLandscape || (widthPx > 0 && heightPx > 0 && widthPx > heightPx)
 
-/** Select the full-island rotation for landscape camera-edge placement. */
+/** Rotate all visible landscape content upright; the selected mode controls placement separately. */
 internal fun landscapeContentRotation(
     isLandscape: Boolean,
     mode: LandscapeMode,
     displayRotationDegrees: Int,
 ): Int {
-    if (!isLandscape || mode != LandscapeMode.CAMERA) return 0
+    if (!isLandscape || mode == LandscapeMode.HIDE) return 0
     return displayRotationDegrees.takeIf { it == -90 || it == 90 } ?: -90
+}
+
+/** Only CAMERA moves the overlay window from the top edge to the physical camera edge. */
+internal fun landscapePlacementRotation(
+    isLandscape: Boolean,
+    mode: LandscapeMode,
+    displayRotationDegrees: Int,
+): Int {
+    if (!isLandscape || mode != LandscapeMode.CAMERA) return 0
+    return landscapeContentRotation(isLandscape, mode, displayRotationDegrees)
 }
 
 /** Правило для уведомлений одного приложения. */
@@ -397,6 +407,8 @@ data class IslandSettings(
     val glowSpread: Int = 10,
     val glowSoftness: Int = 50,
     val glowPulse: Boolean = false,
+    /** Adds a wider, track-beat-aware outer halo without capturing microphone audio. */
+    val glowBooster: Boolean = false,
     val glowCustomColor: Boolean = false,
     val glowAmbient: Boolean = false,
     val glowColor: Long = 0xFFBF5AF2,
@@ -797,7 +809,7 @@ object SettingsRepo {
             fxBlur = d.fxBlur, fxEqualizer = d.fxEqualizer, trackRhythmEqualizer = d.trackRhythmEqualizer, fxRate = d.fxRate, fxGlow = d.fxGlow, fxPay = d.fxPay,
             fxShake = d.fxShake, batterySaver = d.batterySaver, backdropBlur = d.backdropBlur,
             glowStrength = d.glowStrength, glowSpread = d.glowSpread, glowSoftness = d.glowSoftness,
-            glowPulse = d.glowPulse, glowCustomColor = d.glowCustomColor, glowAmbient = d.glowAmbient,
+            glowPulse = d.glowPulse, glowBooster = d.glowBooster, glowCustomColor = d.glowCustomColor, glowAmbient = d.glowAmbient,
             glowBalance = d.glowBalance, glowColor = d.glowColor,
         )
     }
