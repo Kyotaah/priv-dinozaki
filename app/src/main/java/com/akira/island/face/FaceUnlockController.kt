@@ -19,7 +19,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import rikka.shizuku.Shizuku
 
-enum class FaceAvailability { OFF, SERVICE_OFF, SHIZUKU_STOPPED, PERMISSION_NEEDED, BACKEND_UNSUPPORTED, PAUSED, CONNECTING, WAITING_FOR_EVENTS, EVENTS_SEEN, CONNECTION_FAILED, SOURCE_UNAVAILABLE }
+enum class FaceAvailability { OFF, SERVICE_OFF, SHIZUKU_STOPPED, PERMISSION_NEEDED, BACKEND_UNSUPPORTED, PAUSED, CONNECTING, WAITING_FOR_EVENTS, EVENTS_SEEN, EVENTS_NOT_DETECTED, CONNECTION_FAILED, SOURCE_UNAVAILABLE }
 
 object FaceUnlockState {
     val phase = MutableStateFlow(FacePhase.HIDDEN)
@@ -51,6 +51,7 @@ class FaceUnlockController(private val context: Context, parent: CoroutineScope)
     private var source: IFaceSource? = null
     private var timer: Job? = null
     private var bindingTimeout: Job? = null
+    private var eventTimeout: Job? = null
     private var generation = 0L
     private var started = false
     private var lastReconnect = FaceUnlockState.reconnectRequest.value
@@ -130,8 +131,11 @@ class FaceUnlockController(private val context: Context, parent: CoroutineScope)
                 scope.launch {
                     if (token != generation || !SettingsRepo.current.faceUnlockOnly || power?.isInteractive != true) return@launch
                     val signal = FaceSignal.entries.getOrNull(kind) ?: return@launch
-                    if (signal != FaceSignal.OTHER_UNLOCK && signal != FaceSignal.NON_CREDENTIAL_ENTRY)
+                    if (signal != FaceSignal.OTHER_UNLOCK && signal != FaceSignal.NON_CREDENTIAL_ENTRY) {
+                        eventTimeout?.cancel()
+                        eventTimeout = null
                         FaceUnlockState.availability.value = FaceAvailability.EVENTS_SEEN
+                    }
                     session.signal(signal, elapsedMillis, SystemClock.elapsedRealtime()); publish()
                 }
             }
@@ -140,8 +144,17 @@ class FaceUnlockController(private val context: Context, parent: CoroutineScope)
                     if (token != generation) return@launch
                     if (state == 1) {
                         bindingTimeout?.cancel()
-                        if (FaceUnlockState.availability.value != FaceAvailability.EVENTS_SEEN)
+                        if (FaceUnlockState.availability.value != FaceAvailability.EVENTS_SEEN) {
                             FaceUnlockState.availability.value = FaceAvailability.WAITING_FOR_EVENTS
+                            eventTimeout?.cancel()
+                            eventTimeout = scope.launch {
+                                delay(20_000)
+                                if (token == generation &&
+                                    FaceUnlockState.availability.value == FaceAvailability.WAITING_FOR_EVENTS) {
+                                    FaceUnlockState.availability.value = FaceAvailability.EVENTS_NOT_DETECTED
+                                }
+                            }
+                        }
                     } else {
                         failSource(FaceAvailability.SOURCE_UNAVAILABLE)
                     }
@@ -190,6 +203,7 @@ class FaceUnlockController(private val context: Context, parent: CoroutineScope)
     private fun disconnect() {
         ++generation
         bindingTimeout?.cancel(); bindingTimeout = null
+        eventTimeout?.cancel(); eventTimeout = null
         val remote = source; source = null
         // Reader cleanup cannot block the UI thread.
         if (remote != null) Thread({ runCatching { remote.stop() } }, "island-face-stop").apply {
