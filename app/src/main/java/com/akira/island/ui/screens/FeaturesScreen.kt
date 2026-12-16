@@ -207,7 +207,7 @@ fun FeaturesScreen(open: (Screen) -> Unit) {
             confirmButton = {
                 TextButton(onClick = {
                     val raw = pendingRestore
-                    val result = runCatching { requireNotNull(raw); SettingsRepo.restoreBackup(raw) }
+                    val result = runCatching { SettingsRepo.restoreBackup(requireNotNull(raw)) }
                     backupStatus = result.fold(
                         { tr("Настройки восстановлены.", "Settings restored successfully.") },
                         { tr("Резервная копия не подходит: {0}", "Backup could not be restored: {0}").replace("{0}", it.message ?: "Unknown error") },
