@@ -74,12 +74,22 @@ fun ColorsScreen(onBack: () -> Unit) {
 
 @Composable
 private fun SurfaceSettings(s: IslandSettings, card: Boolean) {
-    var pickMaterial by rememberSaveable { mutableStateOf(false) }
-    val materialTitle = tr("Материал острова", "Island material")
+    var pickPillMaterial by rememberSaveable { mutableStateOf(false) }
+    var pickCardMaterial by rememberSaveable { mutableStateOf(false) }
+    val pillMaterialTitle = tr("Материал пилюли", "Pill material")
+    val cardMaterialTitle = tr("Материал карточек", "Card material")
+    SectionHeader(tr("Материалы острова", "Island materials"))
+    Group {
+        GroupItem(Pos.First, Icons.Rounded.Layers, pillMaterialTitle, s.materialFor(false).title,
+            color = Tile.Purple, onClick = { pickPillMaterial = true }) { Arrow() }
+        GroupItem(Pos.Last, Icons.Rounded.Layers, cardMaterialTitle, s.materialFor(true).title,
+            color = Tile.Indigo, onClick = { pickCardMaterial = true }) { Arrow() }
+    }
+    if (s.usesBackdropBlur(false)) SurfaceGlassSettings(s, card = false)
+    if (s.usesBackdropBlur(true)) SurfaceGlassSettings(s, card = true)
+
     SectionHeader(tr("Поверхность", "Surface"))
     Group {
-        GroupItem(Pos.First, Icons.Rounded.Layers, materialTitle, s.material.title,
-            color = Tile.Purple, onClick = { pickMaterial = true }) { Arrow() }
         if (card) GroupToggle(Pos.Middle, Icons.Rounded.FormatColorFill, tr("Своя заливка карточки", "Custom card fill"),
             null, s.expandedColorEnabled, color = Tile.Blue) { value ->
             SettingsRepo.update { copy(expandedColorEnabled = value) }
@@ -87,13 +97,11 @@ private fun SurfaceSettings(s: IslandSettings, card: Boolean) {
         if (!card || s.expandedColorEnabled) Swatches(fillColors, if (card) s.expandedColor else s.color) { color ->
             SettingsRepo.update { if (card) copy(expandedColor = color) else copy(color = color) }
         }
-        val opacity = if (s.usesBackdropBlur) s.glassOpacity else s.islandOpacity
-        GroupSlider(Pos.Middle, Icons.Rounded.Opacity,
-            if (s.usesBackdropBlur) tr("Плотность стекла", "Glass density") else tr("Непрозрачность заливки", "Fill opacity"),
-            opacity.toFloat(), if (s.usesBackdropBlur) 40f..100f else 20f..100f, "$opacity%", color = Tile.Teal) { value ->
-            SettingsRepo.update { if (usesBackdropBlur) copy(glassOpacity = value.toInt()) else copy(islandOpacity = value.toInt()) }
+        val opacity = s.islandOpacity
+        GroupSlider(Pos.Middle, Icons.Rounded.Opacity, tr("Непрозрачность заливки", "Fill opacity"),
+            opacity.toFloat(), 20f..100f, "$opacity%", color = Tile.Teal) { value ->
+            SettingsRepo.update { copy(islandOpacity = value.toInt()) }
         }
-        if (s.usesBackdropBlur) GlassBlurSettings(s)
         GroupSlider(Pos.Middle, Icons.Rounded.Gradient, tr("Затемнение снизу", "Bottom shading"),
             s.bottomGradient.toFloat(), 0f..80f, "${s.bottomGradient}%", color = Tile.Indigo) { value ->
             SettingsRepo.update { copy(bottomGradient = value.toInt()) }
@@ -102,20 +110,37 @@ private fun SurfaceSettings(s: IslandSettings, card: Boolean) {
             SettingsRepo.update { copy(shadow = value) }
         }
     }
-    if (pickMaterial) ChoiceDialog(materialTitle, IslandMaterial.entries, s.material, { it.title },
-        { value -> SettingsRepo.update { withMaterial(value) } }) { pickMaterial = false }
+    if (pickPillMaterial) ChoiceDialog(pillMaterialTitle, IslandMaterial.entries, s.materialFor(false), { it.title },
+        { value -> SettingsRepo.update { withMaterial(value, card = false) } }) { pickPillMaterial = false }
+    if (pickCardMaterial) ChoiceDialog(cardMaterialTitle, IslandMaterial.entries, s.materialFor(true), { it.title },
+        { value -> SettingsRepo.update { withMaterial(value, card = true) } }) { pickCardMaterial = false }
 }
 
 @Composable
-private fun GlassBlurSettings(s: IslandSettings) {
+private fun SurfaceGlassSettings(s: IslandSettings, card: Boolean) {
     val blurAvailable = rememberBackdropAvailability()
     val blurRejected by IslandBackdropBlur.windowRejected.collectAsState()
     val islandRunning by IslandBus.serviceRunning.collectAsState()
-    val strength = s.glassBlurStrength.coerceIn(0, 100)
-    Box(Modifier.testTag("glass-blur-strength")) {
-        GroupSlider(Pos.Single, Icons.Rounded.BlurOn, tr("Сила размытия", "Blur strength"),
-            strength.toFloat(), 0f..100f, "$strength%", color = Tile.Teal) { value ->
-            SettingsRepo.update { copy(glassBlurStrength = value.toInt().coerceIn(0, 100)) }
+    val opacity = s.glassOpacityFor(card)
+    val strength = s.glassBlurStrengthFor(card)
+    val surfaceName = if (card) tr("Карточки", "Cards") else tr("Пилюля", "Pill")
+    SectionHeader(if (card) tr("Стекло карточек", "Card glass") else tr("Стекло пилюли", "Pill glass"))
+    Group {
+        GroupSlider(Pos.First, Icons.Rounded.Opacity, tr("Плотность стекла", "Glass density"),
+            opacity.toFloat(), 40f..100f, "$opacity%", color = Tile.Teal) { value ->
+            SettingsRepo.update {
+                if (card) copy(cardGlassOpacityOverride = value.toInt().coerceIn(40, 100))
+                else copy(pillGlassOpacityOverride = value.toInt().coerceIn(40, 100))
+            }
+        }
+        Box(Modifier.testTag(if (card) "card-glass-blur-strength" else "pill-glass-blur-strength")) {
+            GroupSlider(Pos.Last, Icons.Rounded.BlurOn, tr("Сила размытия", "Blur strength"),
+                strength.toFloat(), 0f..100f, "$strength%", color = Tile.Teal) { value ->
+                SettingsRepo.update {
+                    if (card) copy(cardGlassBlurStrengthOverride = value.toInt().coerceIn(0, 100))
+                    else copy(pillGlassBlurStrengthOverride = value.toInt().coerceIn(0, 100))
+                }
+            }
         }
     }
     BlurStrengthPreview(strength, blurAvailable && !s.reduceEffects)
