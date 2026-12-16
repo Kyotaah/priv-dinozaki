@@ -3,7 +3,7 @@ package com.akira.island.lyrics
 import android.util.Xml
 import com.akira.island.core.LyricLine
 import com.akira.island.core.LyricWord
-import com.akira.island.security.openTrustedHttps
+import com.akira.island.security.openTrustedHttpsRequest
 import com.akira.island.security.readUtf8Bounded
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -652,7 +652,7 @@ internal object MochyLyricsProviders {
         val originHost = URI(url).host ?: return null
         val now = System.currentTimeMillis()
         if ((retryAfterByHost[originHost] ?: 0L) > now) return null
-        val connection = openTrustedHttps(
+        val connection = openTrustedHttpsRequest(
             url,
             connectTimeoutMs = 5_000,
             readTimeoutMs = 7_000,
