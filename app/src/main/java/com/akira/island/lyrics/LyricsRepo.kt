@@ -78,20 +78,30 @@ object LyricsRepo {
 
         val failed = AtomicBoolean(false)
         val plain = AtomicReference<String?>(null)
-        val (lrclibResult, neteaseResult, externalResults) = coroutineScope {
-            val lrclibTask = async(Dispatchers.IO) {
-                attempt({ failed.set(true) }) {
-                    lrclib(
-                        t,
-                        mainArtist,
-                        album,
-                        durationMs,
-                        onPlain = { value -> plain.compareAndSet(null, value) },
-                        onError = { failed.set(true) },
-                        checkActive = { lookupContext.ensureActive() },
-                    )?.copy(provider = "LRCLIB")
-                }
-            }
+
+        // Keep LRCLIB as the first-choice source. This preserves its exact -> field ->
+        // free-search recovery sequence and ensures cancellation stops before fallback traffic.
+        val lrclibResult = attempt({ failed.set(true) }) {
+            lrclib(
+                t,
+                mainArtist,
+                album,
+                durationMs,
+                onPlain = { value -> plain.compareAndSet(null, value) },
+                onError = { failed.set(true) },
+                checkActive = { lookupContext.ensureActive() },
+            )?.copy(provider = "LRCLIB")
+        }
+
+        // A verified LRCLIB result wins immediately. Only run the other services when
+        // LRCLIB has no synchronized match; this keeps fallback requests off the hot path.
+        if (lrclibResult?.synced == true && lrclibResult.lines.isNotEmpty()) {
+            lookupContext.ensureActive()
+            cache.put(key, lrclibResult)
+            return@withContext lrclibResult
+        }
+
+        val (neteaseResult, externalResults) = coroutineScope {
             val neteaseTask = async(Dispatchers.IO) {
                 attempt({ failed.set(true) }) {
                     lookupContext.ensureActive()
@@ -99,9 +109,16 @@ object LyricsRepo {
                 }
             }
             val externalTask = async(Dispatchers.IO) {
-                MochyLyricsProviders.fetchAll(t, mainArtist, album, durationMs, mediaId)
+                try {
+                    MochyLyricsProviders.fetchAll(t, mainArtist, album, durationMs, mediaId)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    failed.set(true)
+                    emptyList()
+                }
             }
-            Triple(lrclibTask.await(), neteaseTask.await(), externalTask.await())
+            Pair(neteaseTask.await(), externalTask.await())
         }
 
         val candidates = ArrayList<FoundLyrics>()
