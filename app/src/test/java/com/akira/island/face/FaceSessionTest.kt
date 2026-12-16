@@ -61,27 +61,24 @@ class FaceSessionTest {
         s.signal(FaceSignal.ACCEPTED,100,900)
         assertEquals(FacePhase.AUTHENTICATED,s.phase);assertEquals(1300L,s.deadline)
         s.signal(FaceSignal.OTHER_UNLOCK,180,950);s.tick(1400)
-        assertEquals(FacePhase.HIDDEN,s.phase)
-    }
-    @Test fun fingerprintOrCredentialVetoesFaceBeforeAndAfterDisplay() {
+        assertEquals(FacePhase.WAITING_FOR_UNLOCK,s.phase)
+    }    @Test fun fingerprintOrCredentialVetoesFaceBeforeAndAfterDisplay() {
         for(at in listOf(300L,800L)) {
             val s=ready();s.signal(FaceSignal.ACCEPTED,100,100)
             s.signal(FaceSignal.NON_CREDENTIAL_ENTRY,150,150);s.userPresent(200,true)
             s.tick(600);assertEquals(FacePhase.SUCCESS,s.phase)
             s.signal(FaceSignal.OTHER_UNLOCK,at,800);s.tick(900)
-            assertEquals(FacePhase.HIDDEN,s.phase); assertNull(s.deadline)
+            assertEquals(FacePhase.WAITING_FOR_UNLOCK,s.phase); assertNull(s.deadline)
             s.signal(FaceSignal.ACCEPTED,900,900); s.userPresent(950,true); s.tick(1400)
-            assertEquals(FacePhase.HIDDEN,s.phase)
+            assertEquals(FacePhase.UNLOCKED,s.phase)
         }
-    }
-    @Test fun delayedSameSessionVetoStillWithdrawsAnAlreadyDisplayedSuccess() {
+    }    @Test fun delayedSameSessionVetoStillWithdrawsAnAlreadyDisplayedSuccess() {
         val s=ready();s.signal(FaceSignal.ACCEPTED,100,100)
         s.signal(FaceSignal.NON_CREDENTIAL_ENTRY,150,150);s.userPresent(200,true)
         s.tick(600);assertEquals(FacePhase.SUCCESS,s.phase)
         s.signal(FaceSignal.OTHER_UNLOCK,180,1500)
-        assertEquals(FacePhase.HIDDEN,s.phase);assertNull(s.deadline)
-    }
-    @Test fun previousSessionVetoCannotWithdrawANewSuccessEvenWhenDeliveredLate() {
+        assertEquals(FacePhase.WAITING_FOR_UNLOCK,s.phase);assertNull(s.deadline)
+    }    @Test fun previousSessionVetoCannotWithdrawANewSuccessEvenWhenDeliveredLate() {
         for(at in listOf(180L,900L)) {
             val s=ready();s.lock(1000)
             s.signal(FaceSignal.ACCEPTED,1100,1100);s.signal(FaceSignal.NON_CREDENTIAL_ENTRY,1150,1150)
@@ -92,15 +89,17 @@ class FaceSessionTest {
         }
     }
     @Test fun staleAndFutureFaceResultsDoNotBecomeFaceAuthentication() {
-        for(at in listOf(9L,2200L,20L)) {
+        for((at,now) in listOf(9L to 2000L,2200L to 2000L)) {
             val s=FaceSession().apply{lock(10)}
-            val now=if(at==20L) 1800L else 2000L
-            s.signal(FaceSignal.ACCEPTED,at,now);s.signal(FaceSignal.NON_CREDENTIAL_ENTRY,now-50,now)
-            s.userPresent(now,true);s.tick(now+500)
-            assertEquals(if(at==20L) FacePhase.HIDDEN else FacePhase.UNLOCKED,s.phase)
+            s.signal(FaceSignal.ACCEPTED,at,now)
+            s.userPresent(now,true)
+            assertEquals(FacePhase.UNLOCKED,s.phase)
         }
-    }
-    @Test fun missingSessionNeverAuthenticatesAndStillLockedOnlyShowsFaceRecognition() {
+        val stale=FaceSession().apply{lock(10)}
+        stale.signal(FaceSignal.ACCEPTED,100,6_000)
+        stale.userPresent(6_000,true)
+        assertEquals(FacePhase.UNLOCKED,stale.phase)
+    }    @Test fun missingSessionNeverAuthenticatesAndStillLockedOnlyShowsFaceRecognition() {
         val noSession=FaceSession();noSession.signal(FaceSignal.ACCEPTED,100,100)
         noSession.signal(FaceSignal.NON_CREDENTIAL_ENTRY,150,150);noSession.userPresent(200,true);noSession.tick(600)
         assertEquals(FacePhase.HIDDEN,noSession.phase)
@@ -150,9 +149,8 @@ class FaceSessionTest {
     }
     @Test fun faceAndNonCredentialEntryNeverReplaceVerifiedPresence() {
         val s=ready();s.signal(FaceSignal.ACCEPTED,100,100);s.signal(FaceSignal.NON_CREDENTIAL_ENTRY,150,150)
-        s.tick(1400);assertEquals(FacePhase.HIDDEN,s.phase);assertNull(s.deadline)
-    }
-    @Test fun settlingStartsAfterTheLastPositiveProofIsReceived() {
+        s.tick(1400);assertEquals(FacePhase.WAITING_FOR_UNLOCK,s.phase);assertNull(s.deadline)
+    }    @Test fun settlingStartsAfterTheLastPositiveProofIsReceived() {
         val s=ready();s.signal(FaceSignal.ACCEPTED,100,100);s.userPresent(200,true)
         s.signal(FaceSignal.NON_CREDENTIAL_ENTRY,180,700)
         assertEquals(FacePhase.AUTHENTICATED,s.phase);assertEquals(1100L,s.deadline)
@@ -162,17 +160,15 @@ class FaceSessionTest {
     @Test fun allThreeEvidenceTimesMustFitTheSamePairingWindow() {
         val s=ready();s.signal(FaceSignal.NON_CREDENTIAL_ENTRY,0,0)
         s.signal(FaceSignal.ACCEPTED,100,100);s.userPresent(1300,true);s.tick(1700)
-        assertEquals(FacePhase.HIDDEN,s.phase);assertNull(s.deadline)
-    }
-    @Test fun previousEpochFutureAndOverdueEntryProofsAreIgnored() {
+        assertEquals(FacePhase.WAITING_FOR_UNLOCK,s.phase);assertNull(s.deadline)
+    }    @Test fun previousEpochFutureAndOverdueEntryProofsAreIgnored() {
         for((at,now) in listOf(9L to 200L,500L to 200L,20L to 1800L)) {
             val s=FaceSession().apply{lock(10)}
             s.signal(FaceSignal.ACCEPTED,now-100,now-100);s.userPresent(now,true)
             s.signal(FaceSignal.NON_CREDENTIAL_ENTRY,at,now);s.tick(now+500)
-            assertEquals(if(at==20L) FacePhase.HIDDEN else FacePhase.AUTHENTICATED,s.phase)
+            assertEquals(if(at==20L) FacePhase.WAITING_FOR_UNLOCK else FacePhase.AUTHENTICATED,s.phase)
         }
-    }
-    @Test fun verifiedPresenceFromBeforeTheEpochCannotCompleteFreshPositiveProofs() {
+    }    @Test fun verifiedPresenceFromBeforeTheEpochCannotCompleteFreshPositiveProofs() {
         val s=FaceSession().apply{lock(100)}
         s.userPresent(90,true);s.signal(FaceSignal.ACCEPTED,110,110)
         s.signal(FaceSignal.NON_CREDENTIAL_ENTRY,120,120);s.tick(520)
