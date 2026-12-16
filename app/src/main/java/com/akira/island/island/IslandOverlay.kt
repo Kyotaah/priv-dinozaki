@@ -1092,12 +1092,10 @@ internal fun IslandBody(
             val content = children[1].measure(constraints)
             val shell = children[0].measure(Constraints.fixed(content.width, content.height))
             val landscapeCompact = rotation != 0 && !expanded
-            val hostWidth = constraints.constrainWidth(
-                if (landscapeCompact) maxOf(content.width, content.height) else content.width,
-            )
-            val hostHeight = constraints.constrainHeight(
-                if (landscapeCompact) maxOf(content.height, content.width) else content.height,
-            )
+            val requestedWidth = if (landscapeCompact) maxOf(content.width, content.height) else content.width
+            val hostWidth = requestedWidth.coerceIn(constraints.minWidth, constraints.maxWidth)
+            val requestedHeight = if (landscapeCompact) maxOf(content.height, content.width) else content.height
+            val hostHeight = requestedHeight.coerceIn(constraints.minHeight, constraints.maxHeight)
             layout(hostWidth, hostHeight) {
                 shell.place((hostWidth - shell.width) / 2, (hostHeight - shell.height) / 2)
                 content.place((hostWidth - content.width) / 2, (hostHeight - content.height) / 2)
