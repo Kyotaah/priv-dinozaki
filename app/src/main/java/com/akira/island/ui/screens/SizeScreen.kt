@@ -45,7 +45,6 @@ import com.akira.island.data.SettingsRepo
 import com.akira.island.island.rememberHaptic
 import com.akira.island.ui.Group
 import com.akira.island.ui.GroupStepSlider
-import com.akira.island.ui.GroupSlider
 import com.akira.island.ui.GroupToggle
 import com.akira.island.ui.IconAction
 import com.akira.island.ui.Page
@@ -132,13 +131,6 @@ fun SizeScreen(onBack: () -> Unit) {
                 }
             }
 
-            SectionHeader(tr("Высота при активности", "Activity height"))
-            Group {
-                GroupSlider(Pos.Single, Icons.Rounded.Height, tr("Добавочная высота", "Extra activity height"),
-                    s.activeExtra.toFloat(), 0f..20f, s.activeExtra.toString() + " dp", color = Tile.Indigo) { v ->
-                    set { copy(activeExtra = v.toInt().coerceIn(0, 20)) }
-                }
-            }
         }
 
         Row(
