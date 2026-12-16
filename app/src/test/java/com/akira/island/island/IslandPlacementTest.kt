@@ -9,10 +9,10 @@ import androidx.compose.ui.unit.dp
 import com.akira.island.core.BatteryInfo
 
 class IslandPlacementTest {
-    @Test fun idleAndActiveCapsulesUseTheirOwnHeightWhenPlacingTheSecondActivity() {
+    @Test fun idleAndActiveCapsulesUseTheSelectedHeightWhenPlacingTheSecondActivity() {
         val settings = IslandSettings(fineHeight = 287, activeExtra = 12)
         assertEquals(28.7f, compactCapsuleHeight(Act.Idle, settings).value, 0.001f)
-        assertEquals(40.7f, compactCapsuleHeight(Act.ChargingA(BatteryInfo(75)), settings).value, 0.001f)
+        assertEquals(28.7f, compactCapsuleHeight(Act.ChargingA(BatteryInfo(75)), settings).value, 0.001f)
     }
 
     @Test fun expandingOverTheBubbleKeepsItsAnchorOnEitherSide() {
