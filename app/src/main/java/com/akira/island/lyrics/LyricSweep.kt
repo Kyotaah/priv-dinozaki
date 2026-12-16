@@ -70,7 +70,9 @@ internal class LyricWordSweepTrack(
                 if (current.startMs > previous.endMs && positionMs >= previous.endMs) {
                     val t = ((positionMs - previous.endMs).toDouble() /
                         (current.startMs - previous.endMs).toDouble()).toFloat().coerceIn(0f, 1f)
-                    return previous.end + (current.start - previous.end) * smoothstep(t)
+                    // Playback time is already the easing curve. Keep the gap linear so
+                    // the visual head never pauses at either end and then appears to jump.
+                    return previous.end + (current.start - previous.end) * t
                 }
                 return previous.end.toFloat()
             }
@@ -85,7 +87,7 @@ internal class LyricWordSweepTrack(
             if (next.startMs > current.endMs && positionMs < next.startMs) {
                 val t = ((positionMs - current.endMs).toDouble() /
                     (next.startMs - current.endMs).toDouble()).toFloat().coerceIn(0f, 1f)
-                return current.end + (next.start - current.end) * smoothstep(t)
+                return current.end + (next.start - current.end) * t
             }
         }
         return ranges.last().end.toFloat()
@@ -100,11 +102,6 @@ internal fun lyricWordHeadOffset(
     lineStartMs: Long,
     lineEndMs: Long,
 ): Float = LyricWordSweepTrack(text, words, lineStartMs, lineEndMs).headOffset(positionMs)
-
-private fun smoothstep(value: Float): Float {
-    val t = value.coerceIn(0f, 1f)
-    return t * t * (3f - 2f * t)
-}
 
 /** Seek and wake jumps are always read from the playback clock, never eased behind it. */
 internal fun animateLyricSweep(previousMs: Long, positionMs: Long, playing: Boolean): Boolean =
