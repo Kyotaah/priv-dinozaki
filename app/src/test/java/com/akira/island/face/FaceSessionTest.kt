@@ -81,13 +81,14 @@ class FaceSessionTest {
             assertEquals(FacePhase.HIDDEN,s.phase)
         }
     }
-    @Test fun missingSessionAndStillLockedDeviceNeverAccept() {
+    @Test fun missingSessionNeverAuthenticatesAndStillLockedOnlyShowsFaceRecognition() {
         val noSession=FaceSession();noSession.signal(FaceSignal.ACCEPTED,100,100)
         noSession.signal(FaceSignal.NON_CREDENTIAL_ENTRY,150,150);noSession.userPresent(200,true);noSession.tick(600)
         assertEquals(FacePhase.HIDDEN,noSession.phase)
         val s=ready();s.signal(FaceSignal.ACCEPTED,100,100);s.signal(FaceSignal.NON_CREDENTIAL_ENTRY,150,150)
         s.userPresent(200,false);s.tick(600)
-        assertEquals(FacePhase.HIDDEN,s.phase)
+        assertEquals(FacePhase.AUTHENTICATED,s.phase)
+        s.tick(1300);assertEquals(FacePhase.HIDDEN,s.phase)
     }
     @Test fun rejectionAndCancellationCannotCreateSuccess() {
         val s=ready(); s.signal(FaceSignal.START,10,10); assertEquals(FacePhase.SCANNING,s.phase)
