@@ -60,19 +60,21 @@ internal fun SmoothKaraokeText(
 
     // The State is read inside drawing, not during composition. Playback position can therefore
     // advance every frame without repeatedly measuring or rebuilding the lyric text.
-    val sweep = {
+    // Keep a text-offset head as the canonical value. Mochy draws from the head's
+    // actual glyph position instead of converting it into a full-line percentage.
+    val head = {
         val playbackMs = position.value
         if (hasWordClocks) {
-            val head = wordTrack.headOffset(playbackMs)
-            mask.fractionAtTextOffset(head, text.length)
+            wordTrack.headOffset(playbackMs)
         } else {
-            lyricSweepFraction(playbackMs, startMs, endMs)
+            lyricSweepFraction(playbackMs, startMs, endMs) * text.length
         }
     }
+    val sweep = { (head() / text.length.coerceAtLeast(1)).coerceIn(0f, 1f) }
     val wave = !settings.reduceEffects && (hasWordClocks || endMs > startMs)
 
     if (settings.lyricsScroll) {
-        ScrollingKaraokeLine(AnnotatedString(text), wave, mask, sweep, sweep)
+        ScrollingKaraokeLine(AnnotatedString(text), wave, mask, sweep, sweep, head)
         return
     }
 
@@ -90,9 +92,11 @@ internal fun SmoothKaraokeText(
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithContent {
                     drawContent()
-                    val fraction = sweep()
-                    if (fraction < 1f) {
-                        drawIntoCanvas { mask.draw(it.nativeCanvas, fraction, 24.dp.toPx()) }
+                    val offset = head()
+                    if (offset < text.length) {
+                        drawIntoCanvas {
+                            mask.draw(it.nativeCanvas, offset, 8.dp.toPx(), 2.dp.toPx())
+                        }
                     }
                 }
         ),
@@ -112,6 +116,7 @@ private fun ScrollingKaraokeLine(
     mask: LyricSweepMask,
     sweep: () -> Float,
     follow: () -> Float,
+    headOffset: () -> Float,
 ) {
     var viewport by remember { mutableIntStateOf(0) }
     var rtl by remember(text) { mutableStateOf(false) }
@@ -161,8 +166,10 @@ private fun ScrollingKaraokeLine(
                 }
                 .then(if (!wave) Modifier else Modifier.drawWithContent {
                     drawContent()
-                    val value = sweep()
-                    if (value < 1f) drawIntoCanvas { mask.draw(it.nativeCanvas, value, 24.dp.toPx()) }
+                    val offset = headOffset()
+                    if (offset < text.text.length) {
+                        drawIntoCanvas { mask.draw(it.nativeCanvas, offset, 8.dp.toPx(), 2.dp.toPx()) }
+                    }
                 }))
     }
 }
@@ -173,72 +180,76 @@ private const val FOLLOW_ANCHOR = 0.42f
 /** Reuse shader, paint and matrix. The soft front moves in pixels, never UTF-16 characters. */
 private class LyricSweepMask {
     var layout: TextLayoutResult? = null
-    private val gradient = LinearGradient(0f, 0f, 1f, 0f, android.graphics.Color.WHITE,
-        0x52FFFFFF, Shader.TileMode.CLAMP)
+    private val gradient = LinearGradient(
+        0f, 0f, 1f, 0f,
+        android.graphics.Color.WHITE,
+        0x52FFFFFF,
+        Shader.TileMode.CLAMP,
+    )
     private val transform = Matrix()
     private val paint = Paint().apply {
         shader = gradient
         xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+        color = android.graphics.Color.WHITE
     }
 
-    fun fractionAtTextOffset(offset: Float, fallbackLength: Int): Float {
-        val text = layout ?: return (offset / fallbackLength.coerceAtLeast(1)).coerceIn(0f, 1f)
-        var totalWidth = 0f
-        for (line in 0 until text.lineCount) {
-            totalWidth += (text.getLineRight(line) - text.getLineLeft(line)).coerceAtLeast(0f)
-        }
-        if (totalWidth <= 0f) return 0f
-
-        val textLength = text.layoutInput.text.length
-        val target = offset.coerceIn(0f, textLength.toFloat())
-        var travelled = 0f
-        for (line in 0 until text.lineCount) {
-            val left = text.getLineLeft(line)
-            val right = text.getLineRight(line)
-            val width = (right - left).coerceAtLeast(0f)
-            if (width <= 0f) continue
-
-            val lineStart = text.getLineStart(line)
-            val lineEnd = text.getLineEnd(line).coerceAtMost(textLength)
-            if (target >= lineEnd.toFloat()) {
-                travelled += width
-                continue
-            }
-            if (target < lineStart.toFloat()) break
-
-            val lower = target.toInt().coerceIn(lineStart, lineEnd)
-            val upper = (lower + 1).coerceAtMost(lineEnd)
-            val x1 = text.getHorizontalPosition(lower, true)
-            val x2 = text.getHorizontalPosition(upper, true)
-            val x = x1 + (x2 - x1) * (target - lower)
-            val rtl = text.getBidiRunDirection(lineStart) == ResolvedTextDirection.Rtl
-            val within = if (rtl) right - x else x - left
-            travelled += within.coerceIn(0f, width)
-            break
-        }
-        return (travelled / totalWidth).coerceIn(0f, 1f)
-    }
-
-    fun draw(canvas: NativeCanvas, fraction: Float, feather: Float) {
+    /**
+     * Draw the same tight moving edge as Mochy's SweepBrush: 0.55 em behind the head
+     * and 2 dp ahead. The previous 24 dp feather made the sung edge visibly trail.
+     */
+    fun draw(canvas: NativeCanvas, head: Float, softPx: Float, leadPx: Float) {
         val text = layout ?: return
-        var total = 0f
-        for (i in 0 until text.lineCount) total += (text.getLineRight(i) - text.getLineLeft(i)).coerceAtLeast(0f)
-        if (total <= 0f) return
-        var remaining = fraction.coerceIn(0f, 1f) * total
-        for (i in 0 until text.lineCount) {
-            val left = text.getLineLeft(i)
-            val right = text.getLineRight(i)
-            val width = (right - left).coerceAtLeast(0f)
-            if (width <= 0f) continue
-            val part = (remaining / width).coerceIn(0f, 1f)
-            remaining -= width
-            val band = feather.coerceAtMost(width / 4f).coerceAtLeast(1f)
-            val rtl = text.getBidiRunDirection(text.getLineStart(i)) == ResolvedTextDirection.Rtl
-            transform.setScale(if (rtl) -band else band, 1f)
-            transform.postTranslate(if (rtl) right + band - part * (width + band)
-                else left - band + part * (width + band), 0f)
-            gradient.setLocalMatrix(transform)
-            canvas.drawRect(0f, text.getLineTop(i), text.size.width.toFloat(), text.getLineBottom(i), paint)
+        if (text.lineCount == 0) return
+        val textLength = text.layoutInput.text.length
+        if (head >= textLength || textLength == 0) return
+
+        val headIndex = head.toInt().coerceIn(0, textLength - 1)
+        val headLine = text.getLineForOffset(headIndex).coerceIn(0, text.lineCount - 1)
+
+        // Lines after the active line remain dim; earlier lines stay fully sung.
+        paint.shader = null
+        paint.color = 0x52FFFFFF
+        for (line in (headLine + 1) until text.lineCount) {
+            canvas.drawRect(
+                text.getLineLeft(line),
+                text.getLineTop(line),
+                text.getLineRight(line),
+                text.getLineBottom(line),
+                paint,
+            )
         }
+
+        val lineStart = text.getLineStart(headLine)
+        val lineEnd = text.getLineEnd(headLine).coerceAtMost(textLength)
+        val localHead = head.coerceIn(lineStart.toFloat(), lineEnd.toFloat())
+        val offset = localHead.toInt().coerceIn(lineStart, lineEnd)
+        val nextOffset = (offset + 1).coerceAtMost(lineEnd)
+        val x0 = text.getHorizontalPosition(offset, true)
+        val x1 = text.getHorizontalPosition(nextOffset, true)
+        val rtl = text.getParagraphDirection(lineStart) == ResolvedTextDirection.Rtl
+        val forward = if (rtl) x1 <= x0 else x1 >= x0
+        val headX = if (forward) {
+            x0 + (x1 - x0) * (localHead - offset)
+        } else {
+            x0
+        }
+
+        val soft = softPx.coerceAtLeast(1f)
+        val lead = leadPx.coerceAtLeast(0.5f)
+        val span = soft + lead
+        transform.setScale(if (rtl) -span else span, 1f)
+        transform.postTranslate(if (rtl) headX + soft else headX - soft, 0f)
+        gradient.setLocalMatrix(transform)
+        paint.shader = gradient
+        paint.color = android.graphics.Color.WHITE
+        canvas.drawRect(
+            text.getLineLeft(headLine),
+            text.getLineTop(headLine),
+            text.getLineRight(headLine),
+            text.getLineBottom(headLine),
+            paint,
+        )
+        paint.shader = null
+        paint.color = android.graphics.Color.WHITE
     }
 }
