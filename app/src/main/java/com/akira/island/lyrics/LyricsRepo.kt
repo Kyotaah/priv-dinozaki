@@ -302,8 +302,9 @@ object LyricsRepo {
             val line = linePattern.matchEntire(source.trim()) ?: return@mapNotNull null
             val words = wordPattern.findAll(line.groupValues[2]).mapNotNull { match ->
                 val time = match.groupValues[1].toLongOrNull() ?: return@mapNotNull null
+                val duration = match.groupValues[2].toLongOrNull()?.coerceAtLeast(0L) ?: 0L
                 val text = match.groupValues[3]
-                if (text.isEmpty()) null else LyricLineWord(time, text)
+                if (text.isEmpty()) null else LyricLineWord(time, duration, text)
             }.toList()
             if (words.isEmpty()) return@mapNotNull null
             val text = words.joinToString("") { it.text }.trim()
@@ -316,11 +317,17 @@ object LyricsRepo {
                     else -> word
                 }
             }.filter { it.text.isNotEmpty() }
-            LyricLine(lineTime, text, normalizedWords.map { com.akira.island.core.LyricWord(it.timeMs, it.text) })
+            LyricLine(lineTime, text, normalizedWords.map { word ->
+                com.akira.island.core.LyricWord(
+                    word.timeMs,
+                    word.text,
+                    word.durationMs.takeIf { it > 0L }?.let { word.timeMs + it } ?: 0L,
+                )
+            })
         }.sortedBy { it.timeMs }.toList()
     }
 
-    private data class LyricLineWord(val timeMs: Long, val text: String)
+    private data class LyricLineWord(val timeMs: Long, val durationMs: Long, val text: String)
 
     /** NetEase в начале пишет авторов: «作词 : …», «Composer: …» */
     private val credit = Regex("""^(作词|作曲|编曲|制作人|lyrics|composer|producer|arranger|автор|музыка|слова)\s*[:：]""", RegexOption.IGNORE_CASE)
