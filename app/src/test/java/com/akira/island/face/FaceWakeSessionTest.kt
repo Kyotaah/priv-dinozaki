@@ -50,7 +50,7 @@ class FaceWakeSessionTest {
         s.signal(FaceSignal.ACCEPTED,200,200);s.signal(FaceSignal.NON_CREDENTIAL_ENTRY,250,250)
         s.userPresent(300,true);s.tick(700);assertEquals(FacePhase.SUCCESS,s.phase)
         wake.screenOff(enabled=true,secure=true,now=1000)
-        assertEquals(FacePhase.HIDDEN,s.phase)
+        assertEquals(FacePhase.WAITING_FOR_UNLOCK,s.phase)
         wake.refresh(enabled=true,knownLocked=false,now=1100)
         s.signal(FaceSignal.ACCEPTED,200,1150);s.signal(FaceSignal.NON_CREDENTIAL_ENTRY,250,1150)
         s.userPresent(1200,true)
