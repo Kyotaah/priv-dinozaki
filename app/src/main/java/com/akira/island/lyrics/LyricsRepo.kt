@@ -300,7 +300,7 @@ object LyricsRepo {
                 }
             }.filter { it.text.isNotEmpty() }
             LyricLine(lineTime, text, normalizedWords.map { com.akira.island.core.LyricWord(it.timeMs, it.text) })
-        }.sortedBy { it.timeMs }
+        }.sortedBy { it.timeMs }.toList()
     }
 
     private data class LyricLineWord(val timeMs: Long, val text: String)
