@@ -31,7 +31,7 @@ internal object RhythmCatalog {
     private const val MAX_RESPONSE_BYTES = 1_048_576
     private val uuid = Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
     private val creditSeparator = Regex("""[,;&]|(?:\s+|\s*[\[(]\s*)(?:feat\.?|ft\.?|featuring)\s+""", RegexOption.IGNORE_CASE)
-    private val headers = mapOf("User-Agent" to "DynamicIsland/1.7.3 (https://github.com/Arusaky/Dynamic-Island-)", "Accept" to "application/json")
+    private val headers = mapOf("User-Agent" to "Dinozaki-Android (https://github.com/Kyotaah/priv-dinozaki)", "Accept" to "application/json")
     private val mutex = Mutex()
     private val recent = LinkedHashMap<RhythmQuery, List<Long>?>(24, 0.75f, true)
     private var nextRequestAt = 0L
