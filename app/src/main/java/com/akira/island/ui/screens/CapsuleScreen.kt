@@ -208,7 +208,6 @@ fun LookScreen(onBack: () -> Unit) {
 @Composable
 fun AnimScreen(onBack: () -> Unit) {
     val s by SettingsRepo.state.collectAsState()
-    val workInProgress = tr("В работе", "Work in progress")
     var styleDialog by remember { mutableStateOf(false) }
     var previewOpen by remember { mutableStateOf(false) }
     LaunchedEffect(s.expandStyle, s.durationPercent, s.elasticity, s.liquidExpand, s.reduceEffects) {
@@ -229,8 +228,7 @@ fun AnimScreen(onBack: () -> Unit) {
         SectionHeader(tr("Движение", "Motion"))
         Group {
             GroupItem(Pos.First, Icons.Rounded.Animation, tr("Стиль раскрытия", "Expansion style"), s.expandStyle.title, color = Tile.Purple,
-                badge = workInProgress.takeIf { s.expandStyle == ExpandStyle.SOFT }, newFeatures = NewFeature.expansion,
-                onClick = { styleDialog = true })
+                newFeatures = NewFeature.expansion, onClick = { styleDialog = true })
             GroupSlider(
                 Pos.Middle, Icons.Rounded.Speed, tr("Длительность", "Duration"),
                 value = s.durationPercent.toFloat(), range = 0f..100f, label = "${s.durationPercent}%", color = Tile.Indigo,
@@ -256,7 +254,6 @@ fun AnimScreen(onBack: () -> Unit) {
                     else -> null
                 }
             },
-            optionBadge = { style -> workInProgress.takeIf { style == ExpandStyle.SOFT } },
         ) { styleDialog = false }
     }
 }
@@ -301,9 +298,9 @@ fun EffectsScreen(onBack: () -> Unit) {
                     "The music and call bars dance. Off — they stand still, which saves power"),
                 s.fxEqualizer, color = Tile.Pink) { v -> SettingsRepo.update { copy(fxEqualizer = v) } }
             GroupToggle(Pos.Middle, Icons.Rounded.GraphicEq, tr("Ритм трека из каталога", "Track rhythm from catalog"),
-                tr("MusicBrainz ищет запись по названию, исполнителю, альбому и длительности. AcousticBrainz даёт метки ударов для найденных записей из своего каталога.",
-                    "MusicBrainz matches the title, artist, album, and duration. AcousticBrainz provides beat timings for recordings in its catalog."),
-                s.trackRhythmEqualizer, color = Tile.Teal, badge = tr("Экспериментально", "Experimental"), newFeature = NewFeature.TRACK_RHYTHM) { enabled ->
+                tr("MusicBrainz ищет точную запись. Архив AcousticBrainz содержит только ранее проанализированные треки; для остальных остаётся обычная анимация.",
+                    "MusicBrainz matches the recording. The AcousticBrainz archive only contains previously analyzed tracks; unmatched songs keep the standard animation."),
+                s.trackRhythmEqualizer, color = Tile.Teal, badge = tr("Архив", "Archive"), newFeature = NewFeature.TRACK_RHYTHM) { enabled ->
                 SettingsRepo.update { copy(trackRhythmEqualizer = enabled) }
             }
             // Раскрытие и смена содержимого всегда идут с частотой экрана — это только для того, что движется постоянно
@@ -390,6 +387,10 @@ private fun ArtworkGlowSettings(s: IslandSettings) {
                     "${s.glowSoftness}%", color = Tile.Purple) { SettingsRepo.update { copy(glowSoftness = it.toInt()) } }
                 GroupToggle(Pos.Middle, Icons.Rounded.Waves, tr("Пульсация", "Pulse"),
                     null, s.glowPulse, color = Tile.Purple) { SettingsRepo.update { copy(glowPulse = it) } }
+                GroupToggle(Pos.Middle, Icons.Rounded.AutoAwesome, tr("GlowBooster", "GlowBooster"),
+                    tr("Дополнительный широкий ореол; усиливается по меткам ритма, когда они доступны. Не записывает звук микрофона.",
+                        "Adds a wider music halo and follows catalog beat markers when available. It does not capture microphone audio."),
+                    s.glowBooster, color = Tile.Purple) { SettingsRepo.update { copy(glowBooster = it) } }
                 GroupToggle(Pos.Last, Icons.Rounded.Flare, tr("Баланс яркости", "Brightness balance"),
                     tr("Приглушает яркие цвета свечения и рамки", "Dims bright glow and border colors"),
                     s.glowBalance, color = Tile.Purple) { SettingsRepo.update { copy(glowBalance = it) } }
