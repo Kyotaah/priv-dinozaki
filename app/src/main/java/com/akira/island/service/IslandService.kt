@@ -164,10 +164,7 @@ class IslandService : AccessibilityService() {
         override fun onDisplayAdded(displayId: Int) = Unit
         override fun onDisplayRemoved(displayId: Int) = Unit
         override fun onDisplayChanged(displayId: Int) {
-            if (displayId == Display.DEFAULT_DISPLAY) {
-                readDisplayState()
-                applyCurrentSettings()
-            }
+            if (displayId == Display.DEFAULT_DISPLAY) refreshDisplayOrientation()
         }
     }
 
@@ -543,6 +540,10 @@ class IslandService : AccessibilityService() {
         IslandBus.contentRotation.value = contentTurn
         IslandBus.overlayVisible.value = visible
         display?.visibility = if (visible) View.VISIBLE else View.GONE
+        // A configuration callback can arrive before the window manager has resized an overlay.
+        // Request a fresh Compose measure after the new rotation state has been published.
+        display?.requestLayout()
+        display?.invalidate()
         // Остров спрятан — выключен, вне расписания, на экране блокировки или в повороте (скажем, смотрят видео):
         // Compose в его окне не рисует и не просыпается ради анимаций и эквалайзера, пока остров снова не покажется.
         // С погашенным экраном так не делаем: включили экран — остров сразу показывает то, что есть сейчас,
@@ -582,30 +583,44 @@ class IslandService : AccessibilityService() {
     }
 
     /** Поворот экрана: камера слева (90°) — остров повёрнут на −90°, камера справа (270°) — на 90°. */
-    private fun readDisplayState() {
+    private fun readDisplayState(configurationLandscapeHint: Boolean? = null) {
         val current = runCatching { displays?.getDisplay(Display.DEFAULT_DISPLAY) }.getOrNull()
         IslandBus.displayState.value = current?.state ?: Display.STATE_UNKNOWN
         val rotation = current?.rotation ?: Surface.ROTATION_0
         screenRotation = rotation
 
-        // Some OEMs keep the service Configuration in portrait while the physical display is
-        // already landscape. Read the active display bounds as the primary orientation signal.
+        // OEMs can keep either the service Configuration or Display.getRealSize() stale during
+        // rotation. Combine every independent viewport signal instead of letting one stale value
+        // overwrite a correct landscape callback.
         val bounds = Point()
         val hasBounds = current != null && runCatching {
             current.getRealSize(bounds)
             bounds.x > 0 && bounds.y > 0
         }.getOrDefault(false)
-        val configurationLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        IslandBus.landscape.value = com.akira.island.data.isLandscapeViewport(
-            if (hasBounds) bounds.x else 0,
-            if (hasBounds) bounds.y else 0,
-            configurationLandscape || rotation == Surface.ROTATION_90 || rotation == Surface.ROTATION_270,
-        )
+        val metrics = resources.displayMetrics
+        val configurationLandscape = configurationLandscapeHint
+            ?: (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
+        val quarterTurn = rotation == Surface.ROTATION_90 || rotation == Surface.ROTATION_270
+        val boundsLandscape = hasBounds && bounds.x > bounds.y
+        val metricsLandscape = metrics.widthPixels > metrics.heightPixels
+        IslandBus.landscape.value =
+            configurationLandscape || quarterTurn || boundsLandscape || metricsLandscape
 
         IslandBus.displayRotation.value = when (rotation) {
             Surface.ROTATION_90 -> -90
             Surface.ROTATION_270 -> 90
             else -> 0
+        }
+    }
+
+    /** Refresh display state and force the accessibility overlay through a fresh window measure. */
+    private fun refreshDisplayOrientation(configurationLandscapeHint: Boolean? = null) {
+        readDisplayState(configurationLandscapeHint)
+        applyCurrentSettings()
+        display?.let { view ->
+            view.requestLayout()
+            view.invalidate()
+            runCatching { wm?.updateViewLayout(view, displayParams) }
         }
     }
 
@@ -955,11 +970,14 @@ class IslandService : AccessibilityService() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         scrollToTop?.cancel()
-        IslandBus.landscape.value = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE
-        // Configuration changes and display-rotation callbacks can arrive in either order on OEM builds.
-        // Refresh both values together so the whole-scene Rotated wrapper never receives a stale 0° angle.
-        readDisplayState()
-        applyCurrentSettings()
+        // Pass the callback's configuration directly: Resources may still expose the previous
+        // orientation for one frame on some XOS builds.
+        val configurationLandscape = when (newConfig.orientation) {
+            Configuration.ORIENTATION_LANDSCAPE -> true
+            Configuration.ORIENTATION_PORTRAIT -> false
+            else -> null
+        }
+        refreshDisplayOrientation(configurationLandscape)
     }
 
     override fun onDestroy() {
