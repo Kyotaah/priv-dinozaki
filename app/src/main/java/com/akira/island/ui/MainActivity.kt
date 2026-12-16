@@ -133,7 +133,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         setContent {
-            IslandTheme(followSystem = false) {
+            IslandTheme() {
                 AppSystemBars()
                 AppRoot(launcherSettingsRequest)
             }
