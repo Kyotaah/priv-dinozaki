@@ -178,7 +178,12 @@ fun Page(
                         IconAction(Icons.AutoMirrored.Rounded.ArrowBack, tr("Назад", "Back"), onBack)
                         Spacer(Modifier.width(6.dp))
                         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(width = 24.dp, height = 11.dp).background(Ui.Primary, CircleShape))
+                            Box(
+                                Modifier.size(24.dp).background(Ui.IconBg, RoundedCornerShape(8.dp)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text("D", color = Ui.Primary, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                            }
                             Spacer(Modifier.width(8.dp))
                             Text(stringResource(R.string.app_name), color = Ui.Sub,
                                 style = MaterialTheme.typography.labelLarge)
