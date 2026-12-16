@@ -319,6 +319,7 @@ class MediaMonitor(private val context: Context) {
             artworkSecondaryAccent = previousArtwork?.artworkSecondaryAccent,
             loading = loading,
             sessionToken = chosen.sessionToken.takeIf { chosen.packageName == SPOTIFY_PACKAGE },
+            mediaId = track.mediaId,
         )
 
         // На паузе карточка держится ещё немного и уходит, как на iPhone
@@ -536,7 +537,7 @@ class MediaMonitor(private val context: Context) {
         lyricsJob = scope.launch {
             // Телефон в кармане — текст никто не увидит: ищем, когда включат экран, и только для текущего трека
             if (!IslandBus.screenOn.value) IslandBus.screenOn.first { it }
-            val found = LyricsRepo.find(m.title, m.artist, m.album, m.durationMs)
+            val found = LyricsRepo.find(m.title, m.artist, m.album, m.durationMs, mediaId = m.mediaId)
             currentCoroutineContext().ensureActive()
             if (!publishLyrics(found) || found?.synced == true || lyricsRetriedRequest == request) return@launch
 
@@ -554,7 +555,7 @@ class MediaMonitor(private val context: Context) {
             if (lyricsRequest != request || !SettingsRepo.current.lyricsEnabled) return@launch
             lyricsRetriedRequest = request
             if (found == null) IslandBus.lyricsStatus.value = m.key to LyricsStatus.LOADING
-            val retried = LyricsRepo.find(m.title, m.artist, m.album, m.durationMs, refreshUnsynced = true)
+            val retried = LyricsRepo.find(m.title, m.artist, m.album, m.durationMs, refreshUnsynced = true, mediaId = m.mediaId)
             currentCoroutineContext().ensureActive()
             if (retried != null || found == null) publishLyrics(retried)
         }
