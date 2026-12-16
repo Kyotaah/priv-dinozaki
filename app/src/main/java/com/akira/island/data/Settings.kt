@@ -728,6 +728,15 @@ object SettingsRepo {
         prefs?.edit()?.putString(KEY, json.encodeToString(next))?.apply()
     }
 
+    /** Export all current settings into a versioned, portable JSON backup. */
+    fun exportBackup(): String = SettingsBackupCodec.encode(current)
+
+    /** Validate the whole backup before replacing current settings in one persisted update. */
+    fun restoreBackup(raw: String) {
+        val restored = SettingsBackupCodec.decode(raw)
+        update { restored }
+    }
+
     fun reset() = update { IslandSettings() }
 
     fun resetAnimations() = update {
