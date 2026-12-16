@@ -9,6 +9,7 @@ class PlaybackPositionAnchorTest {
         val next = stabilizePlaybackPositionAnchor(previous, "track", 10_000L, 2_000L, 1f, true, 2_000L)
         assertEquals(11_000L, next.positionAt(2_000L))
         assertEquals(11_000L, next.positionMs)
+        assertEquals(2_000L, next.sourcePositionTime)
     }
 
     @Test fun `unknown position preserves current playback instead of jumping to zero`() {
@@ -21,12 +22,25 @@ class PlaybackPositionAnchorTest {
         val previous = PlaybackPositionAnchor("track", 5_000L, 1_000L, 1f, true)
         val next = stabilizePlaybackPositionAnchor(previous, "track", 5_800L, 2_000L, 1f, true, 2_000L)
         assertEquals(6_000L, next.positionAt(2_000L))
+        assertEquals(2_000L, next.sourcePositionTime)
     }
 
-    @Test fun `old timestamp cannot replace a newer playback anchor`() {
+    @Test fun `old source timestamp cannot replace a newer sample`() {
         val previous = PlaybackPositionAnchor("track", 10_000L, 2_000L, 1f, true)
         val next = stabilizePlaybackPositionAnchor(previous, "track", 2_000L, 1_500L, 1f, true, 3_000L)
         assertEquals(11_000L, next.positionAt(3_000L))
+        assertEquals(2_000L, next.sourcePositionTime)
+    }
+
+    @Test fun `fresh source sample is accepted even if its timestamp trails local extrapolation`() {
+        val previous = PlaybackPositionAnchor(
+            "track", 10_000L, 2_000L, 1f, true,
+            sourcePositionMs = 9_500L,
+            sourcePositionTime = 1_500L,
+        )
+        val next = stabilizePlaybackPositionAnchor(previous, "track", 11_000L, 1_800L, 1f, true, 3_000L)
+        assertEquals(12_200L, next.positionAt(3_000L))
+        assertEquals(1_800L, next.sourcePositionTime)
     }
 
     @Test fun `fresh large backward movement is treated as a user seek`() {
