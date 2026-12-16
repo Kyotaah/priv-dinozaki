@@ -46,9 +46,9 @@ fun FaceSettings(enabled: Boolean, onEnabled: (Boolean) -> Unit) {
     val status=when {
         !enabled -> tr("Выключено", "Off")
         !service -> tr("Включите остров на Главной", "Turn on the island on Home")
-        access == FaceAvailability.SHIZUKU_STOPPED -> tr("Установите и запустите Shizuku", "Install and start Shizuku")
-        access == FaceAvailability.PERMISSION_NEEDED -> tr("Нужно разрешение Shizuku", "Shizuku permission required")
-        access == FaceAvailability.BACKEND_UNSUPPORTED -> tr("Нужен Shizuku 13+ в режиме ADB, без root", "Requires Shizuku 13+ with the ADB backend")
+        access == FaceAvailability.SHIZUKU_STOPPED -> tr("Общая анимация разблокировки активна; Shizuku нужен для мгновенного распознавания лица", "Generic unlocked animation is active; Shizuku enables instant face-specific detection")
+        access == FaceAvailability.PERMISSION_NEEDED -> tr("Общая анимация работает; разрешите Shizuku для распознавания лица", "Generic unlocked animation works; grant Shizuku access for face-specific detection")
+        access == FaceAvailability.BACKEND_UNSUPPORTED -> tr("Общая анимация работает; для распознавания лица нужен Shizuku 13+ в режиме ADB", "Generic unlocked animation works; face-specific detection requires Shizuku 13+ with the ADB backend")
         runtime == FaceAvailability.PAUSED -> tr("Приостановлено: экран выключен", "Paused while the screen is off")
         runtime == FaceAvailability.EVENTS_SEEN -> tr("События лица обнаружены. Проверьте вход лицом, PIN и отпечатком", "Face events detected. Test face, PIN and fingerprint unlock")
         runtime == FaceAvailability.CONNECTION_FAILED -> tr("Сбой подключения к Shizuku. Перезапустите Shizuku и нажмите «Проверить».",
@@ -63,11 +63,11 @@ fun FaceSettings(enabled: Boolean, onEnabled: (Boolean) -> Unit) {
     }
     SectionHeader(tr("Распознавание лица", "Face recognition"))
     GroupToggle(Pos.Single,Icons.Rounded.Face,tr("Face ID · только лицо", "Face ID · face only"),
-        tr("Анимация только после подтверждённой разблокировки лицом. XOS выполняет саму разблокировку; требуется Shizuku.", "Animation only after verified face unlock. XOS performs the actual unlock; Shizuku is required."), enabled,color=Tile.Indigo) { onEnabled(it) }
+        tr("Без Shizuku показывается общая анимация после снятия блокировки. Shizuku нужен, чтобы отличать распознавание лица от PIN и отпечатка и показывать раннюю галочку.", "Without Shizuku, shows a generic animation after the lock screen closes. Shizuku is needed to distinguish face unlock from PIN/fingerprint and show the earlier checkmark."), enabled,color=Tile.Indigo) { onEnabled(it) }
     SettingsHint(status)
     if (enabled) {
-        SettingsHint(tr("Shizuku подключается отдельно и обычно требует запуска после перезагрузки. При неизвестном способе входа эффект не показывается. Общая плашка «Разблокировка устройства» при этом режиме не используется. Настройка не меняет системную блокировку и не исправляет сбой Face Unlock в прошивке XOS.",
-            "Set up Shizuku separately; it usually needs restarting after a reboot. Unknown unlock methods show no effect. This feature does not change the system lock screen or repair an XOS firmware face-unlock fault."))
+        SettingsHint(tr("Shizuku подключается отдельно и обычно требует запуска после перезагрузки. Без него показывается только общее подтверждение после снятия блокировки; тип разблокировки неизвестен. Настройка не меняет системную блокировку и не исправляет сбой Face Unlock в прошивке XOS.",
+            "Shizuku connects separately and usually needs restarting after a reboot. Without it, only a generic confirmation after the lock screen closes is shown; the unlock method is unknown. This feature does not change the system lock screen or repair an XOS firmware face-unlock fault."))
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
             TextButton(onClick={
                 requestFailed=false
