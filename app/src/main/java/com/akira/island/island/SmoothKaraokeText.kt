@@ -18,7 +18,6 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -48,7 +47,7 @@ import com.akira.island.lyrics.lyricSweepFraction
 @Composable
 internal fun SmoothKaraokeText(
     text: String, positionMs: Long, startMs: Long, endMs: Long,
-    playing: Boolean, current: Boolean, settings: IslandSettings,
+    settings: IslandSettings,
     words: List<LyricWord> = emptyList(),
 ) {
     val hasWordClocks = words.isNotEmpty() && words.joinToString("") { it.text }.trim() == text
