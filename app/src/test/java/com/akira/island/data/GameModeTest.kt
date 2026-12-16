@@ -19,6 +19,15 @@ class GameModeTest {
         assertEquals(true, saved.gameMode)
     }
 
+    @Test fun gameModeTemporarilyUsesPlainSurfacesWithoutChangingSavedMaterial() {
+        val saved = IslandSettings(gameMode = true, liquidGlass = true, frostedGlass = false)
+        val effective = saved.forGameMode(active = true)
+        assertEquals(IslandMaterial.PLAIN, effective.materialFor(card = false))
+        assertEquals(IslandMaterial.PLAIN, effective.materialFor(card = true))
+        assertEquals(IslandMaterial.GLASS, saved.materialFor(card = false))
+        assertEquals(IslandMaterial.GLASS, saved.materialFor(card = true))
+    }
+
     @Test fun gameModeDoesNotOverrideAnExplicitReducedEffectsSetting() {
         val saved = IslandSettings(gameMode = true, reduceEffects = true)
         assertTrue(saved.forGameMode(active = false).reduceEffects)
