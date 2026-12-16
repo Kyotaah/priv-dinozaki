@@ -650,17 +650,14 @@ internal object MochyLyricsProviders {
             connectTimeoutMs = 5_000,
             readTimeoutMs = 7_000,
             headers = mapOf("User-Agent" to USER_AGENT, "Accept" to "application/json, text/plain, */*") + headers,
+            method = method,
+            body = body?.toByteArray(Charsets.UTF_8),
             allowed = { destination ->
                 val host = URI(destination).host.orEmpty()
                 if (allowed != null) allowed(host) else host.equals(originHost, true)
             },
         )
         return try {
-            if (method == "POST") {
-                connection.requestMethod = "POST"
-                connection.doOutput = true
-                connection.outputStream.use { it.write(body.orEmpty().toByteArray(Charsets.UTF_8)) }
-            }
             val status = connection.responseCode
             if (status == 404 || status == 204 || status !in 200..299) return null
             connection.inputStream.use { it.readUtf8Bounded(2_000_000) }
