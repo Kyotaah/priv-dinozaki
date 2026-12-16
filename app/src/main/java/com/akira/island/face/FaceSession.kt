@@ -2,7 +2,7 @@ package com.akira.island.face
 
 /** Only semantic events leave the read-only shell process. No log text or biometric IDs. */
 internal enum class FaceSignal { START, ACCEPTED, REJECTED, STOPPED, OTHER_UNLOCK, NON_CREDENTIAL_ENTRY }
-enum class FacePhase { HIDDEN, SCANNING, AUTHENTICATED, SUCCESS, FAILURE }
+enum class FacePhase { HIDDEN, SCANNING, AUTHENTICATED, UNLOCKED, SUCCESS, FAILURE }
 
 /** Face authentication, positive non-credential entry and verified device presence must agree. */
 internal class FaceSession {
@@ -21,8 +21,8 @@ internal class FaceSession {
         blocked -> null
         finished -> expires.takeIf { phase != FacePhase.HIDDEN }
         complete -> maxOf(acceptedReceived, entryReceived, present) + SETTLE_MS
-        firstEvidence != null -> firstEvidence!! + PAIR_MS
         phase != FacePhase.HIDDEN -> expires
+        firstEvidence != null -> firstEvidence!! + PAIR_MS
         else -> null
     }
     private val complete get() = accepted >= 0 && entry >= 0 && present >= 0
@@ -80,7 +80,14 @@ internal class FaceSession {
     fun userPresent(now: Long, unlocked: Boolean) {
         if (began < 0 || now < began || blocked || finished || !unlocked) return
         if (present < 0) present = now
-        if (phase != FacePhase.SCANNING && phase != FacePhase.AUTHENTICATED) phase = FacePhase.HIDDEN
+        if (accepted < 0) {
+            // Without a trusted biometric source, report only that Android finished unlocking.
+            // This is deliberately not labelled as face authentication.
+            phase = FacePhase.UNLOCKED
+            expires = now + UNLOCKED_MS
+        } else if (phase != FacePhase.SCANNING && phase != FacePhase.AUTHENTICATED) {
+            phase = FacePhase.HIDDEN
+        }
         tick(now)
     }
 
@@ -100,8 +107,9 @@ internal class FaceSession {
     }
 
     companion object {
-        const val PAIR_MS = 1_200L
-        const val AUTHENTICATED_MS = 1_200L
+        const val PAIR_MS = 5_000L
+        const val AUTHENTICATED_MS = 1_800L
+        const val UNLOCKED_MS = 1_200L
         const val SETTLE_MS = 400L
     }
 }
