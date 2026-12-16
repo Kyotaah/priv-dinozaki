@@ -41,6 +41,85 @@ data class MediaInfo(
     }
 }
 
+
+/**
+ * Stable clock anchor for media-session playback. Some players publish progress notifications
+ * more often than they refresh PlaybackState.position; blindly accepting those repeated samples
+ * re-anchors an old position to "now", which makes time drift and can move lyrics backwards.
+ */
+internal data class PlaybackPositionAnchor(
+    val key: String,
+    val positionMs: Long,
+    val positionTime: Long,
+    val speed: Float,
+    val playing: Boolean,
+) {
+    fun positionAt(now: Long): Long {
+        val elapsed = (now - positionTime).coerceAtLeast(0L)
+        val advance = if (playing) elapsed.toDouble() * speed.toDouble() else 0.0
+        return (positionMs.toDouble() + advance)
+            .coerceIn(0.0, Long.MAX_VALUE.toDouble())
+            .toLong()
+            .coerceAtLeast(0L)
+    }
+}
+
+/**
+ * Reject stale/small backward MediaSession samples while preserving real seeks and track changes.
+ * A missing position is not a reset to zero: keep the last extrapolated point instead.
+ */
+internal fun stabilizePlaybackPositionAnchor(
+    previous: PlaybackPositionAnchor?,
+    key: String,
+    reportedPositionMs: Long,
+    reportedPositionTime: Long?,
+    speed: Float,
+    playing: Boolean,
+    now: Long,
+): PlaybackPositionAnchor {
+    val rate = speed.takeIf { it.isFinite() && it > 0f } ?: 1f
+    val old = previous?.takeIf { it.key == key }
+
+    if (reportedPositionMs < 0L) {
+        if (old != null) {
+            val current = old.positionAt(now)
+            return old.copy(positionMs = current, positionTime = now, speed = rate, playing = playing)
+        }
+        return PlaybackPositionAnchor(key, 0L, now, rate, playing)
+    }
+
+    val explicitTime = reportedPositionTime?.takeIf { it in 1..now }
+    val sampleTime = explicitTime ?: now
+    val next = PlaybackPositionAnchor(key, reportedPositionMs, sampleTime, rate, playing)
+    if (old == null) return next
+
+    // Resuming must start from the frozen position, not extrapolate through the paused interval.
+    if (!old.playing && playing) return next.copy(positionTime = now)
+
+    // Freeze at the last extrapolated point when pausing if the source has not supplied a fresh
+    // position timestamp. This avoids snapping back to its last periodic progress sample.
+    if (old.playing && !playing) {
+        val hasFreshPosition = explicitTime != null && explicitTime > old.positionTime
+        val frozen = if (hasFreshPosition) reportedPositionMs else old.positionAt(now)
+        return old.copy(positionMs = frozen, positionTime = now, speed = rate, playing = false)
+    }
+
+    if (old.playing && playing) {
+        val current = old.positionAt(now)
+        val staleTimestamp = explicitTime != null && explicitTime <= old.positionTime
+        val repeatedPosition = reportedPositionMs == old.positionMs
+        val candidateNow = next.positionAt(now)
+        val regressionMs = current - candidateNow
+        val jitterToleranceMs = if (explicitTime != null) 750L else 1_500L
+
+        if (staleTimestamp || repeatedPosition || regressionMs in 1..jitterToleranceMs) {
+            return old.copy(positionMs = current, positionTime = now, speed = rate, playing = true)
+        }
+    }
+
+    return next
+}
+
 internal fun isPlaybackLoading(state: Int?): Boolean =
     state == PlaybackState.STATE_BUFFERING || state == PlaybackState.STATE_CONNECTING
 
