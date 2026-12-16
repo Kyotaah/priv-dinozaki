@@ -158,7 +158,8 @@ private fun UiPalette.toColorScheme(): ColorScheme = darkColorScheme(
 
 /** The app's saved Dinozaki theme never changes the independently rendered island surface. */
 @Composable
-fun IslandTheme(content: @Composable () -> Unit) {
+@Suppress("UNUSED_PARAMETER")
+fun IslandTheme(followSystem: Boolean = false, content: @Composable () -> Unit) {
     val settings by SettingsRepo.state.collectAsState()
     val palette = remember(settings.uiTheme) { paletteFor(settings.uiTheme) }
     val scheme = remember(palette) { palette.toColorScheme() }
