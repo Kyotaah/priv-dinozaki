@@ -279,8 +279,8 @@ object LyricsRepo {
 
     internal fun parseNeteaseYrc(raw: String): List<LyricLine> {
         if (raw.isBlank()) return emptyList()
-        val linePattern = Regex("""^\\[(\\d+),\\d+](.*)$""")
-        val wordPattern = Regex("""\\((\\d+),(\\d+),-?\\d+\\)(.*?)(?=\\(\\d+,\\d+,-?\\d+\\)|$)""")
+        val linePattern = Regex("""^\[(\d+),\d+](.*)$""")
+        val wordPattern = Regex("""\((\d+),(\d+),-?\d+\)(.*?)(?=\(\d+,\d+,-?\d+\)|$)""")
         return raw.lineSequence().mapNotNull { source ->
             val line = linePattern.matchEntire(source.trim()) ?: return@mapNotNull null
             val words = wordPattern.findAll(line.groupValues[2]).mapNotNull { match ->
