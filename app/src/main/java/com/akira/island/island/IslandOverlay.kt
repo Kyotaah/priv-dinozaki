@@ -574,7 +574,7 @@ internal fun IslandRow(
     Layout(
         modifier = Modifier.padding(vertical = ISLAND_PAD_DP.dp),
         content = {
-            BubbleSlot(bubbleVisible, bubbleAct, s, bubbleDiameter, onBubbleBounds, left, rotation)
+            BubbleSlot(bubbleVisible, bubbleAct, s, bubbleDiameter, onBubbleBounds, left)
             IslandBody(primary, showExpanded, s, lyrics, battery, calibrating, onBodyBounds,
                 onBackdropShape, onBackdropSampler, onCompactWidth = reportCompactWidth, rotation = rotation, belowStatusBar = moveBelow)
         },
@@ -595,9 +595,7 @@ internal fun IslandRow(
         layout(width, maxOf(body.height + dy, bubble.height).coerceIn(constraints.minHeight, constraints.maxHeight)) {
             val placement = islandPlacement(width, body.width, compactWidth.intValue, bubble.width,
                 slot.value.roundToPx(), pad, offset, left)
-            val bubbleY = if (rotation != 0 && !showExpanded)
-                ((body.height - bubble.height) / 2).coerceAtLeast(0) else 0
-            bubble.place(placement.bubbleX, bubbleY)
+            bubble.place(placement.bubbleX, 0)
             body.place(placement.bodyX, dy)
         }
     }
@@ -649,7 +647,7 @@ internal fun islandPlacement(
 }
 
 @Composable
-private fun BubbleSlot(visible: Boolean, act: Act?, s: IslandSettings, diameter: Dp, onBounds: (Rect) -> Unit, left: Boolean, rotation: Int) {
+private fun BubbleSlot(visible: Boolean, act: Act?, s: IslandSettings, diameter: Dp, onBounds: (Rect) -> Unit, left: Boolean) {
     LaunchedEffect(visible) { if (!visible) onBounds(Rect.Zero) }
     Box {
         val drop = TransformOrigin(if (left) 1f else 0f, 0.5f)
@@ -670,7 +668,7 @@ private fun BubbleSlot(visible: Boolean, act: Act?, s: IslandSettings, diameter:
         ) {
             if (act != null) Box(Modifier.onGloballyPositioned {
                 onBounds(if (visible) it.boundsInWindow() else Rect.Zero)
-            }) { IslandTextTheme(s) { BubbleContent(act, s, diameter, rotation) } }
+            }) { IslandTextTheme(s) { BubbleContent(act, s, diameter) } }
         }
     }
 }
@@ -862,10 +860,62 @@ internal fun IslandBody(
                 translationX = shake.value.dp.toPx()
                 transformOrigin = TransformOrigin(0.5f, 0f)
             }
+            .onGloballyPositioned { backdropCoordinates[0] = it; reportBackdrop() }
             .then(if (s.usesBackdropBlur(large) && !preview && onBackdropShape != null) Modifier.drawWithContent {
                 reportBackdrop()
                 drawContent()
             } else Modifier)
+            .then(if (s.fxGlow && !s.reduceEffects && !calibrating) Modifier.drawBehind {
+                val opacity = glowAlpha.value
+                if (opacity <= 0f) return@drawBehind
+                val radiusPx = corner.value.coerceAtLeast(0.dp).toPx()
+                val breath = if (s.glowPulse) glowBreath(glowClock.value) else 1f
+                val balance = if (s.glowBalance) glowBalance(glowTint.value, compact = !large) else 1f
+                val alpha = (opacity * breath * balance).coerceAtMost(1f)
+                // Render the music pulse in the same halo pass. The previous implementation drew
+                // a second complete 10–32 ring halo every frame, doubling work during playback.
+                val booster = s.glowBooster
+                // Read the animation clock in the draw phase. Reading it while composing IslandBody
+                // invalidates the entire Compose subtree on every 60-fps pulse.
+                val beatPulse = if (booster && playingMedia != null) {
+                    val frameElapsedRealtime = glowClock.value +
+                        (SystemClock.elapsedRealtime() - SystemClock.uptimeMillis())
+                    boosterTiming?.pulseAt(playingMedia.positionAt(frameElapsedRealtime))
+                        ?: ((glowBreath(glowClock.value) - 0.85f) / 0.15f).coerceIn(0f, 1f)
+                } else 0f
+                val pulseGain = if (booster) 0.78f + 0.22f * beatPulse else 1f
+                val combinedAlpha = alpha * pulseGain
+                val combinedSpread = if (booster) (s.glowSpread + 5).coerceAtMost(32) else s.glowSpread
+                val combinedSoftness = if (booster) (s.glowSoftness + 6).coerceAtMost(100) else s.glowSoftness
+                if (ambientOn && ambient?.ready == true) {
+                    ambientIslandGlow(
+                        ambient, combinedAlpha, radiusPx, s.notch,
+                        s.glowStrength / 100f, combinedSpread.dp, combinedSoftness,
+                    )
+                } else {
+                    islandGlow(
+                        glowTint.value, combinedAlpha, radiusPx, s.notch,
+                        s.glowStrength, combinedSpread, combinedSoftness,
+                    )
+                }
+            } else Modifier)
+            .then(
+                if (calibrating) Modifier.clip(shape).background(CalibrationRed).border(2.dp, Color.White, shape)
+                else Modifier.islandSurface(s, large, shape, accent,
+                    tilt = { previewTilt ?: tilt.value }, sheen = { sheen.value },
+                    artworkBackdrop = playerBackdrop, touchHighlight = playerHighlight, rotation = cardRotation),
+            )
+            .then(
+                if (egg && !calibrating) {
+                    Modifier.drawWithContent {
+                        drawContent()
+                        eggRim(corner.value.coerceAtLeast(0.dp).toPx(), s.notch)
+                    }
+                } else {
+                    Modifier
+                },
+            )
+            .then(if (playerLightActive) Modifier.trackPlayerLight(playerTouch) else Modifier)
             .then(if (preview) Modifier else Modifier
             // Любое касание — раскрытый остров не свернётся сам из-под пальца
             .pointerInput(Unit) {
@@ -966,140 +1016,67 @@ internal fun IslandBody(
                 )
             }),
     ) {
-        // The clipped shell and rotated content use independent bounds in compact landscape.
-        // The transparent host expands around both so the complete visible row remains touchable.
+        // Keep live updates such as track position in the same scene.
         val widths = remember { HashMap<Frame, Int>() }
-        Layout(
-            content = {
-                Box(
-                    Modifier
-                        .onGloballyPositioned { backdropCoordinates[0] = it; reportBackdrop() }
-                        .then(if (s.fxGlow && !s.reduceEffects && !calibrating) Modifier.drawBehind {
-                            val opacity = glowAlpha.value
-                            if (opacity > 0f) {
-                                val radiusPx = corner.value.coerceAtLeast(0.dp).toPx()
-                                val breath = if (s.glowPulse) glowBreath(glowClock.value) else 1f
-                                val balance = if (s.glowBalance) glowBalance(glowTint.value, compact = !large) else 1f
-                                val alpha = (opacity * breath * balance).coerceAtMost(1f)
-                                val booster = s.glowBooster
-                                val beatPulse = if (booster && playingMedia != null) {
-                                    val frameElapsedRealtime = glowClock.value +
-                                        (SystemClock.elapsedRealtime() - SystemClock.uptimeMillis())
-                                    boosterTiming?.pulseAt(playingMedia.positionAt(frameElapsedRealtime))
-                                        ?: ((glowBreath(glowClock.value) - 0.85f) / 0.15f).coerceIn(0f, 1f)
-                                } else 0f
-                                val pulseGain = if (booster) 0.78f + 0.22f * beatPulse else 1f
-                                val combinedAlpha = alpha * pulseGain
-                                val combinedSpread = if (booster) (s.glowSpread + 5).coerceAtMost(32) else s.glowSpread
-                                val combinedSoftness = if (booster) (s.glowSoftness + 6).coerceAtMost(100) else s.glowSoftness
-                                if (ambientOn && ambient?.ready == true) {
-                                    ambientIslandGlow(
-                                        ambient, combinedAlpha, radiusPx, s.notch,
-                                        s.glowStrength / 100f, combinedSpread.dp, combinedSoftness,
-                                    )
-                                } else {
-                                    islandGlow(
-                                        glowTint.value, combinedAlpha, radiusPx, s.notch,
-                                        s.glowStrength, combinedSpread, combinedSoftness,
-                                    )
-                                }
-                            }
-                        } else Modifier)
-                        .then(
-                            if (calibrating) Modifier.clip(shape).background(CalibrationRed).border(2.dp, Color.White, shape)
-                            else Modifier.islandSurface(s, large, shape, accent,
-                                tilt = { previewTilt ?: tilt.value }, sheen = { sheen.value },
-                                artworkBackdrop = playerBackdrop, touchHighlight = playerHighlight, rotation = cardRotation),
-                        )
-                        .then(if (egg && !calibrating) Modifier.drawWithContent {
-                            drawContent()
-                            eggRim(corner.value.coerceAtLeast(0.dp).toPx(), s.notch)
-                        } else Modifier)
-                        .then(if (playerLightActive) Modifier.trackPlayerLight(playerTouch) else Modifier),
-                )
-            frames.AnimatedContent(
-                modifier = if (rotation == 0 || expanded) Modifier.clip(shape) else Modifier,
-                contentAlignment = Alignment.TopCenter,
-                transitionSpec = {
-                    val resizing = initialState.expanded != targetState.expanded
-                    val softCard = s.softExpansion && (initialState.expanded || targetState.expanded)
-                    val change = when {
-                        s.expandStyle == ExpandStyle.INSTANT -> EnterTransition.None togetherWith ExitTransition.None
-                        softCard -> softContentChange(s, resizing, targetState.expanded)
-                        initialState.expanded && targetState.expanded -> switchExpandedActivity(s)
-                        s.notch || s.expandStyle == ExpandStyle.HYPEROS -> fadeIn(tween(165)) togetherWith fadeOut(tween(110))
-                        s.liquidExpand -> EnterTransition.None togetherWith ExitTransition.None
-                        else -> classicChange(s)
-                    }
-                    change.using(SizeTransform(clip = rotation == 0) { _, _ ->
-                        // A new compact activity can replace the target before the island has finished closing.
-                        // Settle without a bounce so the shape cannot shrink through the compact capsule.
-                        if (softCard) softExpansionSpec(s, resizing) else islandSpec(s, settle = !targetState.expanded)
-                    })
-                },
-            ) { frame ->
-                val act = sceneActivity(frame, scene, primary).withoutChargingWave(expanded)
-                val reportWidth = if (frame == scene && !frame.expanded && onCompactWidth != null)
-                    Modifier.onSizeChanged { onCompactWidth(it.width) } else Modifier
-                val contentMotion = when {
-                    frames.currentState.expanded && frames.targetState.expanded -> Modifier
-                    s.softExpansion && (frames.currentState.expanded || frames.targetState.expanded) -> Modifier
-                    s.notch || s.expandStyle == ExpandStyle.INSTANT || s.expandStyle == ExpandStyle.HYPEROS -> Modifier
-                    s.liquidExpand -> liquidFlow(frame, frames, widths, s)
-                    else -> classicFlow(s)
+        frames.AnimatedContent(
+            contentAlignment = Alignment.TopCenter,
+            transitionSpec = {
+                val resizing = initialState.expanded != targetState.expanded
+                val softCard = s.softExpansion && (initialState.expanded || targetState.expanded)
+                val change = when {
+                    s.expandStyle == ExpandStyle.INSTANT -> EnterTransition.None togetherWith ExitTransition.None
+                    softCard -> softContentChange(s, resizing, targetState.expanded)
+                    initialState.expanded && targetState.expanded -> switchExpandedActivity(s)
+                    s.notch || s.expandStyle == ExpandStyle.HYPEROS -> fadeIn(tween(165)) togetherWith fadeOut(tween(110))
+                    s.liquidExpand -> EnterTransition.None togetherWith ExitTransition.None
+                    else -> classicChange(s)
                 }
-                val fitAtCamera = if (frame.expanded && s.expandStyle == ExpandStyle.SOFT) Modifier.layout { measurable, constraints ->
-                    val width = if (constraints.hasBoundedWidth) {
-                        val minimum = (if (rotation == 0) 240.dp else 180.dp).roundToPx()
-                        softExpansionWidth(constraints.maxWidth, s.offsetXDp.dp.roundToPx(), minimum)
-                            .coerceAtLeast(constraints.minWidth)
-                    } else constraints.maxWidth
-                    val card = measurable.measure(constraints.copy(maxWidth = width))
-                    layout(card.width, card.height) { card.place(0, 0) }
-                } else Modifier
-                Box(reportWidth.then(contentMotion).then(fitAtCamera)) {
-                    if (frame.expanded && rotation != 0) {
-                        val scroll = rememberScrollState()
-                        // Preserve the original side-card behavior: the card shell follows the camera edge,
-                        // while its controls are laid out in the landscape screen axes instead of remaining
-                        // in portrait coordinates. Keep the camera notch inset on the inward side.
-                        val inset = cameraInset(s)
-                        Box(Modifier.uprightSideCard(rotation).absolutePadding(
-                            left = if (rotation < 0) inset else 0.dp,
-                            right = if (rotation > 0) inset else 0.dp,
-                        ).verticalScroll(scroll, enabled = scroll.maxValue > 0)) {
-                            ExpandedContent(act, s, lyrics, battery, expandedWidth, sideCamera = true)
-                        }
-                    } else if (frame.expanded) {
-                        ExpandedContent(act, s, lyrics, battery, expandedWidth, sideCamera = belowStatusBar)
-                    } else {
-                        // The outer scene turn keeps the capsule shell vertical. Counter-rotate only
-                        // its child drawing so icons, artwork, labels and controls stay horizontal.
-                        if (rotation != 0) {
-                            Box(Modifier.graphicsLayer {
-                                rotationZ = -rotation.toFloat()
-                                transformOrigin = TransformOrigin(0.5f, 0.5f)
-                            }) {
-                                CompactContent(act, s, expandedWidth, belowStatusBar)
-                            }
-                        } else {
-                            CompactContent(act, s, expandedWidth, belowStatusBar)
-                        }
-                    }
-                }
-            }
+                change.using(SizeTransform(clip = true) { _, _ ->
+                    // A new compact activity can replace the target before the island has finished closing.
+                    // Settle without a bounce so the shape cannot shrink through the compact capsule.
+                    if (softCard) softExpansionSpec(s, resizing) else islandSpec(s, settle = !targetState.expanded)
+                })
             },
-        ) { children, constraints ->
-            val content = children[1].measure(constraints)
-            val shell = children[0].measure(Constraints.fixed(content.width, content.height))
-            val landscapeCompact = rotation != 0 && !expanded
-            val requestedWidth = if (landscapeCompact) maxOf(content.width, content.height) else content.width
-            val hostWidth = requestedWidth.coerceIn(constraints.minWidth, constraints.maxWidth)
-            val requestedHeight = if (landscapeCompact) maxOf(content.height, content.width) else content.height
-            val hostHeight = requestedHeight.coerceIn(constraints.minHeight, constraints.maxHeight)
-            layout(hostWidth, hostHeight) {
-                shell.place((hostWidth - shell.width) / 2, (hostHeight - shell.height) / 2)
-                content.place((hostWidth - content.width) / 2, (hostHeight - content.height) / 2)
+        ) { frame ->
+            val act = sceneActivity(frame, scene, primary).withoutChargingWave(expanded)
+            val reportWidth = if (frame == scene && !frame.expanded && onCompactWidth != null)
+                Modifier.onSizeChanged { onCompactWidth(it.width) } else Modifier
+            val contentMotion = when {
+                frames.currentState.expanded && frames.targetState.expanded -> Modifier
+                s.softExpansion && (frames.currentState.expanded || frames.targetState.expanded) -> Modifier
+                s.notch || s.expandStyle == ExpandStyle.INSTANT || s.expandStyle == ExpandStyle.HYPEROS -> Modifier
+                s.liquidExpand -> liquidFlow(frame, frames, widths, s)
+                else -> classicFlow(s)
+            }
+            val fitAtCamera = if (frame.expanded && s.expandStyle == ExpandStyle.SOFT) Modifier.layout { measurable, constraints ->
+                val width = if (constraints.hasBoundedWidth) {
+                    val minimum = (if (rotation == 0) 240.dp else 180.dp).roundToPx()
+                    softExpansionWidth(constraints.maxWidth, s.offsetXDp.dp.roundToPx(), minimum)
+                        .coerceAtLeast(constraints.minWidth)
+                } else constraints.maxWidth
+                val card = measurable.measure(constraints.copy(maxWidth = width))
+                layout(card.width, card.height) { card.place(0, 0) }
+            } else Modifier
+            Box(reportWidth.then(contentMotion).then(fitAtCamera)) {
+                if (frame.expanded && rotation != 0) {
+                    val scroll = rememberScrollState()
+                    // Preserve the original side-card behavior: the card shell follows the camera edge,
+                    // while its controls are laid out in the landscape screen axes instead of remaining
+                    // in portrait coordinates. Keep the camera notch inset on the inward side.
+                    val inset = cameraInset(s)
+                    Box(Modifier.uprightSideCard(rotation).absolutePadding(
+                        left = if (rotation < 0) inset else 0.dp,
+                        right = if (rotation > 0) inset else 0.dp,
+                    ).verticalScroll(scroll, enabled = scroll.maxValue > 0)) {
+                        ExpandedContent(act, s, lyrics, battery, expandedWidth, sideCamera = true)
+                    }
+                } else if (frame.expanded) {
+                    ExpandedContent(act, s, lyrics, battery, expandedWidth, sideCamera = belowStatusBar)
+                } else {
+                    // Keep the compact capsule's measured width and height unchanged in landscape.
+                    // Do not apply the side-card rotation to the pill itself.
+                    CompactContent(act, s, expandedWidth, belowStatusBar)
+                }
             }
         }
     }
@@ -1320,7 +1297,7 @@ private fun glowBreath(timeMs: Long): Float =
     0.85f + 0.15f * kotlin.math.sin(2 * Math.PI * (timeMs % 3_200L) / 3_200.0).toFloat()
 
 @Composable
-private fun BubbleContent(act: Act, s: IslandSettings, h: Dp, rotation: Int = 0) {
+private fun BubbleContent(act: Act, s: IslandSettings, h: Dp) {
     val haptic = rememberHaptic()
     val tilt = IslandBus.glassTilt.collectAsState()
     val previewTilt = LocalGlassTilt.current
@@ -1369,14 +1346,8 @@ private fun BubbleContent(act: Act, s: IslandSettings, h: Dp, rotation: Int = 0)
             },
         contentAlignment = Alignment.Center,
     ) {
-        Box(
-            Modifier.fillMaxSize().then(
-                if (rotation != 0) Modifier.graphicsLayer { rotationZ = -rotation.toFloat() } else Modifier,
-            ),
-            contentAlignment = Alignment.Center,
-        ) {
-            val inner: Dp = h * 0.62f
-            when (act) {
+        val inner: Dp = h * 0.62f
+        when (act) {
             is Act.MediaA -> {
                 if (act.m.loading) PlayerIndicator(act.m, s, Modifier.size(inner))
                 else Art(act.m.art, h * 0.72f, h / 2)
@@ -1416,7 +1387,6 @@ private fun BubbleContent(act: Act, s: IslandSettings, h: Dp, rotation: Int = 0)
                 tr("Точка доступа", "Hotspot"), tint = Tints.Blue, modifier = Modifier.size(inner))
             is Act.InboxA -> AppIcon(act.items.last().appIcon, inner, Ios.chatbubble, Tints.Blue)
             else -> Unit
-            }
         }
     }
 }
