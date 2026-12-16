@@ -95,7 +95,7 @@ class FaceLogParserTest {
             parser.parse(record(auth()))?.let{s.signal(it,100,100)}
             parser.parse(r)?.let{s.signal(it,150,150)}
             s.userPresent(200,true);s.tick(600)
-            assertEquals(FacePhase.AUTHENTICATED,s.phase)
+            assertEquals(FacePhase.UNLOCKED,s.phase)
             s.tick(1400);assertNull(s.deadline)
         }
     }
