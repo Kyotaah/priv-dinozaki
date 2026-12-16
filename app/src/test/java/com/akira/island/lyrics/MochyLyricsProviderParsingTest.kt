@@ -16,6 +16,7 @@ class MochyLyricsProviderParsingTest {
         assertEquals("Hello world", line.text)
         assertEquals(listOf("Hello ", "world"), line.words.map { it.text })
         assertEquals(listOf(1000L, 1400L), line.words.map { it.timeMs })
+        assertEquals(listOf(1400L, 2000L), line.words.map { it.endTimeMs })
     }
 
     @Test
