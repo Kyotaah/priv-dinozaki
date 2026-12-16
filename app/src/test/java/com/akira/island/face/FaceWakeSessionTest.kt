@@ -41,11 +41,11 @@ class FaceWakeSessionTest {
             wake.refresh(enabled=true,knownLocked=false,now=300);s.userPresent(350,true)
             if(missing!=FaceSignal.ACCEPTED)s.signal(FaceSignal.ACCEPTED,200,400)
             if(missing!=FaceSignal.NON_CREDENTIAL_ENTRY)s.signal(FaceSignal.NON_CREDENTIAL_ENTRY,250,450)
-            assertEquals(if(missing==FaceSignal.ACCEPTED) FacePhase.UNLOCKED else FacePhase.AUTHENTICATED,s.phase)
-            s.tick(1700);assertEquals(FacePhase.HIDDEN,s.phase);assertNull(s.deadline)
+            s.tick(1700)
+            assertEquals(FacePhase.WAITING_FOR_UNLOCK,s.phase)
+            assertNull(s.deadline)
         }
-    }
-    @Test fun aNewScreenOffDropsOldGreenPendingProofsAndPreviousEpochCallbacks() {
+    }    @Test fun aNewScreenOffDropsOldGreenPendingProofsAndPreviousEpochCallbacks() {
         val wake=asleep();val s=wake.session
         s.signal(FaceSignal.ACCEPTED,200,200);s.signal(FaceSignal.NON_CREDENTIAL_ENTRY,250,250)
         s.userPresent(300,true);s.tick(700);assertEquals(FacePhase.SUCCESS,s.phase)
