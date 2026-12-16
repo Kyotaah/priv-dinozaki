@@ -755,11 +755,6 @@ internal fun IslandBody(
     val boosterTiming = remember(matchedBeats?.trackKey, matchedBeats?.positionsMs) {
         matchedBeats?.let { EqualizerTiming(it.positionsMs) }
     }
-    val boosterElapsedRealtime = glowClock.value + (SystemClock.elapsedRealtime() - SystemClock.uptimeMillis())
-    val beatPulse = if (s.glowBooster && playingMedia != null) {
-        boosterTiming?.pulseAt(playingMedia.positionAt(boosterElapsedRealtime))
-            ?: ((glowBreath(glowClock.value) - 0.85f) / 0.15f).coerceIn(0f, 1f)
-    } else 0f
     val ambientOn = glowOn && s.glowAmbient && !s.glowCustomColor
     val ambient = if (ambientOn) remember { AmbientGlow() } else null
     val ambientBitmap = playingMedia?.art
@@ -880,6 +875,14 @@ internal fun IslandBody(
                 // Render the music pulse in the same halo pass. The previous implementation drew
                 // a second complete 10–32 ring halo every frame, doubling work during playback.
                 val booster = s.glowBooster
+                // Read the animation clock in the draw phase. Reading it while composing IslandBody
+                // invalidates the entire Compose subtree on every 60-fps pulse.
+                val beatPulse = if (booster && playingMedia != null) {
+                    val frameElapsedRealtime = glowClock.value +
+                        (SystemClock.elapsedRealtime() - SystemClock.uptimeMillis())
+                    boosterTiming?.pulseAt(playingMedia.positionAt(frameElapsedRealtime))
+                        ?: ((glowBreath(glowClock.value) - 0.85f) / 0.15f).coerceIn(0f, 1f)
+                } else 0f
                 val pulseGain = if (booster) 0.78f + 0.22f * beatPulse else 1f
                 val combinedAlpha = alpha * pulseGain
                 val combinedSpread = if (booster) (s.glowSpread + 5).coerceAtMost(32) else s.glowSpread
