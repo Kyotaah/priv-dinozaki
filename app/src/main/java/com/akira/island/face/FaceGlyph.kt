@@ -47,7 +47,7 @@ import kotlin.math.roundToInt
 fun FaceGlyph(phase: FacePhase, reduced: Boolean, modifier: Modifier = Modifier) {
     val sweep = remember { Animatable(0f) }
 
-    val checkmarkPhase = phase == FacePhase.AUTHENTICATED || phase == FacePhase.SUCCESS
+    val checkmarkPhase = phase == FacePhase.AUTHENTICATED || phase == FacePhase.UNLOCKED || phase == FacePhase.SUCCESS
     LaunchedEffect(checkmarkPhase, phase == FacePhase.SCANNING, reduced) {
          sweep.snapTo(0f)
         if (!reduced && phase != FacePhase.HIDDEN) {
@@ -57,7 +57,7 @@ fun FaceGlyph(phase: FacePhase, reduced: Boolean, modifier: Modifier = Modifier)
     Canvas(modifier) {
         if (phase == FacePhase.HIDDEN) return@Canvas
         val tint = when (phase) {
-            FacePhase.AUTHENTICATED, FacePhase.SUCCESS -> Color(0xFF56DB91)
+            FacePhase.AUTHENTICATED, FacePhase.UNLOCKED, FacePhase.SUCCESS -> Color(0xFF56DB91)
             FacePhase.FAILURE -> Color(0xFFD0C7F5)
             else -> Color.White
         }
@@ -72,7 +72,7 @@ fun FaceGlyph(phase: FacePhase, reduced: Boolean, modifier: Modifier = Modifier)
             moveTo(r-c,b); lineTo(r-2*u,b); quadraticBezierTo(r,b,r,b-2*u); lineTo(r,b-c)
         }
         drawPath(corners,tint,style=stroke)
-        if (phase == FacePhase.AUTHENTICATED || phase == FacePhase.SUCCESS) {
+        if (phase == FacePhase.AUTHENTICATED || phase == FacePhase.UNLOCKED || phase == FacePhase.SUCCESS) {
             val check=Path().apply { moveTo(13*u,20*u); lineTo(18*u,25*u); lineTo(28*u,14*u) }
             drawPath(check,tint.copy(alpha=if(reduced) 1f else sweep.value.coerceAtLeast(.15f)),style=stroke)
         } else {
@@ -98,7 +98,7 @@ fun FaceUnlockCard(phase: FacePhase, reduced: Boolean, modifier: Modifier = Modi
         .glassSurface(RoundedCornerShape(28.dp), Color.Black, .82f), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             FaceGlyph(phase, reduced, Modifier.size(48.dp))
-            Text("Face ID", color = Color.White, fontSize = 15.sp, customizable = false)
+            Text(if (phase == FacePhase.UNLOCKED) "Unlocked" else "Face ID", color = Color.White, fontSize = 15.sp, customizable = false)
         }
     }
 }
