@@ -48,6 +48,8 @@
         android:required="false" />
 
     <queries>
+        <!-- Face-event source identity is pinned to the installed SystemUI package UID. -->
+        <package android:name="com.android.systemui" />
         <!-- Used only to show XOS auto-start settings when Phone Master exposes them. -->
         <package android:name="com.transsion.phonemaster" />
         <intent>
