@@ -83,6 +83,7 @@ class MediaMonitor(private val context: Context) {
 
     private val bound = ArrayList<Pair<MediaController, MediaController.Callback>>()
     private var current: MediaController? = null
+    private var playbackAnchor: PlaybackPositionAnchor? = null
     private var started = false
     private val notificationSessions = LinkedHashMap<String, MediaController>()
     private val spotifyNotices = LinkedHashMap<String, SpotifyNotice>()
@@ -154,6 +155,7 @@ class MediaMonitor(private val context: Context) {
         decodedArtworkKey = null
         artworkRequests.cancel()
         scope.cancel()
+        playbackAnchor = null
         Controls.mediaController = null
         IslandBus.media.value = null
         IslandBus.lyrics.value = null
@@ -290,9 +292,7 @@ class MediaMonitor(private val context: Context) {
         val previousArtwork = prev?.takeIf { sameSession && (art != null || sameTrack && decodedArtworkKey == key) }
         val now = SystemClock.elapsedRealtime()
         val positionAnchor = stabilizePlaybackPositionAnchor(
-            previous = prev?.takeIf { sameTrack }?.let {
-                PlaybackPositionAnchor(it.key, it.positionMs, it.positionTime, it.speed, it.playing)
-            },
+            previous = playbackAnchor,
             key = key,
             reportedPositionMs = state?.position ?: -1L,
             reportedPositionTime = state?.lastPositionUpdateTime?.takeIf { it in 1..now },
@@ -300,6 +300,7 @@ class MediaMonitor(private val context: Context) {
             playing = playing,
             now = now,
         )
+        playbackAnchor = positionAnchor
 
         val (like, dislike) = if (chosen.packageName == SPOTIFY_PACKAGE) {
             // Bind the notification now, even when the session action takes precedence.
@@ -424,6 +425,7 @@ class MediaMonitor(private val context: Context) {
     private fun publish(info: MediaInfo?) {
         IslandBus.media.value = info
         if (info == null) {
+            playbackAnchor = null
             requestedArtwork = null
             decodedArtworkKey = null
             hideJob?.cancel()
