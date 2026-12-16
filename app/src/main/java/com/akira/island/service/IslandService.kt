@@ -458,9 +458,11 @@ class IslandService : AccessibilityService() {
 
     private fun scheduleBackdrop() {
         val s = SettingsRepo.current
-        if (backdropClosed || (backdrop == null && (!s.hasBackdropGlass || Build.VERSION.SDK_INT < 31))) return
+        val gameModeActive = s.gameMode && IslandBus.gameModeActive.value
+        if (backdropClosed || (backdrop == null &&
+                (!s.hasBackdropGlass || gameModeActive || Build.VERSION.SDK_INT < 31))) return
         if (!s.enabled || !visible || !IslandBus.screenOn.value || IslandBus.locked.value ||
-            IslandBus.powerSave.value || s.reduceEffects || !s.hasBackdropGlass) {
+            IslandBus.powerSave.value || s.reduceEffects || !s.hasBackdropGlass || gameModeActive) {
             backdrop?.hide(); bubbleBackdrop?.hide()
         }
         if (backdropPending) return
@@ -472,6 +474,10 @@ class IslandService : AccessibilityService() {
 
     private fun updateBackdrop() {
         val s = SettingsRepo.current
+        if (s.gameMode && IslandBus.gameModeActive.value) {
+            backdrop?.hide(); bubbleBackdrop?.hide()
+            return
+        }
         val geometry = backdropGeometry
         val cardGlass = geometry != null && s.usesBackdropBlur(geometry.card)
         val pillGlass = !IslandBus.expanded.value && s.usesBackdropBlur(false)
