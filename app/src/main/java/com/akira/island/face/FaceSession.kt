@@ -22,11 +22,12 @@ internal class FaceSession {
         finished -> expires.takeIf { phase != FacePhase.HIDDEN }
         complete -> maxOf(acceptedReceived, entryReceived, present) + SETTLE_MS
         phase != FacePhase.HIDDEN -> expires
-        firstEvidence != null -> firstEvidence!! + PAIR_MS
+        firstEvidenceReceived != null -> firstEvidenceReceived!! + PAIR_MS
         else -> null
     }
     private val complete get() = accepted >= 0 && entry >= 0 && present >= 0
     private val firstEvidence get() = listOf(accepted, entry, present).filter { it >= 0 }.minOrNull()
+    private val firstEvidenceReceived get() = listOf(acceptedReceived, entryReceived, present).filter { it >= 0 }.minOrNull()
 
     fun lock(now: Long) {
         clear()
@@ -47,7 +48,7 @@ internal class FaceSession {
             blocked = true; accepted = -1; phase = FacePhase.HIDDEN; expires = -1
             return
         }
-        if (now - at > PAIR_MS || blocked || finished) return
+        if (now - at > MAX_SIGNAL_AGE_MS || blocked || finished) return
         when (signal) {
             FaceSignal.START -> if (present < 0 && accepted < 0) {
                 phase = FacePhase.SCANNING; expires = now + 3_200
@@ -101,14 +102,15 @@ internal class FaceSession {
             } else if (now >= maxOf(acceptedReceived, entryReceived, present) + SETTLE_MS) {
                 phase = FacePhase.SUCCESS; expires = now + 1_200; finished = true
             }
-        } else if (firstEvidence?.let { now >= it + PAIR_MS } == true) {
+        } else if (firstEvidenceReceived?.let { now >= it + PAIR_MS } == true) {
             blocked = true; phase = FacePhase.HIDDEN
         }
     }
 
     companion object {
-        const val PAIR_MS = 5_000L
-        const val AUTHENTICATED_MS = 1_800L
+        const val PAIR_MS = 1_200L
+        const val MAX_SIGNAL_AGE_MS = 5_000L
+        const val AUTHENTICATED_MS = 1_200L
         const val UNLOCKED_MS = 1_200L
         const val SETTLE_MS = 400L
     }
