@@ -66,9 +66,13 @@ class LyricSweepTest {
             LyricWord(1_000, "Good "),
             LyricWord(2_000, "morning"),
         )
-        assertEquals(2.5f, lyricWordHeadOffset(1_500, "Good morning", words, 1_000, 3_000), 0.0001f)
-        // The trailing separator is part of the preceding timed word, avoiding a one-character jump.
+        // Mochy's 0.4 space weight shares a small part of the word interval with the separator.
+        assertEquals(2.2f, lyricWordHeadOffset(1_500, "Good morning", words, 1_000, 3_000), 0.0001f)
         assertEquals(5f, lyricWordHeadOffset(2_000, "Good morning", words, 1_000, 3_000), 0f)
+        val before = lyricWordHeadOffset(1_490, "Good morning", words, 1_000, 3_000)
+        val after = lyricWordHeadOffset(1_510, "Good morning", words, 1_000, 3_000)
+        assertTrue(after > before)
+        assertTrue(after - before < 0.1f)
     }
 
     @Test fun `seek and wake jumps follow playback position without trailing animation`() {
