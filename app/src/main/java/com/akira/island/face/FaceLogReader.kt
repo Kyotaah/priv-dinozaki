@@ -69,6 +69,16 @@ internal class FaceLogParser(private val sources: FaceLogSources) {
             record.tag == "FaceHalApp") {
             return if (record.message.trim() == "onAuthenticationSucceeded") FaceSignal.ACCEPTED else null
         }
+        // XOS starts its lock-screen face scan through this SystemUI animation callback.
+        // Pin both PID and UID exactly as for FaceHalApp; ignore generic/unrelated UI messages.
+        if (sources.uiPid > 0 && sources.uiUid >= 1000 && record.pid == sources.uiPid && record.uid == sources.uiUid &&
+            record.tag == "FaceUnlockViewBase") {
+            return when (record.message.trim()) {
+                "startFaceIconAnim", "startUnlockRetryAnim" -> FaceSignal.START
+                "startUnlockFailAnim" -> FaceSignal.REJECTED
+                else -> null
+            }
+        }
         if (sources.uiPid > 0 && sources.uiUid >= 1000 && record.pid == sources.uiPid && record.uid == sources.uiUid &&
             record.tag == "BiometricStatusRepositoryImpl") {
             val result = state.matchEntire(m) ?: return null
