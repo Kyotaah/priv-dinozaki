@@ -276,7 +276,7 @@ private fun MediaExpanded(m: MediaInfo, s: IslandSettings, lyrics: Lyrics?, batt
         // Wide cards are used by landscape side-camera mode and large/foldable displays.
         // Keep artwork and track identity together; put timeline and transport controls in a
         // second column so the card uses horizontal space instead of becoming excessively tall.
-        val wideLayout = maxWidth >= 420.dp
+        val wideLayout = usesWidePlayerLayout(maxWidth.value)
         if (wideLayout) {
             Row(
                 Modifier.fillMaxWidth(),
