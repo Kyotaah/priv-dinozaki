@@ -50,8 +50,13 @@ internal class FaceSession {
         if (signal == FaceSignal.OTHER_UNLOCK) {
             // A competing method vetoes face attribution, but generic unlock feedback still works.
             blocked = true; accepted = -1
-            phase = if (present >= 0) FacePhase.UNLOCKED else FacePhase.WAITING_FOR_UNLOCK
-            expires = if (present >= 0) expires.takeIf { it >= 0 } ?: (now + UNLOCKED_MS) else -1
+            if (present >= 0 && now < present + UNLOCKED_MS) {
+                phase = FacePhase.UNLOCKED
+                expires = present + UNLOCKED_MS
+            } else {
+                phase = if (present >= 0) FacePhase.HIDDEN else FacePhase.WAITING_FOR_UNLOCK
+                expires = -1
+            }
             return
         }
         if (now - at > MAX_SIGNAL_AGE_MS || blocked || finished) return
@@ -91,10 +96,18 @@ internal class FaceSession {
     fun userPresent(now: Long, unlocked: Boolean) {
         if (began < 0 || now < began || finished || !unlocked) return
         if (present < 0) present = now
-        if (!complete) {
+        if (blocked) {
+            if (now < present + UNLOCKED_MS) {
+                phase = FacePhase.UNLOCKED
+                expires = present + UNLOCKED_MS
+            } else {
+                phase = FacePhase.HIDDEN
+                expires = -1
+            }
+        } else if (!complete) {
             // Only the fully paired face + entry + presence path can claim face success.
             phase = FacePhase.UNLOCKED
-            expires = now + UNLOCKED_MS
+            expires = present + UNLOCKED_MS
         }
         tick(now)
     }
@@ -119,9 +132,12 @@ internal class FaceSession {
         if (complete) {
             if (maxOf(accepted, entry, present) - minOf(accepted, entry, present) > PAIR_MS) {
                 blocked = true
-                if (present >= 0) {
+                if (present >= 0 && now < present + UNLOCKED_MS) {
                     phase = FacePhase.UNLOCKED
-                    if (expires < 0) expires = now + UNLOCKED_MS
+                    expires = present + UNLOCKED_MS
+                } else if (present >= 0) {
+                    phase = FacePhase.HIDDEN
+                    expires = -1
                 } else {
                     phase = FacePhase.WAITING_FOR_UNLOCK
                     expires = -1
@@ -131,9 +147,12 @@ internal class FaceSession {
             }
         } else if (firstEvidenceReceived?.let { now >= it + PAIR_MS } == true) {
             blocked = true
-            if (present >= 0) {
+            if (present >= 0 && now < present + UNLOCKED_MS) {
                 phase = FacePhase.UNLOCKED
-                if (expires < 0) expires = now + UNLOCKED_MS
+                expires = present + UNLOCKED_MS
+            } else if (present >= 0) {
+                phase = FacePhase.HIDDEN
+                expires = -1
             } else {
                 phase = FacePhase.WAITING_FOR_UNLOCK
                 expires = -1
