@@ -130,6 +130,7 @@ import com.akira.island.data.Elasticity
 import com.akira.island.data.MessageStyle
 import com.akira.island.data.ExpandStyle
 import com.akira.island.data.IslandSettings
+import com.akira.island.data.LockScreenMode
 import com.akira.island.data.SettingsRepo
 import com.akira.island.data.forGameMode
 import com.akira.island.data.shouldTimeOutIdle
@@ -456,8 +457,10 @@ fun IslandOverlay(
         idleTimedOut = true
     }
     val timedHidden = autoHideEligible && idleTimedOut
+    // In Hide-on-lock-screen mode, keep only the dedicated Face ID card visible.
+    val faceOnlyLockScreen = keyguard && s.faceUnlockOnly && s.lockScreen == LockScreenMode.HIDE
     // Explicitly hiding the empty capsule retains its previous non-interactive behavior.
-    val hidden = timedHidden || s.hideIdle && primary is Act.Idle && secondary == null && !showExpanded && !calibrating && !(s.evLock && keyguard)
+    val hidden = faceOnlyLockScreen || timedHidden || s.hideIdle && primary is Act.Idle && secondary == null && !showExpanded && !calibrating && !(s.evLock && keyguard)
     val idleRateVisible = s.idleNetworkRate && !hidden && !showExpanded && !keyguard && !calibrating &&
         !(s.collapseOnShade && shadeOpen) && primary is Act.Idle
     if (onIdleNetworkVisible != null) {
@@ -487,12 +490,12 @@ fun IslandOverlay(
         }
     }
     val onBubble = remember(onBubbleBounds) { { r: Rect -> onBubbleBounds(if (hiddenNow.value) Rect.Zero else r) } }
-    val eggOn = egg && !calibrating
+    val eggOn = egg && !calibrating && !faceOnlyLockScreen
 
     // Остров меряется по своему размеру, а не по окну, и стоит сверху по центру окна
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         // Оплата: волны NFC и вспышка успеха вокруг острова, как в ролике
-        if (!calibrating) PayEffects(primary, { body.value }, s)
+        if (!calibrating && !faceOnlyLockScreen) PayEffects(primary, { body.value }, s)
         // Пасхалка: свечение за островом, вспышки и звёзды поверх
         if (eggOn) EggGlow { body.value }
         // «Скрывать пустой остров»: он не пропадает рывком, а уходит в камеру и выходит из неё
@@ -508,7 +511,7 @@ fun IslandOverlay(
                     onBody, onBubble, onBackdropShape, onBackdropSampler, rotation)
             }
         }
-        if (timedHidden) CameraWakeTarget(s, onBounds = { r ->
+        if (timedHidden && !faceOnlyLockScreen) CameraWakeTarget(s, onBounds = { r ->
             wakeBounds.value = r
             onBodyBounds(r)
         }) {
@@ -521,7 +524,7 @@ fun IslandOverlay(
             EggDriver({ body.value }, s)
         }
         com.akira.island.face.FaceUnlockLayer(s, allowed = !calibrating && !shadeOpen &&
-            !showExpanded && !eggOn)
+            (faceOnlyLockScreen || !showExpanded && !eggOn))
     }
 }
 
