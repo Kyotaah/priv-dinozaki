@@ -1,0 +1,17 @@
+# Notices and attribution
+
+## Upstream project
+
+Dinozaki is a private derivative of the Android Dynamic Island project previously identified in this source tree as **Dynamic Island by Akira9021**. The inherited documentation points to the upstream repository at:
+
+- https://github.com/Akira9021/Dynamic-Island-
+
+The original upstream commit ID was not preserved as a distinct parent/import commit in this repository's visible Git history. The first tracked source commit in this fork is **5ff39843e47d7416be95893e402773a782209d9c** (2026-10-22); this is the fork's initial source commit, not represented as an upstream SHA. Preserve upstream attribution and notices when modifying or merging inherited code.
+
+## Third-party components
+
+- **Inter** — SIL Open Font License 1.1. The license text is in `docs/licenses/Inter-OFL.txt`.
+- **Ionicons** — MIT License. The license text is in `docs/licenses/Ionicons-MIT.txt`.
+- **Shizuku API** — MIT License, copyright RikkaW (2021). The bundled license text is in `app/src/main/assets/third-party/shizuku-api-license.txt`.
+
+The relevant license texts accompany the repository. Their inclusion does not mean that the entire Dinozaki application is licensed under those component licenses.
