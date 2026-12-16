@@ -4,16 +4,14 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Капсула -->
     <path
-        android:fillColor="#FF000000"
-        android:pathData="M37,43 H71 A11,11 0 0 1 71,65 H37 A11,11 0 0 1 37,43 Z" />
-    <!-- Обложка -->
+        android:fillColor="#FF70DDEB"
+        android:fillType="evenOdd"
+        android:pathData="M27,23 H49 C68,23 84,36 84,54 C84,72 68,85 49,85 H27 Z M41,37 V71 H49 C61,71 70,64 70,54 C70,44 61,37 49,37 Z" />
     <path
-        android:fillColor="#FFC6C3F7"
-        android:pathData="M32,48 h8 a2,2 0 0 1 2,2 v8 a2,2 0 0 1 -2,2 h-8 a2,2 0 0 1 -2,-2 v-8 a2,2 0 0 1 2,-2 Z" />
-    <!-- Полоски эквалайзера -->
+        android:fillColor="#FFB49AFF"
+        android:pathData="M79,19 L84,27 L92,32 L84,37 L79,45 L74,37 L66,32 L74,27 Z" />
     <path
-        android:fillColor="#FFC6C3F7"
-        android:pathData="M68,50 h2 v8 h-2 Z M72,47 h2 v14 h-2 Z M76,51 h2 v6 h-2 Z" />
+        android:fillColor="#FF111723"
+        android:pathData="M33,46 H38 V61 H33 Z" />
 </vector>
