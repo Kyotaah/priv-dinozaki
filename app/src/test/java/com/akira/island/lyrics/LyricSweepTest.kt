@@ -1,48 +1,79 @@
 package com.akira.island.lyrics
 
+import com.akira.island.core.LyricWord
 import org.junit.Assert.*
 import org.junit.Test
 
 class LyricSweepTest {
-    @Test fun `wave follows real line interval and keeps the earlier completion envelope`() {
+    @Test fun `line sweep follows the complete source interval`() {
         assertEquals(0f, lyricSweepFraction(10_000, 10_000, 20_000), 0f)
-        assertEquals(0.5f, lyricSweepFraction(14_250, 10_000, 20_000), 0.00001f)
-        assertEquals(1f, lyricSweepFraction(18_500, 10_000, 20_000), 0f)
+        assertEquals(0.5f, lyricSweepFraction(15_000, 10_000, 20_000), 0.00001f)
+        assertEquals(1f, lyricSweepFraction(20_000, 10_000, 20_000), 0f)
     }
 
-    @Test fun `position is clamped before and after a line`() {
+    @Test fun `line position is clamped before and after its timestamps`() {
         assertEquals(0f, lyricSweepFraction(-1, 10_000, 20_000), 0f)
         assertEquals(1f, lyricSweepFraction(Long.MAX_VALUE, 10_000, 20_000), 0f)
     }
 
-    @Test fun `unknown or duplicate end does not invent a four second timing`() {
+    @Test fun `unknown or duplicate end does not invent a timing interval`() {
         assertEquals(1f, lyricSweepFraction(12_000, 10_000, 0), 0f)
         assertEquals(1f, lyricSweepFraction(12_000, 10_000, 10_000), 0f)
     }
 
-    @Test fun `small time steps change the fraction without character quantization`() {
+    @Test fun `small time steps change the line fraction continuously`() {
         val a = lyricSweepFraction(14_250, 10_000, 20_000)
         val b = lyricSweepFraction(14_270, 10_000, 20_000)
         assertTrue(b > a)
         assertTrue(b - a < 0.003f)
     }
 
-    @Test fun `fraction stays continuous and monotone over the line`() {
+    @Test fun `line fraction stays continuous and monotone to the next lyric`() {
         var previous = 0f
-        for (position in 10_000L..18_500L step 5) {
+        for (position in 10_000L..20_000L step 5) {
             val current = lyricSweepFraction(position, 10_000, 20_000)
             assertTrue(current >= previous && current - previous < 0.001f)
             previous = current
         }
     }
 
-    @Test fun `ordinary playing updates interpolate`() {
+    @Test fun `word sweep moves continuously inside native word durations`() {
+        val words = listOf(
+            LyricWord(1_000, "Hello ", 2_000),
+            LyricWord(3_000, "world", 4_000),
+        )
+        assertEquals(0f, lyricWordHeadOffset(1_000, "Hello world", words, 1_000, 5_000), 0f)
+        assertEquals(2.5f, lyricWordHeadOffset(1_500, "Hello world", words, 1_000, 5_000), 0.0001f)
+        assertEquals(5f, lyricWordHeadOffset(2_000, "Hello world", words, 1_000, 5_000), 0f)
+        assertEquals(8.5f, lyricWordHeadOffset(3_500, "Hello world", words, 1_000, 5_000), 0.0001f)
+        assertEquals(11f, lyricWordHeadOffset(4_000, "Hello world", words, 1_000, 5_000), 0f)
+    }
+
+    @Test fun `word sweep glides through silence between words instead of jumping`() {
+        val words = listOf(
+            LyricWord(1_000, "Hello ", 2_000),
+            LyricWord(3_000, "world", 4_000),
+        )
+        assertEquals(5.5f, lyricWordHeadOffset(2_500, "Hello world", words, 1_000, 5_000), 0.0001f)
+        val before = lyricWordHeadOffset(2_490, "Hello world", words, 1_000, 5_000)
+        val after = lyricWordHeadOffset(2_510, "Hello world", words, 1_000, 5_000)
+        assertTrue(after > before)
+        assertTrue(after - before < 0.1f)
+    }
+
+    @Test fun `word sweep infers missing word ends from the next source timestamp`() {
+        val words = listOf(
+            LyricWord(1_000, "Good "),
+            LyricWord(2_000, "morning"),
+        )
+        assertEquals(2.5f, lyricWordHeadOffset(1_500, "Good morning", words, 1_000, 3_000), 0.0001f)
+        assertEquals(4f, lyricWordHeadOffset(2_000, "Good morning", words, 1_000, 3_000), 0f)
+    }
+
+    @Test fun `seek and wake jumps follow playback position without trailing animation`() {
         assertFalse(animateLyricSweep(12_000, 12_000, true))
         assertTrue(animateLyricSweep(12_000, 12_100, true))
         assertTrue(animateLyricSweep(12_000, 12_500, true))
-    }
-
-    @Test fun `pause reverse seek and large wake jump snap to the player`() {
         assertFalse(animateLyricSweep(12_000, 12_100, false))
         assertFalse(animateLyricSweep(12_000, 11_999, true))
         assertFalse(animateLyricSweep(12_000, 18_000, true))
@@ -50,6 +81,6 @@ class LyricSweepTest {
 
     @Test fun `large timestamp origin does not lose a small real interval`() {
         val start = Long.MAX_VALUE - 10_000
-        assertEquals(0.5f, lyricSweepFraction(start + 4_250, start, Long.MAX_VALUE), 0.00001f)
+        assertEquals(0.5f, lyricSweepFraction(start + 5_000, start, Long.MAX_VALUE), 0.00001f)
     }
 }
