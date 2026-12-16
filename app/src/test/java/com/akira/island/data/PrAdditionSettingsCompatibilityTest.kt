@@ -51,6 +51,37 @@ class PrAdditionSettingsCompatibilityTest {
         assertFalse(matte.withMaterial(IslandMaterial.PLAIN).usesBackdropBlur)
     }
 
+    @Test fun pillAndCardMaterialsAndGlassTuningAreIndependent() {
+        val legacy = IslandSettings(liquidGlass = true, glassOpacity = 68, glassBlurStrength = 50)
+        assertEquals(IslandMaterial.GLASS, legacy.materialFor(card = false))
+        assertEquals(IslandMaterial.GLASS, legacy.materialFor(card = true))
+
+        val pillOnly = legacy.withMaterial(IslandMaterial.PLAIN, card = false).copy(
+            pillGlassOpacityOverride = 44,
+            pillGlassBlurStrengthOverride = 18,
+        )
+        assertEquals(IslandMaterial.PLAIN, pillOnly.materialFor(card = false))
+        assertEquals(IslandMaterial.GLASS, pillOnly.materialFor(card = true))
+        assertFalse(pillOnly.usesBackdropBlur(card = false))
+        assertTrue(pillOnly.usesBackdropBlur(card = true))
+        assertEquals(44, pillOnly.glassOpacityFor(card = false))
+        assertEquals(68, pillOnly.glassOpacityFor(card = true))
+        assertEquals(18, pillOnly.glassBlurStrengthFor(card = false))
+        assertEquals(50, pillOnly.glassBlurStrengthFor(card = true))
+
+        val cardsOnly = pillOnly.withMaterial(IslandMaterial.FROSTED, card = true).copy(
+            cardGlassOpacityOverride = 82,
+            cardGlassBlurStrengthOverride = 73,
+        )
+        assertEquals(IslandMaterial.PLAIN, cardsOnly.materialFor(card = false))
+        assertEquals(IslandMaterial.FROSTED, cardsOnly.materialFor(card = true))
+        assertEquals(44, cardsOnly.glassOpacityFor(card = false))
+        assertEquals(82, cardsOnly.glassOpacityFor(card = true))
+        assertEquals(18, cardsOnly.glassBlurStrengthFor(card = false))
+        assertEquals(73, cardsOnly.glassBlurStrengthFor(card = true))
+        assertEquals(cardsOnly, json.decodeFromString<IslandSettings>(json.encodeToString(cardsOnly)))
+    }
+
     @Test fun removedPreferencesAreIgnoredAndOtherAppearanceSettingsSurvive() {
         val restored = json.decodeIslandSettings(
             """{"outlineAmbient":true,"outlineAmbientExpandedOnly":true,"keepSizeCenter":false,"outline":true,"outlineFromArt":true,"glowAmbient":true,"frostedGlass":true,"expandBelowStatusBar":true,"playerStyle":"WAVES","fineOffsetY":100,"fineHeight":300}""",
