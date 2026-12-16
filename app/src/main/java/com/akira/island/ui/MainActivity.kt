@@ -90,6 +90,7 @@ import com.akira.island.ui.screens.CapsuleScreen
 import com.akira.island.ui.screens.CardsScreen
 import com.akira.island.ui.screens.ColorsScreen
 import com.akira.island.ui.screens.DiagScreen
+import com.akira.island.ui.screens.DeviceInsightsScreen
 import com.akira.island.ui.screens.EffectsScreen
 import com.akira.island.ui.screens.EventsScreen
 import com.akira.island.ui.screens.FeaturesScreen
@@ -117,7 +118,7 @@ import com.akira.island.update.UpdateChecker
 
 enum class Screen {
     CARDS, EVENTS, GESTURES, LYRICS, SIZE, COLORS, PLAYER_LOOK, PLAYER_CAPSULE, INSTRUCTION, ABOUT, DIAG, LOOK, ANIM, EFFECTS, BANNERS,
-    PERMISSIONS, TESTS, NOTIFICATIONS, BEHAVIOR, PAYDIAG, KEEPALIVE, BANKS, NOTIF_APPS, NOTIF_DIAG, FONT, EXTRAS, SEARCH, LAUNCHER, SUPPORT,
+    PERMISSIONS, TESTS, NOTIFICATIONS, BEHAVIOR, PAYDIAG, KEEPALIVE, BANKS, NOTIF_APPS, NOTIF_DIAG, FONT, EXTRAS, SEARCH, LAUNCHER, SUPPORT, DEVICE,
 }
 
 class MainActivity : ComponentActivity() {
@@ -132,7 +133,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         setContent {
-            IslandTheme(followSystem = true) {
+            IslandTheme(followSystem = false) {
                 AppSystemBars()
                 AppRoot(launcherSettingsRequest)
             }
@@ -238,6 +239,7 @@ private fun AppRoot(launcherSettingsRequest: Int) {
                         Screen.ABOUT.name -> IdeaScreen(back)
                         Screen.SUPPORT.name -> SupportScreen(back)
                         Screen.DIAG.name -> DiagScreen(back)
+                        Screen.DEVICE.name -> DeviceInsightsScreen(back)
                         Screen.PAYDIAG.name -> PayDiagScreen(back)
                         Screen.KEEPALIVE.name -> KeepAliveScreen(back)
                         Screen.LAUNCHER.name -> LauncherScreen(back)
