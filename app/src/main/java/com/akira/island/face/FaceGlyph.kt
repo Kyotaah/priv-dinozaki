@@ -46,13 +46,21 @@ import kotlin.math.roundToInt
 @Composable
 fun FaceGlyph(phase: FacePhase, reduced: Boolean, modifier: Modifier = Modifier) {
     val sweep = remember { Animatable(0f) }
-
-    val checkmarkPhase = phase == FacePhase.AUTHENTICATED || phase == FacePhase.UNLOCKED || phase == FacePhase.SUCCESS
-    LaunchedEffect(checkmarkPhase, phase == FacePhase.SCANNING, reduced) {
-         sweep.snapTo(0f)
-        if (!reduced && phase != FacePhase.HIDDEN) {
-            sweep.animateTo(1f, tween(if (phase == FacePhase.SCANNING) 1_400 else 260))
-         }
+    LaunchedEffect(phase, reduced) {
+        sweep.snapTo(0f)
+        if (reduced) return@LaunchedEffect
+        when (phase) {
+            FacePhase.WAITING_FOR_UNLOCK, FacePhase.SCANNING -> {
+                while (true) {
+                    sweep.snapTo(0f)
+                    sweep.animateTo(1f, tween(if (phase == FacePhase.SCANNING) 1_400 else 1_700))
+                    delay(140)
+                }
+            }
+            FacePhase.AUTHENTICATED, FacePhase.UNLOCKED, FacePhase.SUCCESS ->
+                sweep.animateTo(1f, tween(260))
+            else -> Unit
+        }
     }
     Canvas(modifier) {
         if (phase == FacePhase.HIDDEN) return@Canvas
@@ -83,7 +91,7 @@ fun FaceGlyph(phase: FacePhase, reduced: Boolean, modifier: Modifier = Modifier)
                 moveTo(14*u,27*u); quadraticBezierTo(20*u,31*u,26*u,27*u)
             }
             drawPath(face,tint,style=stroke)
-            if (!reduced && phase == FacePhase.SCANNING) {
+            if (!reduced && (phase == FacePhase.SCANNING || phase == FacePhase.WAITING_FOR_UNLOCK)) {
                 val y=(10+20*sweep.value)*u
                 drawLine(tint.copy(alpha=.35f),Offset(10*u,y),Offset(30*u,y),2*u,StrokeCap.Round)
             }
@@ -98,7 +106,11 @@ fun FaceUnlockCard(phase: FacePhase, reduced: Boolean, modifier: Modifier = Modi
         .glassSurface(RoundedCornerShape(28.dp), Color.Black, .82f), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             FaceGlyph(phase, reduced, Modifier.size(48.dp))
-            Text(if (phase == FacePhase.UNLOCKED) "Unlocked" else "Face ID", color = Color.White, fontSize = 15.sp, customizable = false)
+            Text(when (phase) {
+                FacePhase.WAITING_FOR_UNLOCK, FacePhase.SCANNING -> "Unlocking"
+                FacePhase.UNLOCKED -> "Unlocked"
+                else -> "Face ID"
+            }, color = Color.White, fontSize = 15.sp, customizable = false)
         }
     }
 }
