@@ -1038,7 +1038,13 @@ internal fun IslandBody(
                         ExpandedContent(act, s, lyrics, battery, expandedWidth, sideCamera = true)
                     }
                 } else if (frame.expanded) ExpandedContent(act, s, lyrics, battery, expandedWidth, sideCamera = belowStatusBar)
-                else CompactContent(act, s, expandedWidth, belowStatusBar)
+                else if (rotation != 0) {
+                    // Keep every compact activity readable in screen axes, just like expanded cards.
+                    // The capsule and camera-relative placement remain rotated by the outer Rotated layout.
+                    Box(Modifier.uprightSideCard(rotation)) {
+                        CompactContent(act, s, expandedWidth, belowStatusBar)
+                    }
+                } else CompactContent(act, s, expandedWidth, belowStatusBar)
             }
         }
     }
