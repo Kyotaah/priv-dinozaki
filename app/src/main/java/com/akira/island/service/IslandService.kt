@@ -215,6 +215,14 @@ class IslandService : AccessibilityService() {
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         IslandBus.landscape.value = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         readDisplayState()
+        // Calculate the initial scene turn before Compose creates its first frame. The service can
+        // start while another app is already in landscape, before any rotation callback is emitted.
+        val initialSettings = SettingsRepo.current
+        val initialLandscape = IslandBus.landscape.value ||
+            IslandBus.displayRotation.value == -90 || IslandBus.displayRotation.value == 90
+        IslandBus.contentRotation.value = com.akira.island.data.landscapeContentRotation(
+            initialLandscape, initialSettings.landscape, IslandBus.displayRotation.value,
+        )
         // Поворот на 180° (из одной альбомной в другую) конфигурацию не меняет — о нём сообщает только экран
         runCatching { displays?.registerDisplayListener(displayListener, handler) }
 
@@ -414,7 +422,13 @@ class IslandService : AccessibilityService() {
         }
         owner.create()
         owner.attach(drawRoot)
-        placeDisplayWindow(SettingsRepo.current, IslandBus.contentRotation.value)
+        val initialSettings = SettingsRepo.current
+        val initialLandscape = IslandBus.landscape.value ||
+            IslandBus.displayRotation.value == -90 || IslandBus.displayRotation.value == 90
+        val initialPlacement = com.akira.island.data.landscapePlacementRotation(
+            initialLandscape, initialSettings.landscape, IslandBus.displayRotation.value,
+        )
+        placeDisplayWindow(initialSettings, initialPlacement)
         runCatching { wm?.addView(drawRoot, displayParams) }.onSuccess { display = drawRoot }
 
         val touchRoot = TouchRoot(this, { display }, ::onOutsideTouch)
