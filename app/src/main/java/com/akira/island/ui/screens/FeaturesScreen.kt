@@ -1,5 +1,12 @@
 package com.akira.island.ui.screens
 
+import android.content.Context
+import android.net.Uri
+import java.io.ByteArrayOutputStream
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+
 import com.akira.island.data.*
 import com.akira.island.island.PreviewScene
 
@@ -25,6 +32,7 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Smartphone
@@ -96,7 +104,34 @@ import com.akira.island.data.QuickAction
 @Composable
 fun FeaturesScreen(open: (Screen) -> Unit) {
     val s by SettingsRepo.state.collectAsState()
+    val context = LocalContext.current
     var confirmReset by remember { mutableStateOf(false) }
+    var backupStatus by remember { mutableStateOf<String?>(null) }
+    var pendingRestore by remember { mutableStateOf<String?>(null) }
+    val exportBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            val result = runCatching {
+                val bytes = SettingsRepo.exportBackup().toByteArray(Charsets.UTF_8)
+                val output = context.contentResolver.openOutputStream(uri) ?: error("Could not open the selected file")
+                output.use { it.write(bytes) }
+            }
+            backupStatus = result.fold(
+                { tr("Резервная копия сохранена.", "Settings backup saved.") },
+                { tr("Не удалось сохранить: {0}", "Could not save backup: {0}").replace("{0}", it.message ?: "Unknown error") },
+            )
+        }
+    }
+    val importBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val result = runCatching { readSettingsBackup(context, uri) }
+            result.onSuccess {
+                pendingRestore = it
+                backupStatus = tr("Файл проверен. Подтвердите восстановление.", "File loaded. Confirm restore.")
+            }.onFailure {
+                backupStatus = tr("Не удалось прочитать файл: {0}", "Could not read backup: {0}").replace("{0}", it.message ?: "Unknown error")
+            }
+        }
+    }
     var languageDialog by remember { mutableStateOf(false) }
 
     Page(tr("Функции", "Features"), action = { SettingsSearchAction(open) }) {
@@ -131,6 +166,17 @@ fun FeaturesScreen(open: (Screen) -> Unit) {
                 color = Tile.Teal, onClick = { open(Screen.EXTRAS) }) { Arrow() }
         }
 
+        SectionHeader(tr("Резервная копия", "Backup and save"))
+        Group {
+            GroupItem(Pos.First, Icons.Rounded.Save, tr("Сохранить настройки", "Back up settings"),
+                tr("Экспортировать все настройки в JSON-файл", "Export all settings to a JSON file"),
+                color = Tile.Blue, onClick = { exportBackup.launch("Dinozaki-settings-backup.json") }) { Arrow() }
+            GroupItem(Pos.Last, Icons.Rounded.Restore, tr("Восстановить настройки", "Restore settings"),
+                tr("Загрузить ранее сохранённую резервную копию", "Import a previously saved backup"),
+                color = Tile.Indigo, onClick = { importBackup.launch(arrayOf("application/json", "text/plain")) }) { Arrow() }
+        }
+        backupStatus?.let { Text(it, color = Ui.Sub) }
+
         SectionHeader(tr("Общие", "General"))
         Group {
             // Значок глобуса и «Language» рядом — язык найдётся, даже если сейчас он непонятен
@@ -147,6 +193,32 @@ fun FeaturesScreen(open: (Screen) -> Unit) {
             { v -> SettingsRepo.update { copy(language = v) } },
             optionFeature = { language -> NewFeature.TURKISH.takeIf { language == AppLanguage.TR } },
         ) { languageDialog = false }
+    }
+
+    if (pendingRestore != null) {
+        AlertDialog(
+            onDismissRequest = { pendingRestore = null },
+            containerColor = Ui.Card,
+            title = { Text(tr("Восстановить резервную копию?", "Restore settings backup?")) },
+            text = {
+                Text(tr("Текущие настройки Dinozaki будут заменены настройками из выбранного файла. Это действие нельзя отменить без другой резервной копии.",
+                    "Your current Dinozaki settings will be replaced by the selected backup. You can only undo this by restoring another backup."))
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val raw = pendingRestore
+                    val result = runCatching { requireNotNull(raw); SettingsRepo.restoreBackup(raw) }
+                    backupStatus = result.fold(
+                        { tr("Настройки восстановлены.", "Settings restored successfully.") },
+                        { tr("Резервная копия не подходит: {0}", "Backup could not be restored: {0}").replace("{0}", it.message ?: "Unknown error") },
+                    )
+                    pendingRestore = null
+                }) { Text(tr("Восстановить", "Restore"), color = Ui.Primary) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRestore = null }) { Text(tr("Отмена", "Cancel"), color = Ui.Sub) }
+            },
+        )
     }
 
     if (confirmReset) {
@@ -167,6 +239,23 @@ fun FeaturesScreen(open: (Screen) -> Unit) {
             dismissButton = { TextButton(onClick = { confirmReset = false }) { Text(tr("Отмена", "Cancel"), color = Ui.Sub) } },
         )
     }
+}
+
+private fun readSettingsBackup(context: Context, uri: Uri): String {
+    val input = context.contentResolver.openInputStream(uri) ?: error("Could not open the selected file")
+    val output = ByteArrayOutputStream()
+    val buffer = ByteArray(8 * 1024)
+    var total = 0
+    input.use { stream ->
+        while (true) {
+            val count = stream.read(buffer)
+            if (count < 0) break
+            total += count
+            require(total <= 1_048_576) { "Backup file is larger than 1 MB" }
+            output.write(buffer, 0, count)
+        }
+    }
+    return output.toString(Charsets.UTF_8.name())
 }
 
 /** «Поведение»: когда остров виден, как сворачивается и чем отзывается. */
