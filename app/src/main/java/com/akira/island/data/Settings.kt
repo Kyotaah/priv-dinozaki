@@ -346,6 +346,14 @@ data class IslandSettings(
     val glassOpacity: Int = 68,
     val glassBlurStrength: Int = 50,
     val backdropBlur: Boolean = false,
+    // Per-surface overrides. Null inherits the legacy material/strength so existing installs
+    // keep their appearance until the user customizes the pill or cards independently.
+    val pillMaterialOverride: IslandMaterial? = null,
+    val cardMaterialOverride: IslandMaterial? = null,
+    val pillGlassOpacityOverride: Int? = null,
+    val cardGlassOpacityOverride: Int? = null,
+    val pillGlassBlurStrengthOverride: Int? = null,
+    val cardGlassBlurStrengthOverride: Int? = null,
 
     // Анимации
     val expandStyle: ExpandStyle = ExpandStyle.FRUIT,
@@ -578,8 +586,29 @@ data class IslandSettings(
         else -> IslandMaterial.PLAIN
     }
 
-    /** Есть ли у материала живое размытие фона (матовое стекло или Liquid Glass). */
+    /** Material resolved independently for the compact pill and expanded cards. */
+    fun materialFor(card: Boolean): IslandMaterial =
+        (if (card) cardMaterialOverride else pillMaterialOverride) ?: material
+
+    /** Whether this particular surface needs a live backdrop blur. */
+    fun usesBackdropBlur(card: Boolean): Boolean = materialFor(card) != IslandMaterial.PLAIN
+
+    /** Legacy global flag retained for compatibility with older callers and saved preferences. */
     val usesBackdropBlur: Boolean get() = liquidGlass || frostedGlass
+
+    fun glassOpacityFor(card: Boolean): Int =
+        ((if (card) cardGlassOpacityOverride else pillGlassOpacityOverride) ?: glassOpacity).coerceIn(40, 100)
+
+    fun glassBlurStrengthFor(card: Boolean): Int =
+        ((if (card) cardGlassBlurStrengthOverride else pillGlassBlurStrengthOverride) ?: glassBlurStrength).coerceIn(0, 100)
+
+    val hasBackdropGlass: Boolean get() = usesBackdropBlur(false) || usesBackdropBlur(true)
+
+    fun withMaterial(m: IslandMaterial, card: Boolean): IslandSettings = if (card) {
+        copy(cardMaterialOverride = m)
+    } else {
+        copy(pillMaterialOverride = m)
+    }
 
     fun withMaterial(m: IslandMaterial): IslandSettings = copy(
         liquidGlass = m == IslandMaterial.GLASS,
