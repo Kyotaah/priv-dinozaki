@@ -862,6 +862,7 @@ internal fun IslandBody(
                 translationX = shake.value.dp.toPx()
                 transformOrigin = TransformOrigin(0.5f, 0f)
             }
+            .onGloballyPositioned { backdropCoordinates[0] = it; reportBackdrop() }
             .then(if (s.usesBackdropBlur(large) && !preview && onBackdropShape != null) Modifier.drawWithContent {
                 reportBackdrop()
                 drawContent()
@@ -1011,9 +1012,8 @@ internal fun IslandBody(
                 )
             }),
     ) {
-        // The shell and its content have separate geometry in compact landscape:
-        // the shell keeps its portrait capsule size, while the hit area covers the
-        // counter-rotated horizontal contents as well.
+        // The clipped shell and rotated content use independent bounds in compact landscape.
+        // The transparent host expands around both so the complete visible row remains touchable.
         val widths = remember { HashMap<Frame, Int>() }
         Layout(
             content = {
@@ -1027,91 +1027,76 @@ internal fun IslandBody(
                                 artworkBackdrop = playerBackdrop, touchHighlight = playerHighlight, rotation = cardRotation),
                         ),
                 )
-                frames.AnimatedContent(
-            contentAlignment = Alignment.TopCenter,
-            transitionSpec = {
-                val resizing = initialState.expanded != targetState.expanded
-                val softCard = s.softExpansion && (initialState.expanded || targetState.expanded)
-                val change = when {
-                    s.expandStyle == ExpandStyle.INSTANT -> EnterTransition.None togetherWith ExitTransition.None
-                    softCard -> softContentChange(s, resizing, targetState.expanded)
-                    initialState.expanded && targetState.expanded -> switchExpandedActivity(s)
-                    s.notch || s.expandStyle == ExpandStyle.HYPEROS -> fadeIn(tween(165)) togetherWith fadeOut(tween(110))
-                    s.liquidExpand -> EnterTransition.None togetherWith ExitTransition.None
-                    else -> classicChange(s)
-                }
-                change.using(SizeTransform(clip = rotation == 0) { _, _ ->
-                    // A new compact activity can replace the target before the island has finished closing.
-                    // Settle without a bounce so the shape cannot shrink through the compact capsule.
-                    if (softCard) softExpansionSpec(s, resizing) else islandSpec(s, settle = !targetState.expanded)
-                })
-            },
-        ) { children, constraints ->
-            val content = children[1].measure(constraints)
-            val shell = children[0].measure(Constraints.fixed(content.width, content.height))
-            val landscapeCompact = rotation != 0 && !expanded
-            val hostWidth = constraints.constrainWidth(
-                if (landscapeCompact) maxOf(content.width, content.height) else content.width,
-            )
-            val hostHeight = constraints.constrainHeight(
-                if (landscapeCompact) maxOf(content.height, content.width) else content.height,
-            )
-            layout(hostWidth, hostHeight) {
-                shell.place((hostWidth - shell.width) / 2, (hostHeight - shell.height) / 2)
-                content.place((hostWidth - content.width) / 2, (hostHeight - content.height) / 2)
-            }
-        }
-        ) { frame ->
-            val act = sceneActivity(frame, scene, primary).withoutChargingWave(expanded)
-            val reportWidth = if (frame == scene && !frame.expanded && onCompactWidth != null)
-                Modifier.onSizeChanged { onCompactWidth(it.width) } else Modifier
-            val contentMotion = when {
-                frames.currentState.expanded && frames.targetState.expanded -> Modifier
-                s.softExpansion && (frames.currentState.expanded || frames.targetState.expanded) -> Modifier
-                s.notch || s.expandStyle == ExpandStyle.INSTANT || s.expandStyle == ExpandStyle.HYPEROS -> Modifier
-                s.liquidExpand -> liquidFlow(frame, frames, widths, s)
-                else -> classicFlow(s)
-            }
-            val fitAtCamera = if (frame.expanded && s.expandStyle == ExpandStyle.SOFT) Modifier.layout { measurable, constraints ->
-                val width = if (constraints.hasBoundedWidth) {
-                    val minimum = (if (rotation == 0) 240.dp else 180.dp).roundToPx()
-                    softExpansionWidth(constraints.maxWidth, s.offsetXDp.dp.roundToPx(), minimum)
-                        .coerceAtLeast(constraints.minWidth)
-                } else constraints.maxWidth
-                val card = measurable.measure(constraints.copy(maxWidth = width))
-                layout(card.width, card.height) { card.place(0, 0) }
-            } else Modifier
-            Box(reportWidth.then(contentMotion).then(fitAtCamera)) {
-                if (frame.expanded && rotation != 0) {
-                    val scroll = rememberScrollState()
-                    // Preserve the original side-card behavior: the card shell follows the camera edge,
-                    // while its controls are laid out in the landscape screen axes instead of remaining
-                    // in portrait coordinates. Keep the camera notch inset on the inward side.
-                    val inset = cameraInset(s)
-                    Box(Modifier.uprightSideCard(rotation).absolutePadding(
-                        left = if (rotation < 0) inset else 0.dp,
-                        right = if (rotation > 0) inset else 0.dp,
-                    ).verticalScroll(scroll, enabled = scroll.maxValue > 0)) {
-                        ExpandedContent(act, s, lyrics, battery, expandedWidth, sideCamera = true)
+            frames.AnimatedContent(
+                contentAlignment = Alignment.TopCenter,
+                transitionSpec = {
+                    val resizing = initialState.expanded != targetState.expanded
+                    val softCard = s.softExpansion && (initialState.expanded || targetState.expanded)
+                    val change = when {
+                        s.expandStyle == ExpandStyle.INSTANT -> EnterTransition.None togetherWith ExitTransition.None
+                        softCard -> softContentChange(s, resizing, targetState.expanded)
+                        initialState.expanded && targetState.expanded -> switchExpandedActivity(s)
+                        s.notch || s.expandStyle == ExpandStyle.HYPEROS -> fadeIn(tween(165)) togetherWith fadeOut(tween(110))
+                        s.liquidExpand -> EnterTransition.None togetherWith ExitTransition.None
+                        else -> classicChange(s)
                     }
-                } else if (frame.expanded) {
-                    ExpandedContent(act, s, lyrics, battery, expandedWidth, sideCamera = belowStatusBar)
-                } else {
-                    // The outer scene turn keeps the capsule shell vertical. Counter-rotate only
-                    // its child drawing so icons, artwork, labels and controls stay horizontal.
-                    if (rotation != 0) {
-                        Box(Modifier.graphicsLayer {
-                            rotationZ = -rotation.toFloat()
-                            transformOrigin = TransformOrigin(0.5f, 0.5f)
-                        }) {
+                    change.using(SizeTransform(clip = rotation == 0) { _, _ ->
+                        // A new compact activity can replace the target before the island has finished closing.
+                        // Settle without a bounce so the shape cannot shrink through the compact capsule.
+                        if (softCard) softExpansionSpec(s, resizing) else islandSpec(s, settle = !targetState.expanded)
+                    })
+                },
+            ) { frame ->
+                val act = sceneActivity(frame, scene, primary).withoutChargingWave(expanded)
+                val reportWidth = if (frame == scene && !frame.expanded && onCompactWidth != null)
+                    Modifier.onSizeChanged { onCompactWidth(it.width) } else Modifier
+                val contentMotion = when {
+                    frames.currentState.expanded && frames.targetState.expanded -> Modifier
+                    s.softExpansion && (frames.currentState.expanded || frames.targetState.expanded) -> Modifier
+                    s.notch || s.expandStyle == ExpandStyle.INSTANT || s.expandStyle == ExpandStyle.HYPEROS -> Modifier
+                    s.liquidExpand -> liquidFlow(frame, frames, widths, s)
+                    else -> classicFlow(s)
+                }
+                val fitAtCamera = if (frame.expanded && s.expandStyle == ExpandStyle.SOFT) Modifier.layout { measurable, constraints ->
+                    val width = if (constraints.hasBoundedWidth) {
+                        val minimum = (if (rotation == 0) 240.dp else 180.dp).roundToPx()
+                        softExpansionWidth(constraints.maxWidth, s.offsetXDp.dp.roundToPx(), minimum)
+                            .coerceAtLeast(constraints.minWidth)
+                    } else constraints.maxWidth
+                    val card = measurable.measure(constraints.copy(maxWidth = width))
+                    layout(card.width, card.height) { card.place(0, 0) }
+                } else Modifier
+                Box(reportWidth.then(contentMotion).then(fitAtCamera)) {
+                    if (frame.expanded && rotation != 0) {
+                        val scroll = rememberScrollState()
+                        // Preserve the original side-card behavior: the card shell follows the camera edge,
+                        // while its controls are laid out in the landscape screen axes instead of remaining
+                        // in portrait coordinates. Keep the camera notch inset on the inward side.
+                        val inset = cameraInset(s)
+                        Box(Modifier.uprightSideCard(rotation).absolutePadding(
+                            left = if (rotation < 0) inset else 0.dp,
+                            right = if (rotation > 0) inset else 0.dp,
+                        ).verticalScroll(scroll, enabled = scroll.maxValue > 0)) {
+                            ExpandedContent(act, s, lyrics, battery, expandedWidth, sideCamera = true)
+                        }
+                    } else if (frame.expanded) {
+                        ExpandedContent(act, s, lyrics, battery, expandedWidth, sideCamera = belowStatusBar)
+                    } else {
+                        // The outer scene turn keeps the capsule shell vertical. Counter-rotate only
+                        // its child drawing so icons, artwork, labels and controls stay horizontal.
+                        if (rotation != 0) {
+                            Box(Modifier.graphicsLayer {
+                                rotationZ = -rotation.toFloat()
+                                transformOrigin = TransformOrigin(0.5f, 0.5f)
+                            }) {
+                                CompactContent(act, s, expandedWidth, belowStatusBar)
+                            }
+                        } else {
                             CompactContent(act, s, expandedWidth, belowStatusBar)
                         }
-                    } else {
-                        CompactContent(act, s, expandedWidth, belowStatusBar)
                     }
                 }
             }
-                )
             },
         ) { children, constraints ->
             val content = children[1].measure(constraints)
