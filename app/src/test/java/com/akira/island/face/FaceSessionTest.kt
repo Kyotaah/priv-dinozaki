@@ -12,11 +12,28 @@ class FaceSessionTest {
         s.tick(600);assertEquals(FacePhase.SUCCESS,s.phase)
     }
     private fun ready() = FaceSession().apply { lock(0) }
+    @Test fun aSecureLockImmediatelyShowsGenericUnlockingUntilTheDeviceOpens() {
+        val s=ready()
+        assertEquals(FacePhase.WAITING_FOR_UNLOCK,s.phase)
+        assertNull(s.deadline)
+        s.tick(10_000)
+        assertEquals(FacePhase.WAITING_FOR_UNLOCK,s.phase)
+        s.userPresent(10_100,true)
+        assertEquals(FacePhase.UNLOCKED,s.phase)
+    }
+    @Test fun realXosScanSignalUpgradesGenericWaitingToFaceScanning() {
+        val s=ready()
+        s.signal(FaceSignal.START,100,100)
+        assertEquals(FacePhase.SCANNING,s.phase)
+        s.tick(3_300)
+        assertEquals(FacePhase.WAITING_FOR_UNLOCK,s.phase)
+        assertNull(s.deadline)
+    }
     @Test fun authenticationCheckAppearsImmediatelyButNeverClaimsUnlockByItself() {
         val s=ready();s.signal(FaceSignal.ACCEPTED,100,100)
         assertEquals(FacePhase.AUTHENTICATED,s.phase)
         s.tick(600);assertEquals(FacePhase.AUTHENTICATED,s.phase)
-        s.tick(1300);assertEquals(FacePhase.HIDDEN,s.phase)
+        s.tick(1300);assertEquals(FacePhase.WAITING_FOR_UNLOCK,s.phase)
         assertNull(s.deadline)
     }
     @Test fun faceAndVerifiedPresenceStillNeedPositiveNonCredentialEntry() {
@@ -90,14 +107,14 @@ class FaceSessionTest {
         val s=ready();s.signal(FaceSignal.ACCEPTED,100,100);s.signal(FaceSignal.NON_CREDENTIAL_ENTRY,150,150)
         s.userPresent(200,false);s.tick(600)
         assertEquals(FacePhase.AUTHENTICATED,s.phase)
-        s.tick(1300);assertEquals(FacePhase.HIDDEN,s.phase)
+        s.tick(1300);assertEquals(FacePhase.WAITING_FOR_UNLOCK,s.phase)
     }
     @Test fun rejectionAndCancellationCannotCreateSuccess() {
         val s=ready(); s.signal(FaceSignal.START,10,10); assertEquals(FacePhase.SCANNING,s.phase)
         s.signal(FaceSignal.REJECTED,100,100); assertEquals(FacePhase.FAILURE,s.phase)
         s.userPresent(200,true); s.tick(1500); assertEquals(FacePhase.HIDDEN,s.phase)
         s.lock(2000); s.signal(FaceSignal.START,2010,2010); s.signal(FaceSignal.STOPPED,2020,2020)
-        assertEquals(FacePhase.HIDDEN,s.phase)
+        assertEquals(FacePhase.WAITING_FOR_UNLOCK,s.phase)
     }
     @Test fun normalStopAfterSuccessDoesNotEraseTheAuthenticatedResult() {
         val s=ready(); s.signal(FaceSignal.ACCEPTED,100,100); s.signal(FaceSignal.STOPPED,120,120)
@@ -124,7 +141,7 @@ class FaceSessionTest {
     }
     @Test fun scanHasABoundedLifetime() {
         val s=ready(); s.signal(FaceSignal.START,10,10); s.tick(3210)
-        assertEquals(FacePhase.HIDDEN,s.phase); assertNull(s.deadline)
+        assertEquals(FacePhase.WAITING_FOR_UNLOCK,s.phase); assertNull(s.deadline)
     }
     @Test fun nonCredentialEntryAndPresenceOnlyShowGenericUnlockedState() {
         val s=ready();s.signal(FaceSignal.NON_CREDENTIAL_ENTRY,150,150);s.userPresent(200,true)
