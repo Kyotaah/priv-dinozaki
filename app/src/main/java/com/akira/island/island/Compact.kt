@@ -162,11 +162,11 @@ fun compactGap(s: IslandSettings): Dp = s.cameraGap.dp.coerceAtLeast(8.dp)
 /** Самое широкое содержимое одной боковой части. */
 fun sideMax(s: IslandSettings): Dp = activeHeight(s) * 2.6f
 
-/** Высота события: заметно выше свёрнутого острова, как у раскрытых уведомлений iPhone (62 при высоте 37). */
-fun noticeHeight(s: IslandSettings): Dp = (s.heightDp.dp * 1.68f).coerceAtLeast(56.dp)
+/** Event card scales from the original 31dp capsule baseline; no fixed floor masks height edits. */
+fun noticeHeight(s: IslandSettings): Dp = s.heightDp.dp * (56f / 31f)
 
-/** Высота входящего звонка: аватар, имя и две большие кнопки в одну строку (84 при высоте 37). */
-fun callHeight(s: IslandSettings): Dp = (s.heightDp.dp * 2.27f).coerceAtLeast(76.dp)
+/** Incoming call card scales from the original 31dp capsule baseline. */
+fun callHeight(s: IslandSettings): Dp = s.heightDp.dp * (76f / 31f)
 
 @Composable
 private fun IdleNetworkText(arrow: String, bytesPerSecond: Double?, color: Color) {
