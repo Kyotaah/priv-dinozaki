@@ -18,6 +18,7 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -31,10 +32,7 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,62 +41,59 @@ import androidx.compose.ui.unit.sp
 import com.akira.island.core.LyricWord
 import com.akira.island.data.IslandSettings
 import com.akira.island.lyrics.lyricSweepFraction
+import com.akira.island.lyrics.lyricWordHeadOffset
 
 @Composable
 internal fun SmoothKaraokeText(
-    text: String, positionMs: Long, startMs: Long, endMs: Long,
+    text: String,
+    position: State<Long>,
+    startMs: Long,
+    endMs: Long,
     settings: IslandSettings,
     words: List<LyricWord> = emptyList(),
 ) {
     val hasWordClocks = words.isNotEmpty() && words.joinToString("") { it.text }.trim() == text
-    val activeWord = if (hasWordClocks) words.indexOfLast { positionMs >= it.timeMs } else -1
     val mask = remember { LyricSweepMask() }
 
-    if (hasWordClocks) {
-        // A word changes state only when the player's real media position crosses its source timestamp.
-        val timedText = remember(text, words, activeWord) {
-            buildAnnotatedString {
-                words.forEachIndexed { index, word ->
-                    val tint = when {
-                        index == activeWord -> Color.White
-                        index < activeWord -> Color.White.copy(alpha = 0.82f)
-                        else -> Color.White.copy(alpha = 0.36f)
-                    }
-                    withStyle(SpanStyle(color = tint)) { append(word.text) }
-                }
-            }
-        }
-        val followedFraction = if (text.isEmpty() || activeWord < 0) 0f else
-            (words.take(activeWord + 1).sumOf { it.text.length }.toFloat() / text.length).coerceIn(0f, 1f)
-        if (settings.lyricsScroll) {
-            ScrollingKaraokeLine(timedText, false, mask, { 1f }, { followedFraction })
+    // The State is read inside drawing, not during composition. Playback position can therefore
+    // advance every frame without repeatedly measuring or rebuilding the lyric text.
+    val sweep = {
+        val playbackMs = position.value
+        if (hasWordClocks) {
+            val head = lyricWordHeadOffset(playbackMs, text, words, startMs, endMs)
+            mask.fractionAtTextOffset(head, text.length)
         } else {
-            Text(timedText, color = Color.White, fontSize = 14.5.sp, lineHeight = 18.sp,
-                fontWeight = FontWeight.SemiBold.island, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth())
+            lyricSweepFraction(playbackMs, startMs, endMs)
         }
+    }
+    val wave = !settings.reduceEffects && (hasWordClocks || endMs > startMs)
+
+    if (settings.lyricsScroll) {
+        ScrollingKaraokeLine(AnnotatedString(text), wave, mask, sweep, sweep)
         return
     }
 
-    // Providers without word clocks retain line-level timing, but follow the media clock directly:
-    // no 100 ms animation chase is stacked on top of the playback-position update.
-    val wave = !settings.reduceEffects && endMs > startMs
-    val fraction = if (wave) lyricSweepFraction(positionMs, startMs, endMs) else 1f
-    if (settings.lyricsScroll) {
-        val follow = { if (wave) fraction else lyricSweepFraction(positionMs, startMs, endMs) }
-        ScrollingKaraokeLine(AnnotatedString(text), wave, mask, { fraction }, follow)
-        return
-    }
-    Text(text, color = Color.White, fontSize = 14.5.sp, lineHeight = 18.sp,
-        fontWeight = FontWeight.SemiBold.island, maxLines = 2, overflow = TextOverflow.Ellipsis,
+    Text(
+        text,
+        color = Color.White,
+        fontSize = 14.5.sp,
+        lineHeight = 18.sp,
+        fontWeight = FontWeight.SemiBold.island,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
         onTextLayout = { mask.layout = it },
-        modifier = Modifier.fillMaxWidth().then(if (!wave) Modifier else Modifier
-            // Only the glyphs enter this small layer; the card and controls are never masked.
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .drawWithContent {
-                drawContent()
-                if (fraction < 1f) drawIntoCanvas { mask.draw(it.nativeCanvas, fraction, 24.dp.toPx()) }
-            }))
+        modifier = Modifier.fillMaxWidth().then(
+            if (!wave) Modifier else Modifier
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    val fraction = sweep()
+                    if (fraction < 1f) {
+                        drawIntoCanvas { mask.draw(it.nativeCanvas, fraction, 24.dp.toPx()) }
+                    }
+                }
+        ),
+    )
 }
 
 /**
@@ -181,6 +176,44 @@ private class LyricSweepMask {
     private val paint = Paint().apply {
         shader = gradient
         xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+    }
+
+    fun fractionAtTextOffset(offset: Float, fallbackLength: Int): Float {
+        val text = layout ?: return (offset / fallbackLength.coerceAtLeast(1)).coerceIn(0f, 1f)
+        var totalWidth = 0f
+        for (line in 0 until text.lineCount) {
+            totalWidth += (text.getLineRight(line) - text.getLineLeft(line)).coerceAtLeast(0f)
+        }
+        if (totalWidth <= 0f) return 0f
+
+        val textLength = text.layoutInput.text.length
+        val target = offset.coerceIn(0f, textLength.toFloat())
+        var travelled = 0f
+        for (line in 0 until text.lineCount) {
+            val left = text.getLineLeft(line)
+            val right = text.getLineRight(line)
+            val width = (right - left).coerceAtLeast(0f)
+            if (width <= 0f) continue
+
+            val lineStart = text.getLineStart(line)
+            val lineEnd = text.getLineEnd(line).coerceAtMost(textLength)
+            if (target >= lineEnd.toFloat()) {
+                travelled += width
+                continue
+            }
+            if (target < lineStart.toFloat()) break
+
+            val lower = target.toInt().coerceIn(lineStart, lineEnd)
+            val upper = (lower + 1).coerceAtMost(lineEnd)
+            val x1 = text.getHorizontalPosition(lower, true)
+            val x2 = text.getHorizontalPosition(upper, true)
+            val x = x1 + (x2 - x1) * (target - lower)
+            val rtl = text.getBidiRunDirection(lineStart) == ResolvedTextDirection.Rtl
+            val within = if (rtl) right - x else x - left
+            travelled += within.coerceIn(0f, width)
+            break
+        }
+        return (travelled / totalWidth).coerceIn(0f, 1f)
     }
 
     fun draw(canvas: NativeCanvas, fraction: Float, feather: Float) {
