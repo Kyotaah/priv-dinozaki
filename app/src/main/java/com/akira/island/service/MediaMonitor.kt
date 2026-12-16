@@ -25,6 +25,8 @@ import com.akira.island.core.IslandBus
 import com.akira.island.core.Lyrics
 import com.akira.island.core.LyricsStatus
 import com.akira.island.core.MediaInfo
+import com.akira.island.core.PlaybackPositionAnchor
+import com.akira.island.core.stabilizePlaybackPositionAnchor
 import com.akira.island.core.PlayerAction
 import com.akira.island.core.Tints
 import com.akira.island.data.SettingsRepo
@@ -286,11 +288,18 @@ class MediaMonitor(private val context: Context) {
         }.getOrNull()
         // Keep the current artwork visible until the next available cover has been decoded.
         val previousArtwork = prev?.takeIf { sameSession && (art != null || sameTrack && decodedArtworkKey == key) }
-        val position = state?.position ?: 0L
         val now = SystemClock.elapsedRealtime()
-        val positionedAt = state?.lastPositionUpdateTime?.takeIf { it in 1..now }
-            ?: prev?.takeIf { sameTrack && !playing && !it.playing && it.positionMs == position }?.positionTime
-            ?: now
+        val positionAnchor = stabilizePlaybackPositionAnchor(
+            previous = prev?.takeIf { sameTrack }?.let {
+                PlaybackPositionAnchor(it.key, it.positionMs, it.positionTime, it.speed, it.playing)
+            },
+            key = key,
+            reportedPositionMs = state?.position ?: -1L,
+            reportedPositionTime = state?.lastPositionUpdateTime?.takeIf { it in 1..now },
+            speed = state?.playbackSpeed ?: 1f,
+            playing = playing,
+            now = now,
+        )
 
         val (like, dislike) = if (chosen.packageName == SPOTIFY_PACKAGE) {
             // Bind the notification now, even when the session action takes precedence.
@@ -309,9 +318,9 @@ class MediaMonitor(private val context: Context) {
             art = previousArtwork?.art,
             accent = previousArtwork?.accent ?: Tints.Lavender,
             durationMs = duration,
-            positionMs = position,
-            positionTime = positionedAt,
-            speed = state?.playbackSpeed?.takeIf { it > 0f } ?: 1f,
+            positionMs = positionAnchor.positionMs,
+            positionTime = positionAnchor.positionTime,
+            speed = positionAnchor.speed,
             playing = playing,
             canSeek = (state?.actions ?: 0L) and PlaybackState.ACTION_SEEK_TO != 0L,
             like = like,
