@@ -20,6 +20,7 @@ internal class FaceWakeSession {
             now - at > FaceSession.MAX_SIGNAL_AGE_MS) return false
         hasEpoch = true
         session.lock(at)
+        session.signal(FaceSignal.START, at, now)
         return true
     }
 
