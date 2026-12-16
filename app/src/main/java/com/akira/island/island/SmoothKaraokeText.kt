@@ -41,7 +41,7 @@ import androidx.compose.ui.unit.sp
 import com.akira.island.core.LyricWord
 import com.akira.island.data.IslandSettings
 import com.akira.island.lyrics.lyricSweepFraction
-import com.akira.island.lyrics.lyricWordHeadOffset
+import com.akira.island.lyrics.LyricWordSweepTrack
 
 @Composable
 internal fun SmoothKaraokeText(
@@ -54,13 +54,16 @@ internal fun SmoothKaraokeText(
 ) {
     val hasWordClocks = words.isNotEmpty() && words.joinToString("") { it.text }.trim() == text
     val mask = remember { LyricSweepMask() }
+    val wordTrack = remember(text, words, startMs, endMs) {
+        LyricWordSweepTrack(text, words, startMs, endMs)
+    }
 
     // The State is read inside drawing, not during composition. Playback position can therefore
     // advance every frame without repeatedly measuring or rebuilding the lyric text.
     val sweep = {
         val playbackMs = position.value
         if (hasWordClocks) {
-            val head = lyricWordHeadOffset(playbackMs, text, words, startMs, endMs)
+            val head = wordTrack.headOffset(playbackMs)
             mask.fractionAtTextOffset(head, text.length)
         } else {
             lyricSweepFraction(playbackMs, startMs, endMs)
