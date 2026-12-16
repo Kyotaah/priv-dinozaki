@@ -196,6 +196,10 @@ enum class LandscapeMode(private val ru: String, private val en: String, private
     val hint: String get() = tr(hintRu, hintEn)
 }
 
+/** Detect landscape from the current display viewport, even when an OEM keeps Configuration stale. */
+internal fun isLandscapeViewport(widthPx: Int, heightPx: Int, configurationLandscape: Boolean): Boolean =
+    configurationLandscape || (widthPx > 0 && heightPx > 0 && widthPx > heightPx)
+
 /** Select the full-island rotation for landscape camera-edge placement. */
 internal fun landscapeContentRotation(
     isLandscape: Boolean,
@@ -715,6 +719,7 @@ object SettingsRepo {
         }
         migrateTo5()
         migrateTo6()
+        migrateTo7()
     }
 
     fun finishSetup(version: String) {
@@ -744,6 +749,16 @@ object SettingsRepo {
                 layoutVersion = 6,
             )
         }
+    }
+
+    /**
+     * 1.9: installations updated through 1.8 could retain TOP from the former portrait-style
+     * landscape option. Move them to whole-island rotation once; users can still choose another
+     * mode afterward from Behavior.
+     */
+    private fun migrateTo7() {
+        if (current.layoutVersion >= 7) return
+        update { copy(landscape = LandscapeMode.CAMERA, layoutVersion = 7) }
     }
 
     fun update(block: IslandSettings.() -> IslandSettings) {
