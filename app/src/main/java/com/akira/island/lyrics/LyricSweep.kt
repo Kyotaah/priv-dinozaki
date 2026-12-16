@@ -43,14 +43,10 @@ internal class LyricWordSweepTrack(
             val endMs = (nativeEnd ?: inferredEnd ?: (word.timeMs + 1L))
                 .coerceAtLeast(word.timeMs + 1L)
 
-            // Attach the provider's trailing separator to this word only when the next
-            // word starts at (or before) its end. If there is a real timing gap, leave
-            // whitespace outside both word ranges so headOffset() can glide across it.
-            val hasTimingGap = nextStart != null && nextStart > endMs
-            val trailingSpaces = if (hasTimingGap) 0 else {
-                word.text.length - word.text.trimEnd().length
-            }
-            val after = (at + token.length + trailingSpaces).coerceAtMost(text.length)
+            // Keep visual ranges on glyphs only. Mochy allocates separator time in
+            // headOffset(), so the text-space remains a real interval instead of being
+            // swallowed by a provider's trailing whitespace.
+            val after = (at + token.length).coerceAtMost(text.length)
             searchFrom = after
 
             add(Range(at, after, word.timeMs, endMs))
