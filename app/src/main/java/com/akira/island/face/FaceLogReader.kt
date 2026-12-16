@@ -62,6 +62,13 @@ internal class FaceLogParser(private val sources: FaceLogSources) {
             if ((result.groupValues[2].toLongOrNull() ?: 0L) <= 0) return null
             return if (face) FaceSignal.ACCEPTED else FaceSignal.OTHER_UNLOCK
         }
+        // XOS emits its final face-auth result from the pinned SystemUI process. Accept only
+        // this exact success marker; the lock-session epoch and the existing entry proofs still
+        // gate the later fully-unlocked state.
+        if (sources.uiPid > 0 && sources.uiUid >= 1000 && record.pid == sources.uiPid && record.uid == sources.uiUid &&
+            record.tag == "FaceHalApp") {
+            return if (record.message.trim() == "onAuthenticationSucceeded") FaceSignal.ACCEPTED else null
+        }
         if (sources.uiPid > 0 && sources.uiUid >= 1000 && record.pid == sources.uiPid && record.uid == sources.uiUid &&
             record.tag == "BiometricStatusRepositoryImpl") {
             val result = state.matchEntire(m) ?: return null
