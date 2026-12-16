@@ -33,6 +33,10 @@ internal object MochyLyricsProviders {
     private const val PROVIDER_TIMEOUT_MS = 8_500L
     private val requestGate = Semaphore(5)
     private val videoIdPattern = Regex("^[A-Za-z0-9_-]{11}$")
+    internal val providerNames = listOf(
+        "YouLyPlus", "Paxsenix", "BetterLyrics", "Unison", "SimpMusic", "LRCLIB", "Kugou",
+        "NetEase", "QQMusic", "Deezer", "LrcRed", "YouTubeSubtitle", "YouTubeMusic", "YouTubeCaptions",
+    )
 
     /** Built-in provider set from Mochy 8.4.4. Each source fails independently. */
     suspend fun fetchAll(
@@ -565,7 +569,7 @@ internal object MochyLyricsProviders {
 
     private fun fromRaw(provider: String, raw: String): ExternalLyricsCandidate? {
         if (raw.isBlank()) return null
-        if (raw.trimStart().startsWith("<tt", ignoreCase = true)) return fromTtml(provider, raw)
+        if (raw.contains("<tt", ignoreCase = true)) return fromTtml(provider, raw)
         val hasLrcClock = Regex("""\[\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?]""").containsMatchIn(raw)
         val lines = if (hasLrcClock) LyricTiming.parse(raw) else LyricTiming.plain(raw)
         if (lines.isEmpty()) return null
