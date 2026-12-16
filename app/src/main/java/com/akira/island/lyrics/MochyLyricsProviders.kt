@@ -20,6 +20,7 @@ import java.io.StringReader
 import java.net.URI
 import java.net.URLEncoder
 import java.util.Base64
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 
 internal data class ExternalLyricsCandidate(
@@ -32,6 +33,7 @@ internal object MochyLyricsProviders {
     private const val USER_AGENT = "Dinozaki-Android (https://github.com/Kyotaah/priv-dinozaki)"
     private const val PROVIDER_TIMEOUT_MS = 8_500L
     private val requestGate = Semaphore(5)
+    private val retryAfterByHost = ConcurrentHashMap<String, Long>()
     private val videoIdPattern = Regex("^[A-Za-z0-9_-]{11}$")
     internal val providerNames = listOf(
         "YouLyPlus", "Paxsenix", "BetterLyrics", "Unison", "SimpMusic", "LRCLIB", "Kugou",
@@ -130,6 +132,9 @@ internal object MochyLyricsProviders {
         for (server in servers) {
             val body = get("https://" + server + "/v2/lyrics/get?" + query(params)) ?: continue
             val root = runCatching { JSONObject(body) }.getOrNull() ?: continue
+            val foundTitle = root.optString("trackName").ifBlank { root.optString("title") }
+            val foundArtist = root.optString("artistName")
+            if (foundTitle.isNotBlank() && !matchesTrack(title, artist, durationMs, foundTitle, foundArtist, 0L)) continue
             fromRaw("YouLyPlus", root.optString("syncedLyrics"))?.let { return it }
             root.optJSONArray("lyrics")?.let { items ->
                 fromRaw("YouLyPlus", lyricsPlusItems(items))?.let { return it }
@@ -645,6 +650,8 @@ internal object MochyLyricsProviders {
         allowed: ((String) -> Boolean)? = null,
     ): String? {
         val originHost = URI(url).host ?: return null
+        val now = System.currentTimeMillis()
+        if ((retryAfterByHost[originHost] ?: 0L) > now) return null
         val connection = openTrustedHttps(
             url,
             connectTimeoutMs = 5_000,
@@ -659,6 +666,12 @@ internal object MochyLyricsProviders {
         )
         return try {
             val status = connection.responseCode
+            val retryHeader = connection.getHeaderField("Retry-After")
+            if (status == 429 || (status in 500..599 && retryHeader != null)) {
+                val retrySeconds = retryHeader?.toLongOrNull()?.coerceIn(1L, 3_600L) ?: 60L
+                retryAfterByHost[originHost] = System.currentTimeMillis() + retrySeconds * 1_000L
+                return null
+            }
             if (status == 404 || status == 204 || status !in 200..299) return null
             connection.inputStream.use { it.readUtf8Bounded(2_000_000) }
         } finally {
