@@ -574,7 +574,7 @@ internal fun IslandRow(
     Layout(
         modifier = Modifier.padding(vertical = ISLAND_PAD_DP.dp),
         content = {
-            BubbleSlot(bubbleVisible, bubbleAct, s, bubbleDiameter, onBubbleBounds, left)
+            BubbleSlot(bubbleVisible, bubbleAct, s, bubbleDiameter, onBubbleBounds, left, rotation)
             IslandBody(primary, showExpanded, s, lyrics, battery, calibrating, onBodyBounds,
                 onBackdropShape, onBackdropSampler, onCompactWidth = reportCompactWidth, rotation = rotation, belowStatusBar = moveBelow)
         },
@@ -647,7 +647,7 @@ internal fun islandPlacement(
 }
 
 @Composable
-private fun BubbleSlot(visible: Boolean, act: Act?, s: IslandSettings, diameter: Dp, onBounds: (Rect) -> Unit, left: Boolean) {
+private fun BubbleSlot(visible: Boolean, act: Act?, s: IslandSettings, diameter: Dp, onBounds: (Rect) -> Unit, left: Boolean, rotation: Int) {
     LaunchedEffect(visible) { if (!visible) onBounds(Rect.Zero) }
     Box {
         val drop = TransformOrigin(if (left) 1f else 0f, 0.5f)
@@ -668,7 +668,7 @@ private fun BubbleSlot(visible: Boolean, act: Act?, s: IslandSettings, diameter:
         ) {
             if (act != null) Box(Modifier.onGloballyPositioned {
                 onBounds(if (visible) it.boundsInWindow() else Rect.Zero)
-            }) { IslandTextTheme(s) { BubbleContent(act, s, diameter) } }
+            }) { IslandTextTheme(s) { BubbleContent(act, s, diameter, rotation) } }
         }
     }
 }
@@ -900,12 +900,6 @@ internal fun IslandBody(
                 }
             } else Modifier)
             .then(
-                if (calibrating) Modifier.clip(shape).background(CalibrationRed).border(2.dp, Color.White, shape)
-                else Modifier.islandSurface(s, large, shape, accent,
-                    tilt = { previewTilt ?: tilt.value }, sheen = { sheen.value },
-                    artworkBackdrop = playerBackdrop, touchHighlight = playerHighlight, rotation = cardRotation),
-            )
-            .then(
                 if (egg && !calibrating) {
                     Modifier.drawWithContent {
                         drawContent()
@@ -1016,6 +1010,16 @@ internal fun IslandBody(
                 )
             }),
     ) {
+        // Draw the clipped shell separately so landscape content can counter-rotate beyond its outline
+        // without changing the pill's measured geometry.
+        Box(
+            Modifier.matchParentSize().then(
+                if (calibrating) Modifier.clip(shape).background(CalibrationRed).border(2.dp, Color.White, shape)
+                else Modifier.islandSurface(s, large, shape, accent,
+                    tilt = { previewTilt ?: tilt.value }, sheen = { sheen.value },
+                    artworkBackdrop = playerBackdrop, touchHighlight = playerHighlight, rotation = cardRotation),
+            ),
+        )
         // Keep live updates such as track position in the same scene.
         val widths = remember { HashMap<Frame, Int>() }
         frames.AnimatedContent(
@@ -1031,7 +1035,7 @@ internal fun IslandBody(
                     s.liquidExpand -> EnterTransition.None togetherWith ExitTransition.None
                     else -> classicChange(s)
                 }
-                change.using(SizeTransform(clip = true) { _, _ ->
+                change.using(SizeTransform(clip = rotation == 0) { _, _ ->
                     // A new compact activity can replace the target before the island has finished closing.
                     // Settle without a bounce so the shape cannot shrink through the compact capsule.
                     if (softCard) softExpansionSpec(s, resizing) else islandSpec(s, settle = !targetState.expanded)
@@ -1073,9 +1077,18 @@ internal fun IslandBody(
                 } else if (frame.expanded) {
                     ExpandedContent(act, s, lyrics, battery, expandedWidth, sideCamera = belowStatusBar)
                 } else {
-                    // Keep the compact capsule's measured width and height unchanged in landscape.
-                    // Do not apply the side-card rotation to the pill itself.
-                    CompactContent(act, s, expandedWidth, belowStatusBar)
+                    // The outer scene turn keeps the capsule shell vertical. Counter-rotate only
+                    // its child drawing so icons, artwork, labels and controls stay horizontal.
+                    if (rotation != 0) {
+                        Box(Modifier.graphicsLayer {
+                            rotationZ = -rotation.toFloat()
+                            transformOrigin = TransformOrigin(0.5f, 0.5f)
+                        }) {
+                            CompactContent(act, s, expandedWidth, belowStatusBar)
+                        }
+                    } else {
+                        CompactContent(act, s, expandedWidth, belowStatusBar)
+                    }
                 }
             }
         }
@@ -1297,7 +1310,7 @@ private fun glowBreath(timeMs: Long): Float =
     0.85f + 0.15f * kotlin.math.sin(2 * Math.PI * (timeMs % 3_200L) / 3_200.0).toFloat()
 
 @Composable
-private fun BubbleContent(act: Act, s: IslandSettings, h: Dp) {
+private fun BubbleContent(act: Act, s: IslandSettings, h: Dp, rotation: Int = 0) {
     val haptic = rememberHaptic()
     val tilt = IslandBus.glassTilt.collectAsState()
     val previewTilt = LocalGlassTilt.current
@@ -1346,8 +1359,14 @@ private fun BubbleContent(act: Act, s: IslandSettings, h: Dp) {
             },
         contentAlignment = Alignment.Center,
     ) {
-        val inner: Dp = h * 0.62f
-        when (act) {
+        Box(
+            Modifier.fillMaxSize().then(
+                if (rotation != 0) Modifier.graphicsLayer { rotationZ = -rotation.toFloat() } else Modifier,
+            ),
+            contentAlignment = Alignment.Center,
+        ) {
+            val inner: Dp = h * 0.62f
+            when (act) {
             is Act.MediaA -> {
                 if (act.m.loading) PlayerIndicator(act.m, s, Modifier.size(inner))
                 else Art(act.m.art, h * 0.72f, h / 2)
@@ -1387,6 +1406,7 @@ private fun BubbleContent(act: Act, s: IslandSettings, h: Dp) {
                 tr("Точка доступа", "Hotspot"), tint = Tints.Blue, modifier = Modifier.size(inner))
             is Act.InboxA -> AppIcon(act.items.last().appIcon, inner, Ios.chatbubble, Tints.Blue)
             else -> Unit
+            }
         }
     }
 }
