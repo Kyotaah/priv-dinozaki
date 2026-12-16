@@ -19,14 +19,17 @@ class HeightSizingTest {
         assertEquals(42f * 76f / 31f, callHeight(largerFine).value, 0.001f)
     }
 
-    @Test fun activeCapsuleHeightTracksBaseHeightAndItsSeparateBoost() {
-        val first = IslandSettings(height = 31, activeExtra = 6)
-        assertEquals(37f, activeHeight(first).value, 0.001f)
+    @Test fun capsuleHeightUsesTheSelectedHeightAndIgnoresLegacyActivityBoost() {
+        val defaults = IslandSettings(height = 31, activeExtra = 6)
+        assertEquals(31f, activeHeight(defaults).value, 0.001f)
+        assertEquals(31f, compactCapsuleHeight(Act.Idle, defaults).value, 0.001f)
 
-        val resized = first.copy(fineHeight = 420)
-        assertEquals(48f, activeHeight(resized).value, 0.001f)
+        val resized = defaults.copy(fineHeight = 420)
+        assertEquals(42f, activeHeight(resized).value, 0.001f)
+        assertEquals(42f, compactCapsuleHeight(Act.Idle, resized).value, 0.001f)
 
-        val reducedBoost = resized.copy(activeExtra = 2)
-        assertEquals(44f, activeHeight(reducedBoost).value, 0.001f)
+        val oldSavedBoost = resized.copy(activeExtra = 20)
+        assertEquals(42f, activeHeight(oldSavedBoost).value, 0.001f)
+        assertEquals(42f, compactCapsuleHeight(Act.Idle, oldSavedBoost).value, 0.001f)
     }
 }
