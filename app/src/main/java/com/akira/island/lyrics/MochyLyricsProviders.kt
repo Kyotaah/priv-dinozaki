@@ -309,7 +309,7 @@ internal object MochyLyricsProviders {
             if (!matchesTrack(title, artist, durationMs, trackTitle, trackArtist, track.optLong("duration", 0L) * 1000L)) continue
             val id = track.optLong("id")
             if (id <= 0L) continue
-            val gql = """{"query":"query { track(trackId: \"" + id + "\") { lyrics { text synchronizedLines { milliseconds line } synchronizedWordByWordLines { start words { start end word } } } } }"}"""
+            val gql = """{"query":"query { track(trackId: "$id") { lyrics { text synchronizedLines { milliseconds line } synchronizedWordByWordLines { start words { start end word } } } } }"}"""
             val response = post("https://pipe.deezer.com/api", gql, mapOf("Authorization" to ("Bearer " + token))) ?: continue
             val lyrics = runCatching {
                 JSONObject(response).optJSONObject("data")?.optJSONObject("track")?.optJSONObject("lyrics")
@@ -366,10 +366,13 @@ internal object MochyLyricsProviders {
     private suspend fun youtubeMusic(videoId: String): ExternalLyricsCandidate? {
         val page = getYoutube("https://music.youtube.com/watch?v=" + encode(videoId)) ?: return null
         val key = Regex(""""INNERTUBE_API_KEY"\s*:\s*"([^"]+)"""").find(page)?.groupValues?.getOrNull(1) ?: return null
-        val context = """"context":{"client":{"clientName":"WEB_REMIX","clientVersion":"1.20241202.01.00"}}"""
+        val context = JSONObject().put("client", JSONObject()
+            .put("clientName", "WEB_REMIX").put("clientVersion", "1.20241202.01.00"))
         val nextBody = post(
             "https://music.youtube.com/youtubei/v1/next?key=" + encode(key),
-            "{" + context + ""","videoId":"""" + videoId + """"}",
+            JSONObject().put("context", context).put("videoId", videoId).toString(),
+            allowedYoutube = true,
+        ) ?: return null
             allowedYoutube = true,
         ) ?: return null
         val endpoint = findJsonObject(JSONObject(nextBody), "lyricsEndpoint") ?: return null
@@ -395,7 +398,8 @@ internal object MochyLyricsProviders {
         val key = Regex(""""INNERTUBE_API_KEY"\s*:\s*"([^"]+)"""").find(page)?.groupValues?.getOrNull(1) ?: return null
         val playerBody = post(
             "https://www.youtube.com/youtubei/v1/player?key=" + encode(key),
-            """{"context":{"client":{"clientName":"WEB","clientVersion":"2.20241202.01.00"}},"videoId":"""" + videoId + """"}",
+            JSONObject().put("context", JSONObject().put("client", JSONObject()
+                .put("clientName", "WEB").put("clientVersion", "2.20241202.01.00"))).put("videoId", videoId).toString(),
             allowedYoutube = true,
         ) ?: return null
         val tracks = JSONObject(playerBody).optJSONObject("captions")
