@@ -18,19 +18,29 @@ class SettingsBackupTest {
             gameMode = true,
             quickActions = listOf(QuickAction.TIMER, QuickAction.FLASHLIGHT),
         )
-        val raw = SettingsBackupCodec.encode(original)
+        val extras = ExtraSettings(
+            controls = true,
+            apps = listOf("com.example.music"),
+            weatherEnabled = true,
+            weatherCity = "Manila",
+            latitude = 14.5995,
+            longitude = 120.9842,
+            briefEnabled = true,
+        )
+        val raw = SettingsBackupCodec.encode(original, extras)
         val restored = SettingsBackupCodec.decode(raw)
-        assertEquals(original, restored)
+        assertEquals(original, restored.settings)
+        assertEquals(extras, restored.extras)
     }
 
     @Test fun backupRejectsFilesThatAreNotDinozakiBackups() {
         assertThrows(IllegalArgumentException::class.java) {
-            SettingsBackupCodec.decode("""{"app":"OtherApp","formatVersion":1,"createdAtEpochMillis":0,"settings":{}}""")
+            SettingsBackupCodec.decode("""{"app":"OtherApp","formatVersion":1,"createdAtEpochMillis":0,"settings":{},"extras":{}}""")
         }
     }
 
     @Test fun backupRejectsUnsupportedFormatVersions() {
-        val raw = SettingsBackupCodec.encode(IslandSettings())
+        val raw = SettingsBackupCodec.encode(IslandSettings(), ExtraSettings())
             .replace("\"formatVersion\":1", "\"formatVersion\":99")
         assertThrows(IllegalArgumentException::class.java) { SettingsBackupCodec.decode(raw) }
     }
