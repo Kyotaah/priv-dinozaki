@@ -70,6 +70,18 @@ enum class IslandMaterial(private val ru: String, private val en: String) {
     val title: String get() = tr(ru, en)
 }
 
+/** App-wide color identity, saved independently from the Dynamic Island surface colors. */
+@Serializable
+enum class UiThemePreset(private val ru: String, private val en: String) {
+    NEON("Неоновый циан", "Neon cyan"),
+    OBSIDIAN("AMOLED Obsidian", "AMOLED Obsidian"),
+    VIOLET("Ирис", "Iris violet"),
+    MINT("Мятный импульс", "Mint pulse"),
+    AMBER("Янтарный", "Amber");
+
+    val title: String get() = tr(ru, en)
+}
+
 @Serializable
 enum class ExpandStyle(private val ru: String, private val en: String) {
     FRUIT("Как Фрукт", "Like a Fruit"),
@@ -268,6 +280,8 @@ data class IslandSettings(
     val enabled: Boolean = true,
     /** Язык приложения и острова */
     val language: AppLanguage = AppLanguage.SYSTEM,
+    /** Saved app-wide Dinozaki theme; the island surface palette remains independent. */
+    val uiTheme: UiThemePreset = UiThemePreset.NEON,
 
     // Динамические карточки
     val cardMedia: Boolean = true,
