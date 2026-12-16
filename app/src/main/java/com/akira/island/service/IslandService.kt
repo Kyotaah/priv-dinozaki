@@ -546,7 +546,10 @@ class IslandService : AccessibilityService() {
         val actualLandscape = landscape || rotation == -90 || rotation == 90
         visible = s.enabled && !(s.hideWhileRecording && IslandBus.chrono.value.values.any { it.screenRecording }) &&
             !(actualLandscape && s.landscape == LandscapeMode.HIDE) && !IslandBus.offSchedule.value &&
-            !(keyguard && s.lockScreen == LockScreenMode.HIDE) && !(s.hideOnAod && isAmbientDisplay())
+            // Face unlock has its own lock-screen card. Keep the host window alive for it,
+            // while IslandOverlay suppresses the normal island content in this mode.
+            !(keyguard && s.lockScreen == LockScreenMode.HIDE && !s.faceUnlockOnly) &&
+            !(s.hideOnAod && isAmbientDisplay())
         // All visible landscape content rotates upright. Only CAMERA moves the window to the side edge;
         // TOP keeps the same content rotation while remaining centered on the top edge.
         val contentTurn = com.akira.island.data.landscapeContentRotation(actualLandscape, s.landscape, rotation)
