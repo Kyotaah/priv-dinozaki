@@ -75,6 +75,27 @@ class FaceWakeSessionTest {
         s.signal(FaceSignal.NON_CREDENTIAL_ENTRY,250,400);s.tick(800)
         assertEquals(FacePhase.HIDDEN,s.phase);assertNull(s.deadline)
     }
+    @Test fun trustedXosScanStartRecoversAMissedWakeBoundaryImmediately() {
+        val wake=FaceWakeSession();val s=wake.session
+        assertTrue(wake.beginFromTrustedScan(enabled=true,at=100,now=110))
+        assertEquals(FacePhase.SCANNING,s.phase)
+        s.signal(FaceSignal.ACCEPTED,150,150)
+        s.signal(FaceSignal.NON_CREDENTIAL_ENTRY,180,180)
+        s.userPresent(220,true)
+        s.tick(620)
+        assertEquals(FacePhase.SUCCESS,s.phase)
+    }
+    @Test fun trustedScanRecoveryIsFreshEnabledAndNeverResetsAnExistingEpoch() {
+        val disabled=FaceWakeSession()
+        assertFalse(disabled.beginFromTrustedScan(enabled=false,at=100,now=100))
+        assertFalse(disabled.beginFromTrustedScan(enabled=true,at=100,now=FaceSession.MAX_SIGNAL_AGE_MS+101))
+        assertEquals(FacePhase.HIDDEN,disabled.session.phase)
+
+        val existing=FaceWakeSession()
+        existing.refresh(enabled=true,knownLocked=true,now=100)
+        assertFalse(existing.beginFromTrustedScan(enabled=true,at=150,now=150))
+        assertEquals(FacePhase.WAITING_FOR_UNLOCK,existing.session.phase)
+    }
     @Test fun anInsecureOrDisabledScreenOffDoesNotCreateACandidate() {
         for((enabled,secure) in listOf(false to true,true to false)) {
             val wake=FaceWakeSession();val s=wake.session
