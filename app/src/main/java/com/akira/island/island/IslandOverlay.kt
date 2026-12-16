@@ -139,6 +139,7 @@ import com.akira.island.service.CallMonitor
 import com.akira.island.service.NavScreen
 import com.akira.island.service.Inbox
 import com.akira.island.service.PayMonitor
+import com.akira.island.service.TrackRhythm
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -689,6 +690,8 @@ internal fun IslandBody(
 ) {
     val preview = LocalIslandPreview.current
     val context = LocalContext.current
+    val mediaForGlow by IslandBus.media.collectAsState()
+    val catalogBeats by TrackRhythm.beats.collectAsState()
     val haptic = rememberHaptic()
     val activities by rememberUpdatedState(LocalActivities.current)
     val scope = rememberCoroutineScope()
@@ -738,14 +741,25 @@ internal fun IslandBody(
     val playerHighlight = if (gradientMedia != null)
         Modifier.playerTouchHighlight(gradientMedia, playerTouch, s.reduceEffects) else Modifier
 
-    // Свечение цвета обложки, пока играет музыка («Эффекты»): с треком цвет плавно меняется, с паузой гаснет
-    val playingMedia = (primary as? Act.MediaA)?.m?.takeIf { it.playing }
+    // Artwork glow follows the active media session even while a notification or another activity is on top.
+    val playingMedia = mediaForGlow?.takeIf { it.playing && !it.loading }
     val lastArt = remember { arrayOf(Color.White) }
     if (playingMedia != null) lastArt[0] = playingMedia.accent
     val glowOn = s.fxGlow && !s.reduceEffects && !calibrating && playingMedia != null
     val glowAlpha = animateFloatAsState(if (glowOn) 1f else 0f, tween(500), label = "glowAlpha")
     val glowTint = animateColorAsState(if (s.glowCustomColor) Color(s.glowColor) else lastArt[0], tween(500), label = "glowTint")
-    val glowClock = rememberFxClock(glowOn && s.glowPulse)
+    val glowClock = rememberFxClock(glowOn && (s.glowPulse || s.glowBooster))
+    val matchedBeats = catalogBeats?.takeIf {
+        s.glowBooster && s.trackRhythmEqualizer && it.trackKey == playingMedia?.key
+    }
+    val boosterTiming = remember(matchedBeats?.trackKey, matchedBeats?.positionsMs) {
+        matchedBeats?.let { EqualizerTiming(it.positionsMs) }
+    }
+    val boosterElapsedRealtime = glowClock.value + (SystemClock.elapsedRealtime() - SystemClock.uptimeMillis())
+    val beatPulse = if (s.glowBooster && playingMedia != null) {
+        boosterTiming?.pulseAt(playingMedia.positionAt(boosterElapsedRealtime))
+            ?: ((glowBreath(glowClock.value) - 0.85f) / 0.15f).coerceIn(0f, 1f)
+    } else 0f
     val ambientOn = glowOn && s.glowAmbient && !s.glowCustomColor
     val ambient = if (ambientOn) remember { AmbientGlow() } else null
     val ambientBitmap = playingMedia?.art
@@ -863,6 +877,18 @@ internal fun IslandBody(
                 val breath = if (s.glowPulse) glowBreath(glowClock.value) else 1f
                 val balance = if (s.glowBalance) glowBalance(glowTint.value, compact = !large) else 1f
                 val alpha = (opacity * breath * balance).coerceAtMost(1f)
+                if (s.glowBooster) {
+                    val boosterSpread = (s.glowSpread * 2).coerceAtMost(48)
+                    val boosterSoftness = (s.glowSoftness + 18).coerceAtMost(100)
+                    val boosterAlpha = alpha * (0.28f + 0.72f * beatPulse)
+                    if (ambientOn && ambient?.ready == true) {
+                        ambientIslandGlow(ambient, boosterAlpha * 0.48f, radiusPx, s.notch,
+                            s.glowStrength / 100f * 0.55f, boosterSpread.dp, boosterSoftness)
+                    } else {
+                        islandGlow(glowTint.value, boosterAlpha * 0.5f, radiusPx, s.notch,
+                            s.glowStrength * 72 / 100, boosterSpread, boosterSoftness)
+                    }
+                }
                 if (ambientOn && ambient?.ready == true) {
                     ambientIslandGlow(ambient, alpha, radiusPx, s.notch, s.glowStrength / 100f, s.glowSpread.dp, s.glowSoftness)
                 } else {
