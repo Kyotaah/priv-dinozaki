@@ -36,11 +36,10 @@ internal class LyricWordSweepTrack(
             if (token.isEmpty()) return@forEachIndexed
             val at = text.indexOf(token, searchFrom)
             if (at < 0) return@forEachIndexed
-            // Keep trailing spaces in this word's visual range. Providers often attach the
-            // separator to the preceding timed fragment, and dropping it creates a visible
-            // one-character jump exactly when the following word starts.
-            val trailingSpaces = word.text.length - word.text.trimEnd().length
-            val after = (at + token.length + trailingSpaces).coerceAtMost(text.length)
+            // Keep separators outside the word fill range. When source timing has
+            // silence between words, headOffset() glides across that whitespace instead
+            // of snapping the highlight over it.
+            val after = (at + token.length).coerceAtMost(text.length)
             searchFrom = after
 
             val nextStart = words.getOrNull(index + 1)?.timeMs
