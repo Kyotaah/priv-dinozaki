@@ -4,6 +4,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class LandscapeRotationTest {
+    @Test fun landscapeDetectionUsesDisplayBoundsWhenConfigurationIsStale() {
+        assertEquals(true, isLandscapeViewport(2400, 1080, false))
+        assertEquals(false, isLandscapeViewport(1080, 2400, false))
+        assertEquals(true, isLandscapeViewport(1080, 2400, true))
+    }
+
     @Test fun newSettingsRotateTheWholeIslandAtCameraEdgeByDefault() {
         assertEquals(LandscapeMode.CAMERA, IslandSettings().landscape)
     }
