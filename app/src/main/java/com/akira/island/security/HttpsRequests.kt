@@ -10,6 +10,21 @@ internal fun openTrustedHttps(
     connectTimeoutMs: Int,
     readTimeoutMs: Int,
     headers: Map<String, String> = emptyMap(),
+    allowed: (String) -> Boolean = { sameHttpsOrigin(address, it) },
+): HttpURLConnection = openTrustedHttpsRequest(
+    address = address,
+    connectTimeoutMs = connectTimeoutMs,
+    readTimeoutMs = readTimeoutMs,
+    headers = headers,
+    allowed = allowed,
+)
+
+/** Trusted HTTPS request variant for API endpoints that require a request body. */
+internal fun openTrustedHttpsRequest(
+    address: String,
+    connectTimeoutMs: Int,
+    readTimeoutMs: Int,
+    headers: Map<String, String> = emptyMap(),
     method: String = "GET",
     body: ByteArray? = null,
     allowed: (String) -> Boolean = { sameHttpsOrigin(address, it) },
@@ -33,8 +48,7 @@ internal fun openTrustedHttps(
             val destination = URL(URL(next), location).toExternalForm()
             val fromHost = URI(next).host
             val toHost = URI(destination).host
-            // GitHub's private release API redirects to a signed CDN URL. Never forward a
-            // repository token, cookie, or proxy credential to a different host.
+            // Never forward credentials to another host, even when the redirect is trusted.
             if (!fromHost.equals(toHost, ignoreCase = true)) {
                 requestHeaders = requestHeaders.filterKeys {
                     !it.equals("Authorization", ignoreCase = true) &&
