@@ -150,11 +150,11 @@ import com.akira.island.service.NotifListener
 val Digits: TextStyle
     get() = TextStyle(fontFamily = IslandType.family, fontFeatureSettings = "tnum", fontWeight = FontWeight.SemiBold.island)
 
-/** Высота капсулы, когда в ней что-то есть: чуть толще пустой, чтобы не выглядеть тонкой полоской. */
-fun activeHeight(s: IslandSettings): Dp = (s.heightDp + s.activeExtra).dp
+/** The Height setting is the single source of truth for the capsule in every state. */
+fun activeHeight(s: IslandSettings): Dp = s.heightDp.dp
 
-internal fun compactCapsuleHeight(act: Act, s: IslandSettings): Dp =
-    if (act is Act.Idle) s.heightDp.dp else activeHeight(s)
+/** Kept with the activity parameter for call-site compatibility; activities use the same capsule height. */
+internal fun compactCapsuleHeight(@Suppress("UNUSED_PARAMETER") act: Act, s: IslandSettings): Dp = s.heightDp.dp
 
 /** Свободное место над камерой посередине — содержимое туда не заходит. */
 fun compactGap(s: IslandSettings): Dp = s.cameraGap.dp.coerceAtLeast(8.dp)
