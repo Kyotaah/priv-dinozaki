@@ -49,10 +49,15 @@ data class MediaInfo(
  */
 internal data class PlaybackPositionAnchor(
     val key: String,
+    /** Locally extrapolated position at [positionTime]. */
     val positionMs: Long,
     val positionTime: Long,
     val speed: Float,
     val playing: Boolean,
+    /** Last raw position sample, kept separately from the extrapolated clock anchor. */
+    val sourcePositionMs: Long? = positionMs,
+    /** Last timestamp actually supplied by the media session. */
+    val sourcePositionTime: Long? = positionTime,
 ) {
     fun positionAt(now: Long): Long {
         val elapsed = (now - positionTime).coerceAtLeast(0L)
@@ -65,8 +70,8 @@ internal data class PlaybackPositionAnchor(
 }
 
 /**
- * Reject stale/small backward MediaSession samples while preserving real seeks and track changes.
- * A missing position is not a reset to zero: keep the last extrapolated point instead.
+ * Stabilize MediaSession samples without confusing our extrapolated clock time with the
+ * source's last real update time. This prevents notification refreshes from rewinding lyrics.
  */
 internal fun stabilizePlaybackPositionAnchor(
     previous: PlaybackPositionAnchor?,
@@ -85,35 +90,57 @@ internal fun stabilizePlaybackPositionAnchor(
             val current = old.positionAt(now)
             return old.copy(positionMs = current, positionTime = now, speed = rate, playing = playing)
         }
-        return PlaybackPositionAnchor(key, 0L, now, rate, playing)
+        return PlaybackPositionAnchor(key, 0L, now, rate, playing, null, null)
     }
 
     val explicitTime = reportedPositionTime?.takeIf { it in 1..now }
-    val sampleTime = explicitTime ?: now
-    val next = PlaybackPositionAnchor(key, reportedPositionMs, sampleTime, rate, playing)
+    val next = PlaybackPositionAnchor(
+        key = key,
+        positionMs = reportedPositionMs,
+        positionTime = explicitTime ?: now,
+        speed = rate,
+        playing = playing,
+        sourcePositionMs = reportedPositionMs,
+        sourcePositionTime = explicitTime,
+    )
     if (old == null) return next
 
-    // Resuming must start from the frozen position, not extrapolate through the paused interval.
+    // A resumed player must not extrapolate through the paused interval.
     if (!old.playing && playing) return next.copy(positionTime = now)
 
-    // Freeze at the last extrapolated point when pausing if the source has not supplied a fresh
-    // position timestamp. This avoids snapping back to its last periodic progress sample.
     if (old.playing && !playing) {
-        val hasFreshPosition = explicitTime != null && explicitTime > old.positionTime
+        val hasFreshPosition = explicitTime != null &&
+            (old.sourcePositionTime == null || explicitTime > old.sourcePositionTime)
         val frozen = if (hasFreshPosition) reportedPositionMs else old.positionAt(now)
-        return old.copy(positionMs = frozen, positionTime = now, speed = rate, playing = false)
+        return old.copy(
+            positionMs = frozen,
+            positionTime = now,
+            speed = rate,
+            playing = false,
+            sourcePositionMs = if (hasFreshPosition) reportedPositionMs else old.sourcePositionMs,
+            sourcePositionTime = if (hasFreshPosition) explicitTime else old.sourcePositionTime,
+        )
     }
 
     if (old.playing && playing) {
         val current = old.positionAt(now)
-        val staleTimestamp = explicitTime != null && explicitTime <= old.positionTime
-        val repeatedPosition = reportedPositionMs == old.positionMs
+        val staleTimestamp = explicitTime != null &&
+            old.sourcePositionTime != null && explicitTime <= old.sourcePositionTime
+        val repeatedSample = reportedPositionMs == old.sourcePositionMs
         val candidateNow = next.positionAt(now)
         val regressionMs = current - candidateNow
         val jitterToleranceMs = if (explicitTime != null) 750L else 1_500L
 
-        if (staleTimestamp || repeatedPosition || regressionMs in 1..jitterToleranceMs) {
-            return old.copy(positionMs = current, positionTime = now, speed = rate, playing = true)
+        if (staleTimestamp || repeatedSample || regressionMs in 1..jitterToleranceMs) {
+            val isNewSample = !staleTimestamp
+            return old.copy(
+                positionMs = current,
+                positionTime = now,
+                speed = rate,
+                playing = true,
+                sourcePositionMs = if (isNewSample) reportedPositionMs else old.sourcePositionMs,
+                sourcePositionTime = if (isNewSample) explicitTime ?: old.sourcePositionTime else old.sourcePositionTime,
+            )
         }
     }
 
