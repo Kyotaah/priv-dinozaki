@@ -42,7 +42,7 @@ class LandscapeRotationTest {
 
     @Test fun topCenterAnchorRemainsCenteredForEitherRotationDirection() {
         val width = 2_400
-        val pillCenter = 12 + 31 / 2
+        val pillCenter = 12 + 31 / 2f
         assertEquals(width / 2f - pillCenter,
             com.akira.island.island.landscapeTopCenterTranslation(width, 31, 12, -90), 0.001f)
         assertEquals(-width / 2f + pillCenter,
