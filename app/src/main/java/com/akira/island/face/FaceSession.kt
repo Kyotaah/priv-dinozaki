@@ -18,7 +18,7 @@ internal class FaceSession {
     private var finished = false
     private var expires = -1L
     val deadline: Long? get() = when {
-        blocked -> null
+        blocked -> expires.takeIf { phase == FacePhase.UNLOCKED && it >= 0 }
         finished -> expires.takeIf { phase != FacePhase.HIDDEN }
         complete -> maxOf(acceptedReceived, entryReceived, present) + SETTLE_MS
         firstEvidenceReceived != null -> firstEvidenceReceived!! + PAIR_MS
@@ -49,7 +49,7 @@ internal class FaceSession {
         if (began < 0 || at < began || at > now + 100) return
         if (signal == FaceSignal.OTHER_UNLOCK) {
             // Even a competing method arriving after our initial result withdraws the effect.
-            blocked = true; accepted = -1; phase = FacePhase.HIDDEN; expires = -1
+            blocked = true; accepted = -1; phase = FacePhase.WAITING_FOR_UNLOCK; expires = -1
             return
         }
         if (now - at > MAX_SIGNAL_AGE_MS || blocked || finished) return
@@ -58,7 +58,7 @@ internal class FaceSession {
                 phase = FacePhase.SCANNING; expires = now + 3_200
             }
             FaceSignal.ACCEPTED -> {
-                if (accepted < 0) {
+                if (blocked || accepted < 0) {
                     acceptedReceived = now
                     accepted = at
                     // Authentication is visible immediately; SUCCESS remains reserved for
@@ -83,7 +83,7 @@ internal class FaceSession {
     }
 
     fun userPresent(now: Long, unlocked: Boolean) {
-        if (began < 0 || now < began || blocked || finished || !unlocked) return
+        if (began < 0 || now < began || finished || !unlocked) return
         if (present < 0) present = now
         if (accepted < 0) {
             // Without a trusted biometric source, report only that Android finished unlocking.
@@ -97,7 +97,13 @@ internal class FaceSession {
     }
 
     fun tick(now: Long) {
-        if (blocked) return
+        if (blocked) {
+            if (phase == FacePhase.UNLOCKED && expires >= 0 && now >= expires) {
+                phase = FacePhase.HIDDEN
+                expires = -1
+            }
+            return
+        }
         if (phase != FacePhase.HIDDEN && phase != FacePhase.WAITING_FOR_UNLOCK &&
             expires >= 0 && now >= expires) {
             phase = when (phase) {
@@ -109,12 +115,12 @@ internal class FaceSession {
         if (finished) return
         if (complete) {
             if (maxOf(accepted, entry, present) - minOf(accepted, entry, present) > PAIR_MS) {
-                blocked = true; phase = FacePhase.HIDDEN
+                blocked = true; phase = FacePhase.WAITING_FOR_UNLOCK; expires = -1
             } else if (now >= maxOf(acceptedReceived, entryReceived, present) + SETTLE_MS) {
                 phase = FacePhase.SUCCESS; expires = now + 1_200; finished = true
             }
         } else if (firstEvidenceReceived?.let { now >= it + PAIR_MS } == true) {
-            blocked = true; phase = FacePhase.HIDDEN
+            blocked = true; phase = FacePhase.WAITING_FOR_UNLOCK; expires = -1
         }
     }
 
