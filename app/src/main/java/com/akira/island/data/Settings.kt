@@ -186,10 +186,10 @@ enum class LockScreenMode(private val ru: String, private val en: String) {
 @Serializable
 enum class LandscapeMode(private val ru: String, private val en: String, private val hintRu: String, private val hintEn: String) {
     HIDE("Скрывать", "Hide", "Не мешает играм и видео", "Stays out of games and videos"),
-    CAMERA("У камеры", "At the camera",
-        "Остров остаётся над камерой, как на iPhone: повёрнут вместе с телефоном и не уезжает",
-        "The island stays over the camera like on iPhone: it turns with the phone and doesn't move"),
-    TOP("Сверху по центру", "Top center", "Посередине верхнего края экрана", "In the middle of the top edge of the screen"),
+    CAMERA("Повернуть весь остров", "Rotate the whole island",
+        "Поворачивает капсулу, активность, уведомления и раскрытые карточки к краю с камерой",
+        "Rotates the pill, activity, notifications and expanded cards together toward the camera edge"),
+    TOP("Сверху по центру", "Top center", "Посередине верхнего края экрана без поворота", "At the top center without rotating"),
     ;
 
     val title: String get() = tr(ru, en)
@@ -473,7 +473,7 @@ data class IslandSettings(
     /** Остров на экране блокировки */
     val lockScreen: LockScreenMode = LockScreenMode.SHOW,
     /** Остров в альбомной ориентации; заменяет «Скрывать в альбомной ориентации» */
-    val landscape: LandscapeMode = LandscapeMode.HIDE,
+    val landscape: LandscapeMode = LandscapeMode.CAMERA,
     /** Зарядка — короткий индикатор в капсуле при подключении питания */
     val chargingBrief: Boolean = false,
 
@@ -704,6 +704,7 @@ object SettingsRepo {
             }
         }
         migrateTo5()
+        migrateTo6()
     }
 
     fun finishSetup(version: String) {
@@ -719,6 +720,20 @@ object SettingsRepo {
     private fun migrateTo5() {
         if (current.layoutVersion >= 5) return
         update { copy(landscape = if (hideInLandscape) LandscapeMode.HIDE else LandscapeMode.TOP, layoutVersion = 5) }
+    }
+
+    /**
+     * 1.8: make whole-scene landscape rotation the default. Older installs inherited HIDE as the
+     * legacy default, which made the island disappear instead of rotating the pill and its cards.
+     */
+    private fun migrateTo6() {
+        if (current.layoutVersion >= 6) return
+        update {
+            copy(
+                landscape = if (landscape == LandscapeMode.HIDE) LandscapeMode.CAMERA else landscape,
+                layoutVersion = 6,
+            )
+        }
     }
 
     fun update(block: IslandSettings.() -> IslandSettings) {
