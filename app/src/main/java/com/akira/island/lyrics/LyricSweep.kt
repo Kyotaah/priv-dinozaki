@@ -65,33 +65,56 @@ internal class LyricWordSweepTrack(
 
         for (index in ranges.indices) {
             val current = ranges[index]
-            if (positionMs < current.startMs) {
-                val previous = ranges[index - 1]
-                if (current.startMs > previous.endMs && positionMs >= previous.endMs) {
-                    val t = ((positionMs - previous.endMs).toDouble() /
-                        (current.startMs - previous.endMs).toDouble()).toFloat().coerceIn(0f, 1f)
-                    // Playback time is already the easing curve. Keep the gap linear so
-                    // the visual head never pauses at either end and then appears to jump.
-                    return previous.end + (current.start - previous.end) * t
+            if (positionMs < current.startMs) break
+
+            if (positionMs >= current.endMs) {
+                val following = ranges.getOrNull(index + 1)
+                if (following != null) {
+                    val gapMs = following.startMs - current.endMs
+                    if (gapMs > 0L && positionMs < following.startMs) {
+                        val through = ((positionMs - current.endMs).toDouble() / gapMs.toDouble())
+                            .toFloat().coerceIn(0f, 1f)
+                        return current.end + (following.start - current.end) * smoothstep(through)
+                    }
+                    continue
                 }
-                return previous.end.toFloat()
+                return current.end.toFloat()
             }
 
-            if (positionMs <= current.endMs) {
-                val t = ((positionMs - current.startMs).toDouble() /
-                    (current.endMs - current.startMs).toDouble()).toFloat().coerceIn(0f, 1f)
-                return current.start + (current.end - current.start) * t
-            }
+            val spanMs = (current.endMs - current.startMs).coerceAtLeast(1L)
+            val within = ((positionMs - current.startMs).toDouble() / spanMs.toDouble())
+                .toFloat().coerceIn(0f, 1f)
+            val length = (current.end - current.start).coerceAtLeast(1)
+            val following = ranges.getOrNull(index + 1)
+            // Match Mochy's no-gap handling: let the last part of this word's duration
+            // carry the cursor through the separator instead of jumping at the next word.
+            val tail = if (
+                following != null &&
+                following.startMs - current.endMs <= NO_GAP_MS &&
+                following.start > current.end
+            ) following.start - current.end else 0
 
-            val next = ranges.getOrNull(index + 1) ?: continue
-            if (next.startMs > current.endMs && positionMs < next.startMs) {
-                val t = ((positionMs - current.endMs).toDouble() /
-                    (next.startMs - current.endMs).toDouble()).toFloat().coerceIn(0f, 1f)
-                return current.end + (next.start - current.end) * t
+            if (tail > 0) {
+                val letterShare = length.toFloat() / (length + tail * SPACE_TIME_WEIGHT)
+                return if (within <= letterShare) {
+                    current.start + length * (within / letterShare)
+                } else {
+                    current.end + tail * ((within - letterShare) / (1f - letterShare))
+                }
             }
+            return current.start + length * within
         }
         return ranges.last().end.toFloat()
     }
+
+}
+
+private const val NO_GAP_MS = 30L
+private const val SPACE_TIME_WEIGHT = 0.4f
+
+private fun smoothstep(value: Float): Float {
+    val t = value.coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
 }
 
 /** Convenience for tests and non-compositional callers. UI code remembers [LyricWordSweepTrack] per line. */
