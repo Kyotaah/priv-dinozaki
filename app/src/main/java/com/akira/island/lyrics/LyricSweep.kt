@@ -70,7 +70,7 @@ internal class LyricWordSweepTrack(
                     if (gapMs > 0L && positionMs < following.startMs) {
                         val through = ((positionMs - current.endMs).toDouble() / gapMs.toDouble())
                             .toFloat().coerceIn(0f, 1f)
-                        return current.end + (following.start - current.end) * smoothstep(through)
+                        return current.end + (following.start - current.end) * through
                     }
                     continue
                 }
@@ -108,10 +108,6 @@ internal class LyricWordSweepTrack(
 private const val NO_GAP_MS = 30L
 private const val SPACE_TIME_WEIGHT = 0.4f
 
-private fun smoothstep(value: Float): Float {
-    val t = value.coerceIn(0f, 1f)
-    return t * t * (3f - 2f * t)
-}
 
 /** Convenience for tests and non-compositional callers. UI code remembers [LyricWordSweepTrack] per line. */
 internal fun lyricWordHeadOffset(
