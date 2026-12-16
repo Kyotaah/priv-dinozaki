@@ -573,7 +573,7 @@ internal fun IslandRow(
     Layout(
         modifier = Modifier.padding(vertical = ISLAND_PAD_DP.dp),
         content = {
-            BubbleSlot(bubbleVisible, bubbleAct, s, bubbleDiameter, onBubbleBounds, left)
+            BubbleSlot(bubbleVisible, bubbleAct, s, bubbleDiameter, onBubbleBounds, left, rotation)
             IslandBody(primary, showExpanded, s, lyrics, battery, calibrating, onBodyBounds,
                 onBackdropShape, onBackdropSampler, onCompactWidth = reportCompactWidth, rotation = rotation, belowStatusBar = moveBelow)
         },
@@ -646,7 +646,7 @@ internal fun islandPlacement(
 }
 
 @Composable
-private fun BubbleSlot(visible: Boolean, act: Act?, s: IslandSettings, diameter: Dp, onBounds: (Rect) -> Unit, left: Boolean) {
+private fun BubbleSlot(visible: Boolean, act: Act?, s: IslandSettings, diameter: Dp, onBounds: (Rect) -> Unit, left: Boolean, rotation: Int) {
     LaunchedEffect(visible) { if (!visible) onBounds(Rect.Zero) }
     Box {
         val drop = TransformOrigin(if (left) 1f else 0f, 0.5f)
@@ -665,9 +665,10 @@ private fun BubbleSlot(visible: Boolean, act: Act?, s: IslandSettings, diameter:
                 else -> scaleOut(islandSpec(s), targetScale = 0.72f, transformOrigin = drop) + exit
             },
         ) {
-            if (act != null) Box(Modifier.onGloballyPositioned {
-                onBounds(if (visible) it.boundsInWindow() else Rect.Zero)
-            }) { IslandTextTheme(s) { BubbleContent(act, s, diameter) } }
+            if (act != null) Box(
+                Modifier.then(if (rotation != 0) Modifier.uprightSideCard(rotation) else Modifier)
+                    .onGloballyPositioned { onBounds(if (visible) it.boundsInWindow() else Rect.Zero) },
+            ) { IslandTextTheme(s) { BubbleContent(act, s, diameter) } }
         }
     }
 }
