@@ -309,7 +309,7 @@ internal object MochyLyricsProviders {
             if (!matchesTrack(title, artist, durationMs, trackTitle, trackArtist, track.optLong("duration", 0L) * 1000L)) continue
             val id = track.optLong("id")
             if (id <= 0L) continue
-            val gql = """{"query":"query { track(trackId: "$id") { lyrics { text synchronizedLines { milliseconds line } synchronizedWordByWordLines { start words { start end word } } } } }"}"""
+            val gql = """{"query":"query { track(trackId: \"$id\") { lyrics { text synchronizedLines { milliseconds line } synchronizedWordByWordLines { start words { start end word } } } } }"}"""
             val response = post("https://pipe.deezer.com/api", gql, mapOf("Authorization" to ("Bearer " + token))) ?: continue
             val lyrics = runCatching {
                 JSONObject(response).optJSONObject("data")?.optJSONObject("track")?.optJSONObject("lyrics")
@@ -565,6 +565,7 @@ internal object MochyLyricsProviders {
 
     private fun fromRaw(provider: String, raw: String): ExternalLyricsCandidate? {
         if (raw.isBlank()) return null
+        if (raw.trimStart().startsWith("<tt", ignoreCase = true)) return fromTtml(provider, raw)
         val hasLrcClock = Regex("""\[\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?]""").containsMatchIn(raw)
         val lines = if (hasLrcClock) LyricTiming.parse(raw) else LyricTiming.plain(raw)
         if (lines.isEmpty()) return null
