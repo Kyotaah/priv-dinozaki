@@ -1,28 +1,25 @@
 package com.akira.island.ui
 
 import android.app.Activity
-import android.content.res.Resources
-import android.os.Build
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import com.akira.island.data.SettingsRepo
+import com.akira.island.data.UiThemePreset
 
 @Immutable
 internal data class UiPalette(
@@ -46,7 +43,7 @@ internal data class UiPalette(
     val isLight: Boolean,
 )
 
-private val DefaultPalette = UiPalette(
+private val NeonPalette = UiPalette(
     Bg = Color(0xFF080B12),
     Card = Color(0xFF111723),
     CardBorder = Color(0xFF263247),
@@ -67,7 +64,47 @@ private val DefaultPalette = UiPalette(
     isLight = false,
 )
 
-private val LocalPalette = staticCompositionLocalOf { DefaultPalette }
+private fun paletteFor(theme: UiThemePreset): UiPalette = when (theme) {
+    UiThemePreset.NEON -> NeonPalette
+    UiThemePreset.OBSIDIAN -> NeonPalette.copy(
+        Bg = Color(0xFF000000),
+        Card = Color(0xFF080B10),
+        CardBorder = Color(0xFF1D2835),
+        IconBg = Color(0xFF111923),
+        Nav = Color(0xFF05070A),
+        PreviewStart = Color(0xFF101923),
+        PreviewEnd = Color(0xFF080B10),
+    )
+    UiThemePreset.VIOLET -> NeonPalette.copy(
+        Primary = Color(0xFFB49AFF),
+        OnPrimary = Color(0xFF180F2A),
+        IconBg = Color(0xFF272039),
+        ValueBg = Color(0xFF2C2342),
+        PreviewStart = Color(0xFF34244C),
+        PreviewLight = Color(0xFF7254A5),
+        PreviewBorder = Color(0xFF765E9B),
+    )
+    UiThemePreset.MINT -> NeonPalette.copy(
+        Primary = Color(0xFF68E2B1),
+        OnPrimary = Color(0xFF071B13),
+        IconBg = Color(0xFF1A302B),
+        ValueBg = Color(0xFF1D3A31),
+        PreviewStart = Color(0xFF1A4138),
+        PreviewLight = Color(0xFF438B73),
+        PreviewBorder = Color(0xFF4B8C78),
+    )
+    UiThemePreset.AMBER -> NeonPalette.copy(
+        Primary = Color(0xFFFFC37A),
+        OnPrimary = Color(0xFF241506),
+        IconBg = Color(0xFF342719),
+        ValueBg = Color(0xFF41301C),
+        PreviewStart = Color(0xFF49321D),
+        PreviewLight = Color(0xFF986B3B),
+        PreviewBorder = Color(0xFF9A744A),
+    )
+}
+
+private val LocalPalette = staticCompositionLocalOf { NeonPalette }
 
 internal val Ui: UiPalette
     @Composable get() = LocalPalette.current
@@ -83,7 +120,6 @@ internal fun Activity.AppSystemBars() {
     }
 }
 
-/** Цвета значков у пунктов настроек — как в «Настройках» iPhone: у каждой категории свой. */
 object Tile {
     val Blue = Color(0xFF68B9FF)
     val Green = Color(0xFF68E2B1)
@@ -102,61 +138,33 @@ object Tile {
     val Device = Color(0xFF80DCE8)
 }
 
-private val DefaultScheme = darkColorScheme(
-    primary = DefaultPalette.Primary,
-    onPrimary = DefaultPalette.OnPrimary,
-    secondary = DefaultPalette.Primary,
-    background = DefaultPalette.Bg,
-    onBackground = DefaultPalette.Text,
-    surface = DefaultPalette.Card,
-    onSurface = DefaultPalette.Text,
-    surfaceVariant = DefaultPalette.IconBg,
-    onSurfaceVariant = DefaultPalette.Sub,
-    surfaceContainerHigh = DefaultPalette.Card,
-    outline = DefaultPalette.Outline,
-    outlineVariant = DefaultPalette.CardBorder,
+private fun UiPalette.toColorScheme(): ColorScheme = darkColorScheme(
+    primary = Primary,
+    onPrimary = OnPrimary,
+    secondary = Primary,
+    background = Bg,
+    onBackground = Text,
+    surface = Card,
+    onSurface = Text,
+    surfaceVariant = IconBg,
+    onSurfaceVariant = Sub,
+    surfaceContainer = Card,
+    surfaceContainerHigh = Card,
+    surfaceContainerHighest = IconBg,
+    secondaryContainer = ValueBg,
+    outline = Outline,
+    outlineVariant = CardBorder,
 )
 
-private fun ColorScheme.appPalette(dark: Boolean) = UiPalette(
-    Bg = background,
-    Card = surfaceContainer,
-    CardBorder = outlineVariant,
-    IconBg = surfaceContainerHighest,
-    Primary = primary,
-    OnPrimary = onPrimary,
-    Text = onSurface,
-    Sub = onSurfaceVariant,
-    Divider = outlineVariant,
-    Nav = surfaceContainerHigh,
-    Outline = outline,
-    InactiveTrack = lerp(surfaceVariant, outline, 0.36f),
-    ValueBg = secondaryContainer,
-    PreviewStart = lerp(surfaceContainer, primaryContainer, 0.48f),
-    PreviewEnd = surfaceContainerHigh,
-    PreviewLight = primaryContainer.copy(alpha = 0.72f),
-    PreviewBorder = outlineVariant,
-    isLight = !dark,
-)
-
-/** Settings follow Android's palette. The independent island window uses its own styling. */
+/** The app's saved Dinozaki theme never changes the independently rendered island surface. */
 @Composable
-fun IslandTheme(followSystem: Boolean = false, content: @Composable () -> Unit) {
-    val context = LocalContext.current
-    val configuration = LocalConfiguration.current
-    val dark = isSystemInDarkTheme()
-    val systemScheme = remember(context, configuration, dark, followSystem) {
-        if (followSystem && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            try {
-                if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-            } catch (_: Resources.NotFoundException) {
-                null
-            }
-        } else null
-    }
-    val palette = remember(systemScheme, dark) { systemScheme?.appPalette(dark) ?: DefaultPalette }
+fun IslandTheme(content: @Composable () -> Unit) {
+    val settings by SettingsRepo.state.collectAsState()
+    val palette = remember(settings.uiTheme) { paletteFor(settings.uiTheme) }
+    val scheme = remember(palette) { palette.toColorScheme() }
     CompositionLocalProvider(LocalPalette provides palette) {
         MaterialTheme(
-            colorScheme = systemScheme ?: DefaultScheme,
+            colorScheme = scheme,
             typography = InterTypography,
             shapes = Shapes(
                 small = RoundedCornerShape(10.dp),
