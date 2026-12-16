@@ -370,25 +370,19 @@ private fun MediaExpanded(m: MediaInfo, s: IslandSettings, lyrics: Lyrics?, batt
 /** Lyrics use display-frame timing; the seek bar keeps its lighter independent clock. */
 @Composable
 private fun MediaTimeline(m: MediaInfo, s: IslandSettings, lyrics: Lyrics?, secondaryText: Color) {
-    val hasSyncedLyrics = s.lyricsEnabled && lyrics?.let {
-        it.key == m.key && it.synced && it.lines.isNotEmpty()
-    } == true
-    val lyricClock = rememberPlaybackFrameClock(m.playing && hasSyncedLyrics)
     val seekClock = rememberNowState(33, active = m.playing)
-    MediaLyrics(m, s, lyrics, lyricClock)
+    MediaLyrics(m, s, lyrics)
     if (m.durationMs > 0) MediaSeek(m, seekClock, secondaryText, s)
 }
 
 @Composable
-private fun MediaLyrics(m: MediaInfo, s: IslandSettings, lyrics: Lyrics?, clock: State<Long>) {
+private fun MediaLyrics(m: MediaInfo, s: IslandSettings, lyrics: Lyrics?) {
     val lines = lyrics?.takeIf { it.key == m.key && s.lyricsEnabled && it.lines.isNotEmpty() }
     val status by IslandBus.lyricsStatus.collectAsState()
     if (lines != null) {
-        // The derived line index changes only at a lyric boundary; the sweep itself reads the
-        // frame clock from the draw phase and does not recompose the whole player every frame.
-        // PlaybackState timestamps use elapsedRealtime; sample that same clock each display
-        // frame. Do not add a guessed lead: Mochy's 48 ms lead only pre-warms frame requests.
-        val position = remember(m, clock) { derivedStateOf { m.positionAt(clock.value) } }
+        // Read a frame-corrected MediaSession clock. The cursor eases small reporting jitter,
+        // but seeks and playback-state transitions remain immediate.
+        val position = rememberSmoothedPlaybackPosition(m, active = m.playing && lines.synced)
         Spacer(Modifier.height(14.dp))
         KaraokeLine(lines, position, s, m.durationMs)
     } else if (s.lyricsEnabled && status?.first == m.key) {

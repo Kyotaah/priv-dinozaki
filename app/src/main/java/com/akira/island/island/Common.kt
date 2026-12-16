@@ -43,8 +43,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import com.akira.island.core.MediaInfo
+import com.akira.island.core.PlaybackFrameSmoother
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
 import androidx.compose.runtime.withFrameNanos
@@ -181,6 +183,53 @@ fun rememberPlaybackFrameClock(active: Boolean): State<Long> {
         }
     }
     return now
+}
+
+/**
+ * Produces a frame-synchronous lyric position from the latest MediaSession estimate.
+ * Small source corrections are eased into the visual clock; discontinuities (seek, track
+ * transition, pause/resume, or a stale frame loop) are applied immediately.
+ */
+@Composable
+fun rememberSmoothedPlaybackPosition(media: MediaInfo, active: Boolean): State<Long> {
+    val latestMedia = rememberUpdatedState(media)
+    val position = remember(media.key) {
+        mutableLongStateOf(media.positionAt(SystemClock.elapsedRealtime()))
+    }
+    val smoother = remember(media.key) { PlaybackFrameSmoother() }
+    // While paused, accept a new seek immediately without restarting the active frame loop
+    // every time a playing MediaSession publishes another progress sample.
+    val pausedPosition = if (!media.playing) media.positionMs else 0L
+    val pausedTimestamp = if (!media.playing) media.positionTime else 0L
+
+    LaunchedEffect(media.key, active, pausedPosition, pausedTimestamp) {
+        if (!active) {
+            val now = SystemClock.elapsedRealtime()
+            val snapshot = latestMedia.value
+            position.longValue = smoother.update(
+                targetPositionMs = snapshot.positionAt(now),
+                frameTimeMs = now,
+                playing = snapshot.playing,
+                playbackSpeed = snapshot.speed,
+            )
+            return@LaunchedEffect
+        }
+
+        while (true) {
+            if (!IslandBus.screenOn.value) IslandBus.screenOn.first { it }
+            withFrameNanos {
+                val now = SystemClock.elapsedRealtime()
+                val snapshot = latestMedia.value
+                position.longValue = smoother.update(
+                    targetPositionMs = snapshot.positionAt(now),
+                    frameTimeMs = now,
+                    playing = snapshot.playing,
+                    playbackSpeed = snapshot.speed,
+                )
+            }
+        }
+    }
+    return position
 }
 
 /**
