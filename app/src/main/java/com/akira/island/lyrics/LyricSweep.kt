@@ -1,7 +1,6 @@
 package com.akira.island.lyrics
 
 import com.akira.island.core.LyricWord
-import kotlin.math.floor
 
 /** The line highlight consumes the full interval between the source line timestamps. */
 internal fun lyricSweepFraction(positionMs: Long, startMs: Long, endMs: Long): Float {
