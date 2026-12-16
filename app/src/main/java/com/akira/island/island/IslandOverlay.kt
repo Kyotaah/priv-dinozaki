@@ -1056,8 +1056,14 @@ internal fun IslandBody(
             Box(reportWidth.then(contentMotion).then(fitAtCamera)) {
                 if (frame.expanded && rotation != 0) {
                     val scroll = rememberScrollState()
-                    // The outer Rotated layout turns this entire scene; expanded content follows it too.
-                    Box(Modifier.verticalScroll(scroll, enabled = scroll.maxValue > 0)) {
+                    // Preserve the original side-card behavior: the card shell follows the camera edge,
+                    // while its controls are laid out in the landscape screen axes instead of remaining
+                    // in portrait coordinates. Keep the camera notch inset on the inward side.
+                    val inset = cameraInset(s)
+                    Box(Modifier.uprightSideCard(rotation).absolutePadding(
+                        left = if (rotation < 0) inset else 0.dp,
+                        right = if (rotation > 0) inset else 0.dp,
+                    ).verticalScroll(scroll, enabled = scroll.maxValue > 0)) {
                         ExpandedContent(act, s, lyrics, battery, expandedWidth, sideCamera = true)
                     }
                 } else if (frame.expanded) ExpandedContent(act, s, lyrics, battery, expandedWidth, sideCamera = belowStatusBar)
