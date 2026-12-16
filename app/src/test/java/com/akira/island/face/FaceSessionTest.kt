@@ -8,15 +8,22 @@ class FaceSessionTest {
         val s=FaceSession().apply{lock(0)}
         s.signal(FaceSignal.START,10,10);s.signal(FaceSignal.ACCEPTED,100,100)
         s.signal(FaceSignal.NON_CREDENTIAL_ENTRY,150,150);s.userPresent(200,true)
-        assertEquals(FacePhase.SCANNING,s.phase);assertEquals(600L,s.deadline)
+        assertEquals(FacePhase.AUTHENTICATED,s.phase);assertEquals(600L,s.deadline)
         s.tick(600);assertEquals(FacePhase.SUCCESS,s.phase)
     }
     private fun ready() = FaceSession().apply { lock(0) }
+    @Test fun authenticationCheckAppearsImmediatelyButNeverClaimsUnlockByItself() {
+        val s=ready();s.signal(FaceSignal.ACCEPTED,100,100)
+        assertEquals(FacePhase.AUTHENTICATED,s.phase)
+        s.tick(600);assertEquals(FacePhase.AUTHENTICATED,s.phase)
+        s.tick(1300);assertEquals(FacePhase.HIDDEN,s.phase)
+        assertNull(s.deadline)
+    }
     @Test fun faceAndVerifiedPresenceStillNeedPositiveNonCredentialEntry() {
         val s=ready(); s.signal(FaceSignal.ACCEPTED,100,100)
-        s.tick(600); assertEquals(FacePhase.HIDDEN,s.phase)
-        s.userPresent(700,true); assertEquals(FacePhase.HIDDEN,s.phase)
-        s.tick(1100); assertEquals(FacePhase.HIDDEN,s.phase)
+        s.tick(600); assertEquals(FacePhase.AUTHENTICATED,s.phase)
+        s.userPresent(700,true); assertEquals(FacePhase.AUTHENTICATED,s.phase)
+        s.tick(1100); assertEquals(FacePhase.AUTHENTICATED,s.phase)
         s.signal(FaceSignal.NON_CREDENTIAL_ENTRY,650,1100)
         assertEquals(1500L,s.deadline);s.tick(1500);assertEquals(FacePhase.SUCCESS,s.phase)
     }
@@ -27,7 +34,7 @@ class FaceSessionTest {
     @Test fun resultCanArriveAfterTheBroadcastWithinTheSameSession() {
         val s=ready(); s.userPresent(200,true);s.signal(FaceSignal.NON_CREDENTIAL_ENTRY,180,250)
         s.signal(FaceSignal.ACCEPTED,100,300)
-        s.tick(600); assertEquals(FacePhase.HIDDEN,s.phase)
+        s.tick(600); assertEquals(FacePhase.AUTHENTICATED,s.phase)
         s.tick(700); assertEquals(FacePhase.SUCCESS,s.phase)
     }
     @Test fun delayedCatchUpStillWaitsForCompetingUnlockEvidence() {
@@ -129,7 +136,7 @@ class FaceSessionTest {
         val s=ready();s.signal(FaceSignal.ACCEPTED,100,100);s.userPresent(200,true)
         s.signal(FaceSignal.NON_CREDENTIAL_ENTRY,180,700)
         assertEquals(FacePhase.HIDDEN,s.phase);assertEquals(1100L,s.deadline)
-        s.tick(1099);assertEquals(FacePhase.HIDDEN,s.phase)
+        s.tick(1099);assertEquals(FacePhase.AUTHENTICATED,s.phase)
         s.tick(1100);assertEquals(FacePhase.SUCCESS,s.phase)
     }
     @Test fun allThreeEvidenceTimesMustFitTheSamePairingWindow() {
