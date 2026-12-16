@@ -17,6 +17,17 @@ class FaceLogParserTest {
     private fun ui(body:String)=record("authenticationState updated: $body",10055,80,"BiometricStatusRepositoryImpl")
     private fun faceHal(message:String="onAuthenticationSucceeded",uid:Int=10055,pid:Int=80,tag:String="FaceHalApp") =
         record(message,uid,pid,tag)
+    private fun faceView(message:String,uid:Int=10055,pid:Int=80,tag:String="FaceUnlockViewBase") =
+        record(message,uid,pid,tag)
+    @Test fun xosScannerStartAndFailureRequirePinnedSystemUiSource() {
+        assertEquals(FaceSignal.START,parser.parse(faceView("startFaceIconAnim")))
+        assertEquals(FaceSignal.START,parser.parse(faceView("startUnlockRetryAnim")))
+        assertEquals(FaceSignal.REJECTED,parser.parse(faceView("startUnlockFailAnim")))
+        assertNull(parser.parse(faceView("startFaceIconAnim extra")))
+        assertNull(parser.parse(faceView("startFaceIconAnim",uid=1000)))
+        assertNull(parser.parse(faceView("startFaceIconAnim",pid=81)))
+        assertNull(parser.parse(faceView("startFaceIconAnim",tag="FaceUnlockView")))
+    }
     @Test fun xosFaceSuccessRequiresExactPinnedSystemUiEvent() {
         assertEquals(FaceSignal.ACCEPTED,parser.parse(faceHal()))
         assertNull(parser.parse(faceHal("onAuthenticationSucceeded extra")))
