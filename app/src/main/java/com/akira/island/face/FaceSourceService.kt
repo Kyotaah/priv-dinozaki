@@ -52,7 +52,7 @@ class FaceSourceService(context: Context) : IFaceSource.Stub() {
                 // Bounded catch-up covers a fast face result during binding. The app also enforces
                 // its fresh lock-session epoch; history can never authenticate a later unlock.
                 val process = ProcessBuilder("/system/bin/logcat", "-B", "-b", "main", "-b", "system", "-T", "128",
-                    "Biometrics/AuthenticationClient:V", "BiometricStatusRepositoryImpl:D", "keystore2:I", "*:S")
+                    "Biometrics/AuthenticationClient:V", "BiometricStatusRepositoryImpl:D", "FaceHalApp:I", "keystore2:I", "*:S")
                     .redirectError(java.io.File("/dev/null")).start()
                 synchronized(this) {
                     if (serial.get() != token) { process.destroy(); return@Thread }
