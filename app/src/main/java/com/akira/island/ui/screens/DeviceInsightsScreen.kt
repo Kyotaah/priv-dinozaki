@@ -26,6 +26,7 @@ import com.akira.island.data.FxRate
 import com.akira.island.data.SettingsRepo
 import com.akira.island.ui.Group
 import com.akira.island.ui.GroupItem
+import com.akira.island.ui.SectionHeader
 import com.akira.island.ui.Page
 import com.akira.island.ui.Pos
 import com.akira.island.ui.Tile
