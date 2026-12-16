@@ -131,6 +131,7 @@ import com.akira.island.data.MessageStyle
 import com.akira.island.data.ExpandStyle
 import com.akira.island.data.IslandSettings
 import com.akira.island.data.SettingsRepo
+import com.akira.island.data.forGameMode
 import com.akira.island.data.shouldTimeOutIdle
 import com.akira.island.data.shouldUpdateDeadlines
 import com.akira.island.data.TapAction
@@ -195,8 +196,19 @@ fun IslandOverlay(
 ) {
     val saved by SettingsRepo.state.collectAsState()
     val powerSave by IslandBus.powerSave.collectAsState()
-    // В энергосбережении Android с «Экономией заряда» остров обходится без живых эффектов
-    val s = remember(saved, powerSave) { saved.forPowerSave(powerSave) }
+    val foreground by IslandBus.foregroundPackage.collectAsState()
+    val context = LocalContext.current
+    val gameForeground = remember(saved.gameMode, foreground) {
+        val pkg = foreground
+        saved.gameMode && !pkg.isNullOrBlank() && runCatching {
+            context.packageManager.getApplicationInfo(pkg, 0).category ==
+                android.content.pm.ApplicationInfo.CATEGORY_GAME
+        }.getOrDefault(false)
+    }
+    // Power saver and Game Mode alter only this transient render copy; saved user choices remain intact.
+    val s = remember(saved, powerSave, gameForeground) {
+        saved.forPowerSave(powerSave).forGameMode(gameForeground)
+    }
     val media by IslandBus.media.collectAsState()
     val lyrics by IslandBus.lyrics.collectAsState()
     val progress by IslandBus.progress.collectAsState()
@@ -208,7 +220,6 @@ fun IslandOverlay(
     val stopwatch by IslandBus.stopwatch.collectAsState()
     val notice by IslandBus.notice.collectAsState()
     val battery by IslandBus.battery.collectAsState()
-    val foreground by IslandBus.foregroundPackage.collectAsState()
     val expanded by IslandBus.expanded.collectAsState()
     val focus by IslandBus.focus.collectAsState()
     val pinned by IslandBus.pinnedActivity.collectAsState()
