@@ -135,7 +135,7 @@ class FaceSessionTest {
     @Test fun settlingStartsAfterTheLastPositiveProofIsReceived() {
         val s=ready();s.signal(FaceSignal.ACCEPTED,100,100);s.userPresent(200,true)
         s.signal(FaceSignal.NON_CREDENTIAL_ENTRY,180,700)
-        assertEquals(FacePhase.HIDDEN,s.phase);assertEquals(1100L,s.deadline)
+        assertEquals(FacePhase.AUTHENTICATED,s.phase);assertEquals(1100L,s.deadline)
         s.tick(1099);assertEquals(FacePhase.AUTHENTICATED,s.phase)
         s.tick(1100);assertEquals(FacePhase.SUCCESS,s.phase)
     }
