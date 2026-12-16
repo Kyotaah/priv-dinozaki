@@ -15,6 +15,16 @@ class FaceLogParserTest {
         "onAuthenticated($ok), ID:$id, Owner: $owner, isBP: $bp, listener: synthetic, requireConfirmation: false, user: $user, clientMonitor: {[5] com.android.server.biometrics.sensors.$type.aidl.${if(type=="face") "Face" else "Fingerprint"}AuthenticationClient, proto=3, owner=$owner, cookie=0, requestId=11, userId=$user}"
     private fun record(message:String, uid:Int=1000,pid:Int=40,tag:String="Biometrics/AuthenticationClient")=SystemLogRecord(uid,pid,0,tag,message)
     private fun ui(body:String)=record("authenticationState updated: $body",10055,80,"BiometricStatusRepositoryImpl")
+    private fun faceHal(message:String="onAuthenticationSucceeded",uid:Int=10055,pid:Int=80,tag:String="FaceHalApp") =
+        record(message,uid,pid,tag)
+    @Test fun xosFaceSuccessRequiresExactPinnedSystemUiEvent() {
+        assertEquals(FaceSignal.ACCEPTED,parser.parse(faceHal()))
+        assertNull(parser.parse(faceHal("onAuthenticationSucceeded extra")))
+        assertNull(parser.parse(faceHal("onAuthenticationFailed")))
+        assertNull(parser.parse(faceHal(uid=1000)))
+        assertNull(parser.parse(faceHal(pid=81)))
+        assertNull(parser.parse(faceHal(tag="OtherFaceHalApp")))
+    }
     @Test fun keyguardFaceIsRecognizedAndFingerprintIsAVeto() {
         assertEquals(FaceSignal.ACCEPTED,parser.parse(record(auth())))
         assertEquals(FaceSignal.OTHER_UNLOCK,parser.parse(record(auth(type="fingerprint"))))
