@@ -47,13 +47,14 @@ import kotlin.math.roundToInt
 fun FaceGlyph(phase: FacePhase, reduced: Boolean, modifier: Modifier = Modifier) {
     val sweep = remember { Animatable(0f) }
     val glyphAlpha = remember { Animatable(1f) }
-    LaunchedEffect(phase, reduced) {
+    val checkmarkPhase = phase == FacePhase.AUTHENTICATED || phase == FacePhase.SUCCESS
+    LaunchedEffect(checkmarkPhase, phase == FacePhase.SCANNING, reduced) {
         glyphAlpha.snapTo(1f)
         sweep.snapTo(0f)
         if (!reduced && phase != FacePhase.HIDDEN) {
             sweep.animateTo(1f, tween(if (phase == FacePhase.SCANNING) 1_400 else 260))
-            if (phase == FacePhase.SUCCESS) {
-                // Fade while success is still valid; never keep a green check after HIDDEN/veto.
+            if (checkmarkPhase) {
+                // The immediate check fades once; AUTHENTICATED -> SUCCESS must not restart it.
                 delay(600)
                 glyphAlpha.animateTo(0f, tween(180))
             }
@@ -62,7 +63,7 @@ fun FaceGlyph(phase: FacePhase, reduced: Boolean, modifier: Modifier = Modifier)
     Canvas(modifier) {
         if (phase == FacePhase.HIDDEN) return@Canvas
         val tint = when (phase) {
-            FacePhase.SUCCESS -> Color(0xFF56DB91)
+            FacePhase.AUTHENTICATED, FacePhase.SUCCESS -> Color(0xFF56DB91)
             FacePhase.FAILURE -> Color(0xFFD0C7F5)
             else -> Color.White
         }.copy(alpha=glyphAlpha.value)
@@ -77,7 +78,7 @@ fun FaceGlyph(phase: FacePhase, reduced: Boolean, modifier: Modifier = Modifier)
             moveTo(r-c,b); lineTo(r-2*u,b); quadraticBezierTo(r,b,r,b-2*u); lineTo(r,b-c)
         }
         drawPath(corners,tint,style=stroke)
-        if (phase == FacePhase.SUCCESS) {
+        if (phase == FacePhase.AUTHENTICATED || phase == FacePhase.SUCCESS) {
             val check=Path().apply { moveTo(13*u,20*u); lineTo(18*u,25*u); lineTo(28*u,14*u) }
             drawPath(check,tint.copy(alpha=(if(reduced) 1f else sweep.value.coerceAtLeast(.15f))*glyphAlpha.value),style=stroke)
         } else {
