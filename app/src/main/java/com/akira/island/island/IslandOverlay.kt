@@ -1018,6 +1018,7 @@ internal fun IslandBody(
                         .then(if (playerLightActive) Modifier.trackPlayerLight(playerTouch) else Modifier),
                 )
             frames.AnimatedContent(
+                modifier = if (rotation == 0 || expanded) Modifier.clip(shape) else Modifier,
                 contentAlignment = Alignment.TopCenter,
                 transitionSpec = {
                     val resizing = initialState.expanded != targetState.expanded
