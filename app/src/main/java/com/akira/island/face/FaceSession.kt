@@ -2,7 +2,7 @@ package com.akira.island.face
 
 /** Only semantic events leave the read-only shell process. No log text or biometric IDs. */
 internal enum class FaceSignal { START, ACCEPTED, REJECTED, STOPPED, OTHER_UNLOCK, NON_CREDENTIAL_ENTRY }
-enum class FacePhase { HIDDEN, SCANNING, SUCCESS, FAILURE }
+enum class FacePhase { HIDDEN, SCANNING, AUTHENTICATED, SUCCESS, FAILURE }
 
 /** Face authentication, positive non-credential entry and verified device presence must agree. */
 internal class FaceSession {
@@ -53,10 +53,14 @@ internal class FaceSession {
                 phase = FacePhase.SCANNING; expires = now + 3_200
             }
             FaceSignal.ACCEPTED -> {
-                if (accepted < 0) acceptedReceived = now
-                accepted = at
-                // Keep a genuinely started scanner visible during confirmation, avoiding a blink.
-                if (phase != FacePhase.SCANNING) phase = FacePhase.HIDDEN
+                if (accepted < 0) {
+                    acceptedReceived = now
+                    accepted = at
+                    // Authentication is visible immediately; SUCCESS remains reserved for
+                    // the separately verified non-credential entry and keyguard dismissal.
+                    phase = FacePhase.AUTHENTICATED
+                    expires = now + AUTHENTICATED_MS
+                }
             }
             FaceSignal.NON_CREDENTIAL_ENTRY -> if (entry < 0) {
                 entry = at
@@ -76,7 +80,7 @@ internal class FaceSession {
     fun userPresent(now: Long, unlocked: Boolean) {
         if (began < 0 || now < began || blocked || finished || !unlocked) return
         if (present < 0) present = now
-        if (phase != FacePhase.SCANNING) phase = FacePhase.HIDDEN
+        if (phase != FacePhase.SCANNING && phase != FacePhase.AUTHENTICATED) phase = FacePhase.HIDDEN
         tick(now)
     }
 
@@ -97,6 +101,7 @@ internal class FaceSession {
 
     companion object {
         const val PAIR_MS = 1_200L
+        const val AUTHENTICATED_MS = 1_200L
         const val SETTLE_MS = 400L
     }
 }
