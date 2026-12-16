@@ -373,7 +373,6 @@ internal object MochyLyricsProviders {
             JSONObject().put("context", context).put("videoId", videoId).toString(),
             allowedYoutube = true,
         ) ?: return null
-        ) ?: return null
         val endpoint = findJsonObject(JSONObject(nextBody), "lyricsEndpoint") ?: return null
         val browse = endpoint.optJSONObject("browseEndpoint") ?: return null
         val browseId = browse.optString("browseId")
