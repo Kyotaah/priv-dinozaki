@@ -366,7 +366,7 @@ class IslandService : AccessibilityService() {
             setContent {
                 IslandTheme {
                     LangScope {
-                        // «У камеры» в альбомной ориентации: остров повёрнут к краю с камерой, как будто экран не поворачивали
+                        // Rotate the whole scene in landscape; CAMERA changes its edge placement, TOP keeps it centered.
                         val rotation by IslandBus.contentRotation.collectAsState()
                         Rotated(rotation) {
                             IslandOverlay(
@@ -531,9 +531,11 @@ class IslandService : AccessibilityService() {
         visible = s.enabled && !(s.hideWhileRecording && IslandBus.chrono.value.values.any { it.screenRecording }) &&
             !(actualLandscape && s.landscape == LandscapeMode.HIDE) && !IslandBus.offSchedule.value &&
             !(keyguard && s.lockScreen == LockScreenMode.HIDE) && !(s.hideOnAod && isAmbientDisplay())
-        // Rotate the entire Compose scene; infer landscape from display rotation as well as configuration.
-        val turn = com.akira.island.data.landscapeContentRotation(actualLandscape, s.landscape, rotation)
-        IslandBus.contentRotation.value = turn
+        // All visible landscape content rotates upright. Only CAMERA moves the window to the side edge;
+        // TOP keeps the same content rotation while remaining centered on the top edge.
+        val contentTurn = com.akira.island.data.landscapeContentRotation(actualLandscape, s.landscape, rotation)
+        val placementTurn = com.akira.island.data.landscapePlacementRotation(actualLandscape, s.landscape, rotation)
+        IslandBus.contentRotation.value = contentTurn
         IslandBus.overlayVisible.value = visible
         display?.visibility = if (visible) View.VISIBLE else View.GONE
         // Остров спрятан — выключен, вне расписания, на экране блокировки или в повороте (скажем, смотрят видео):
@@ -543,7 +545,7 @@ class IslandService : AccessibilityService() {
         owner.setActive(visible)
         refreshTilt()
         if (!visible) Controls.collapse()
-        if (placeDisplayWindow(s, turn)) display?.let { v -> runCatching { wm?.updateViewLayout(v, displayParams) } }
+        if (placeDisplayWindow(s, placementTurn)) display?.let { v -> runCatching { wm?.updateViewLayout(v, displayParams) } }
         updateTouchWindow()
     }
 
