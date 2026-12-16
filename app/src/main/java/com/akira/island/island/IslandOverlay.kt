@@ -722,7 +722,7 @@ internal fun IslandBody(
         expanded && !calibrating && s.playerStyle == PlayerStyle.WAVES
     }
     val playerBackdrop = wavesArtworkBackdrop(waveArtwork, animate = !s.reduceEffects, rotation = cardRotation)
-        .then(playerGradient(gradientMedia, s.usesBackdropBlur, animated = !s.reduceEffects, rotation = cardRotation))
+        .then(playerGradient(gradientMedia, s.usesBackdropBlur(large), animated = !s.reduceEffects, rotation = cardRotation))
     val playerHighlight = if (gradientMedia != null)
         Modifier.playerTouchHighlight(gradientMedia, playerTouch, s.reduceEffects) else Modifier
 
@@ -808,7 +808,7 @@ internal fun IslandBody(
     val backdropCoordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val backdropDensity = LocalDensity.current
     fun reportBackdrop() {
-        if (s.usesBackdropBlur && !preview && onBackdropShape != null) {
+        if (s.usesBackdropBlur(large) && !preview && onBackdropShape != null) {
             val c = backdropCoordinates[0]?.takeIf { it.isAttached && it.size.width > 0 && it.size.height > 0 } ?: return
             val origin = c.localToWindow(Offset.Zero)
             val x = c.localToWindow(Offset(c.size.width.toFloat(), 0f))
@@ -824,7 +824,7 @@ internal fun IslandBody(
             }
         }
     }
-    DisposableEffect(onBackdropSampler, s.usesBackdropBlur, s.notch, s.notchTopRadius, large, calibrating, egg, preview, backdropDensity) {
+    DisposableEffect(onBackdropSampler, s.usesBackdropBlur(large), s.notch, s.notchTopRadius, large, calibrating, egg, preview, backdropDensity) {
         onBackdropSampler?.invoke { reportBackdrop() }
         onDispose { onBackdropSampler?.invoke(null) }
     }
@@ -840,7 +840,7 @@ internal fun IslandBody(
                 transformOrigin = TransformOrigin(0.5f, 0f)
             }
             .onGloballyPositioned { backdropCoordinates[0] = it; reportBackdrop() }
-            .then(if (s.usesBackdropBlur && !preview && onBackdropShape != null) Modifier.drawWithContent {
+            .then(if (s.usesBackdropBlur(large) && !preview && onBackdropShape != null) Modifier.drawWithContent {
                 reportBackdrop()
                 drawContent()
             } else Modifier)
