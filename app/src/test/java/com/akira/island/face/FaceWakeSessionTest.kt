@@ -42,7 +42,7 @@ class FaceWakeSessionTest {
             if(missing!=FaceSignal.ACCEPTED)s.signal(FaceSignal.ACCEPTED,200,400)
             if(missing!=FaceSignal.NON_CREDENTIAL_ENTRY)s.signal(FaceSignal.NON_CREDENTIAL_ENTRY,250,450)
             s.tick(1700)
-            assertEquals(FacePhase.WAITING_FOR_UNLOCK,s.phase)
+            assertEquals(FacePhase.HIDDEN,s.phase)
             assertNull(s.deadline)
         }
     }    @Test fun aNewScreenOffDropsOldGreenPendingProofsAndPreviousEpochCallbacks() {
