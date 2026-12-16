@@ -1,3 +1,18 @@
+
+
+## Repository maintenance — 2026-12-17
+
+- The active redesign branch is `claude/dinozaki-visual-redesign`; the face-unlock development branch remains separate.
+- App version: `1.7.4-dinozaki.6`, versionCode `59`.
+- CI is consolidated into `.github/workflows/dinozaki-build.yml`: unit tests, lint and a debug artifact run on normal CI events; version tags also build and sign a release APK.
+- Release publication requires owner-managed GitHub Actions secrets described in `docs/release-signing.md`. No signing key or token is committed to source.
+- The updater now checks repository access through the GitHub repository endpoint, not a README file. Temporary Keystore/provider failures no longer delete the saved token.
+- App labels in translated resource folders fall back to the Dinozaki defaults.
+- The wide-player 420 dp rule is a pure function with unit tests.
+- Existing dependency versions were moved into `gradle/libs.versions.toml`; Dependabot checks Gradle and GitHub Actions weekly. Version upgrades remain a separate tested change.
+- Attribution and bundled third-party license references are documented in `NOTICE`.
+
+Before a one-time reinstall signed with the new stable release key, export a Dinozaki settings backup from the app and verify that the backup file is accessible. Do not uninstall the existing build until a matching signed APK is ready.
 # Dinozaki — private development notes
 
 This repository contains a private personal-use derivative based on the Dynamic Island source project.
@@ -9,7 +24,7 @@ This repository contains a private personal-use derivative based on the Dynamic 
 - The camera-side upright-card layout is enabled in landscape across expansion styles.
 - Android application ID changed to `com.dinozaki.island`, so Dinozaki can be installed separately from the original app.
 - App, accessibility, and Quick Settings labels changed to Dinozaki.
-- Version set to `1.7.4-dinozaki.4` (versionCode 57).
+- Current app version is `1.7.4-dinozaki.6` (versionCode 59).
 
 ## Build a test APK on GitHub
 
@@ -56,7 +71,7 @@ Product direction selected: **Hybrid visual style**, **complete feature developm
 
 Keep this repository private. Do not publish or redistribute the upstream-derived app or APK.
 
-## Private Dinozaki update checker — version 1.7.4-dinozaki.5
+## Private Dinozaki update checker — version 1.7.4-dinozaki.6
 
 ### Existing update flow
 - The original About screen's update checker now targets `Kyotaah/priv-dinozaki`.
@@ -75,9 +90,9 @@ Keep this repository private. Do not publish or redistribute the upstream-derive
 
 ### Publish a release for the checker
 - The checker reads **GitHub Releases**, not Actions artifacts. Publish a release in this private repository and attach the APK as `Dinozaki.apk`.
-- The release tag must match the APK's `versionName`, with a leading `v` (for example `v1.7.4-dinozaki.5`).
+- The release tag must match the APK's `versionName`, with a leading `v` (for example `v1.7.4-dinozaki.6`).
 - The APK must use the same signing certificate as the currently installed Dinozaki build. A mismatched signature is rejected before installation.
-- The Actions workflows remain CI builds; they do not automatically publish releases.
+- The unified Dinozaki workflow runs tests and lint on pushes and pull requests. A `v*` tag builds a release, signs it with the repository's stable signing secrets, and publishes the exact `Dinozaki.apk` asset expected by the updater.
 
 ### Signing / existing test installation
 GitHub Actions debug APKs are suitable for testing but may not have a persistent signing key across separate runners. To use the in-app updater, the release APK must be signed with the same stable certificate as the installed app. Switching from a differently signed test APK requires a one-time uninstall/reinstall, which removes local settings. Do not uninstall until a matching signed build is ready.
