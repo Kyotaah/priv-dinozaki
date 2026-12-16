@@ -21,6 +21,13 @@ internal class LyricWordSweepTrack(
     private val lineStartMs: Long,
     private val lineEndMs: Long,
 ) {
+    private data class RawRange(
+        val start: Int,
+        val end: Int,
+        val startMs: Long,
+        val nativeEndMs: Long?,
+    )
+
     private data class Range(
         val start: Int,
         val end: Int,
@@ -29,27 +36,53 @@ internal class LyricWordSweepTrack(
     )
 
     private val textLength = text.length
-    private val ranges: List<Range> = buildList(words.size) {
-        var searchFrom = 0
-        words.forEachIndexed { index, word ->
-            val token = word.text.trim()
-            if (token.isEmpty()) return@forEachIndexed
-            val at = text.indexOf(token, searchFrom)
-            if (at < 0) return@forEachIndexed
-            val nextStart = words.getOrNull(index + 1)?.timeMs
-            val nativeEnd = word.endTimeMs.takeIf { it > word.timeMs }
-            val inferredEnd = nextStart?.takeIf { it > word.timeMs }
-                ?: lineEndMs.takeIf { it > word.timeMs }
-            val endMs = (nativeEnd ?: inferredEnd ?: (word.timeMs + 1L))
-                .coerceAtLeast(word.timeMs + 1L)
+    private val ranges: List<Range> = run {
+        val rawRanges = buildList(words.size) {
+            var searchFrom = 0
+            words.forEach { word ->
+                val token = word.text.trim()
+                if (token.isEmpty()) return@forEach
+                val at = text.indexOf(token, searchFrom)
+                if (at < 0) return@forEach
+                val after = (at + token.length).coerceAtMost(text.length)
+                searchFrom = after
+                add(
+                    RawRange(
+                        start = at,
+                        end = after,
+                        startMs = word.timeMs,
+                        nativeEndMs = word.endTimeMs.takeIf { it > word.timeMs },
+                    )
+                )
+            }
+        }
 
-            // Keep visual ranges on glyphs only. Mochy allocates separator time in
-            // headOffset(), so the text-space remains a real interval instead of being
-            // swallowed by a provider's trailing whitespace.
-            val after = (at + token.length).coerceAtMost(text.length)
-            searchFrom = after
+        // Some providers return tiny out-of-order word timestamps. Keep the text order
+        // authoritative and normalize the timing order once, rather than letting the
+        // draw loop jump to the end and then rewind when it reaches the late timestamp.
+        val starts = ArrayList<Long>(rawRanges.size)
+        rawRanges.forEach { raw ->
+            val previous = starts.lastOrNull()
+            starts += if (previous == null) raw.startMs else maxOf(raw.startMs, previous)
+        }
 
-            add(Range(at, after, word.timeMs, endMs))
+        rawRanges.mapIndexed { index, raw ->
+            val startMs = starts[index]
+            val nextStartMs = starts.getOrNull(index + 1)
+            val fallbackEndMs = nextStartMs?.takeIf { it > startMs }
+                ?: lineEndMs.takeIf { it > startMs }
+                ?: (startMs + 1L)
+            val sourceEnd = raw.nativeEndMs ?: fallbackEndMs
+            // A word cannot run past the next word's start: otherwise overlapping native
+            // ranges can make the cursor switch between two different text offsets.
+            val boundedEnd = nextStartMs?.takeIf { it > startMs }?.let { minOf(sourceEnd, it) }
+                ?: sourceEnd
+            Range(
+                start = raw.start,
+                end = raw.end,
+                startMs = startMs,
+                endMs = boundedEnd.coerceAtLeast(startMs + 1L),
+            )
         }
     }
 
@@ -61,7 +94,11 @@ internal class LyricWordSweepTrack(
 
         for (index in ranges.indices) {
             val current = ranges[index]
-            if (positionMs < current.startMs) break
+            if (positionMs < current.startMs) {
+                // Defensive fallback for malformed provider timing: never jump to the
+                // last glyph merely because a later word starts after this sample.
+                return ranges.getOrNull(index - 1)?.end?.toFloat() ?: 0f
+            }
 
             if (positionMs >= current.endMs) {
                 val following = ranges.getOrNull(index + 1)
