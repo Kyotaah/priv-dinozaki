@@ -534,14 +534,13 @@ private fun KaraokeLine(lyrics: Lyrics, pos: Long, s: IslandSettings, playing: B
                 fadeIn(tween(0)) togetherWith fadeOut(tween(0))
             } else {
                 (slideInVertically(tween(duration)) { it / 4 } + fadeIn(tween(duration))) togetherWith
-                    (slideOutVertically(tween(duration)) { -it / 4 } + fadeOut(tween(180)))
+                    (slideOutVertically(tween(duration)) { -it / 4 } + fadeOut(tween(duration)))
             }
             transition.using(SizeTransform { _, _ -> tween(duration) })
         },
         label = "lyrics",
     ) { line ->
-        SmoothKaraokeText(line.text, pos, line.startMs, line.endMs, playing,
-            current = line.key == lyrics.key && line.index == index, settings = s, words = line.words)
+        SmoothKaraokeText(line.text, pos, line.startMs, line.endMs, settings = s, words = line.words)
     }
 }
 
