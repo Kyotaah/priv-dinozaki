@@ -135,7 +135,7 @@ fun SizeScreen(onBack: () -> Unit) {
             SectionHeader(tr("Высота при активности", "Activity height"))
             Group {
                 GroupSlider(Pos.Single, Icons.Rounded.Height, tr("Добавочная высота", "Extra activity height"),
-                    s.activeExtra.toFloat(), 0f..20f, "undefined dp", color = Tile.Indigo) { v ->
+                    s.activeExtra.toFloat(), 0f..20f, s.activeExtra.toString() + " dp", color = Tile.Indigo) { v ->
                     set { copy(activeExtra = v.toInt().coerceIn(0, 20)) }
                 }
             }
