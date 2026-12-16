@@ -186,9 +186,9 @@ enum class LockScreenMode(private val ru: String, private val en: String) {
 @Serializable
 enum class LandscapeMode(private val ru: String, private val en: String, private val hintRu: String, private val hintEn: String) {
     HIDE("Скрывать", "Hide", "Не мешает играм и видео", "Stays out of games and videos"),
-    CAMERA("Повернуть весь остров", "Rotate the whole island",
-        "Поворачивает капсулу, активность, уведомления и раскрытые карточки к краю с камерой",
-        "Rotates the pill, activity, notifications and expanded cards together toward the camera edge"),
+    CAMERA("У камеры", "At the camera",
+        "Остров остаётся над камерой, как на iPhone: повёрнут вместе с телефоном и не уезжает",
+        "The island stays over the camera, like on iPhone: it rotates with the phone and stays in place"),
     TOP("Сверху по центру", "Top center", "Посередине верхнего края экрана без поворота", "At the top center without rotating"),
     ;
 
