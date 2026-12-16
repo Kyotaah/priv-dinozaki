@@ -457,10 +457,10 @@ class IslandService : AccessibilityService() {
     }
 
     private fun scheduleBackdrop() {
-        if (backdropClosed || (backdrop == null && (!SettingsRepo.current.usesBackdropBlur || Build.VERSION.SDK_INT < 31))) return
         val s = SettingsRepo.current
+        if (backdropClosed || (backdrop == null && (!s.hasBackdropGlass || Build.VERSION.SDK_INT < 31))) return
         if (!s.enabled || !visible || !IslandBus.screenOn.value || IslandBus.locked.value ||
-            IslandBus.powerSave.value || s.reduceEffects || !s.usesBackdropBlur) {
+            IslandBus.powerSave.value || s.reduceEffects || !s.hasBackdropGlass) {
             backdrop?.hide(); bubbleBackdrop?.hide()
         }
         if (backdropPending) return
@@ -472,29 +472,33 @@ class IslandService : AccessibilityService() {
 
     private fun updateBackdrop() {
         val s = SettingsRepo.current
-        val allowed = backdropAllowed(s.usesBackdropBlur, s.enabled, visible && display?.alpha == 1f,
-            IslandBus.screenOn.value, IslandBus.locked.value, IslandBus.powerSave.value, s.reduceEffects, backdropGeometry?.usable == true)
+        val geometry = backdropGeometry
+        val cardGlass = geometry != null && s.usesBackdropBlur(geometry.card)
+        val pillGlass = !IslandBus.expanded.value && s.usesBackdropBlur(false)
+        val anyGlass = cardGlass || pillGlass
+        val allowed = backdropAllowed(anyGlass, s.enabled, visible && display?.alpha == 1f,
+            IslandBus.screenOn.value, IslandBus.locked.value, IslandBus.powerSave.value, s.reduceEffects, geometry?.usable == true)
         if (!allowed || Build.VERSION.SDK_INT < 31) {
             backdrop?.hide(); bubbleBackdrop?.hide()
-            if (!s.usesBackdropBlur) {
+            if (!s.hasBackdropGlass) {
                 backdrop?.close(); backdrop = null
                 bubbleBackdrop?.close(); bubbleBackdrop = null
             }
             return
         }
         val view = display ?: return
-        val geometry = backdropGeometry
-        if (geometry != null && backdropTransmits(s, geometry.card) && !body.isEmpty && !geometry.area.isEmpty) {
+        if (geometry != null && s.usesBackdropBlur(geometry.card) &&
+            backdropTransmits(s, geometry.card) && !body.isEmpty && !geometry.area.isEmpty) {
             val layer = backdrop ?: IslandBackdropBlur(this, view).also { backdrop = it }
             layer.update(android.graphics.Rect(ceil(geometry.area.left).toInt(), ceil(geometry.area.top).toInt(),
                 floor(geometry.area.right).toInt(), floor(geometry.area.bottom).toInt()), geometry.bottomRadius, true,
-                geometry.topRadius, strengthPercent = s.glassBlurStrength)
+                geometry.topRadius, strengthPercent = s.glassBlurStrengthFor(geometry.card))
         } else backdrop?.hide()
-        if (!IslandBus.expanded.value && !bubble.isEmpty && backdropTransmits(s, card = false)) {
+        if (!IslandBus.expanded.value && !bubble.isEmpty && s.usesBackdropBlur(false) && backdropTransmits(s, card = false)) {
             val layer = bubbleBackdrop ?: IslandBackdropBlur(this, view).also { bubbleBackdrop = it }
             layer.update(android.graphics.Rect(floor(bubble.left).toInt(), floor(bubble.top).toInt(),
                 ceil(bubble.right).toInt(), ceil(bubble.bottom).toInt()), minOf(bubble.width, bubble.height)/2f, true,
-                strengthPercent = s.glassBlurStrength)
+                strengthPercent = s.glassBlurStrengthFor(false))
         } else bubbleBackdrop?.hide()
     }
 
