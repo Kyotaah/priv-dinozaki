@@ -309,8 +309,8 @@ data class IslandSettings(
     val notch: Boolean = false,
     /** Свободное место над камерой посередине капсулы, куда не заходит содержимое */
     val cameraGap: Int = 34,
-    /** Насколько капсула с активностью (музыка, таймер, зарядка) толще пустой */
-    val activeExtra: Int = 6,
+    /** Legacy saved value retained for backup compatibility; capsule height now follows heightDp in every state. */
+    val activeExtra: Int = 0,
     /** На сколько свёрнутая капсула с активностью (навигатор, фонарик, музыка) шире спокойной; 0 — такая же */
     val activeWidth: Int = 40,
     // Нет в старых настройках → 1, тогда размеры переносятся на новые
