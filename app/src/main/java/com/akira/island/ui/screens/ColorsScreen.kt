@@ -50,6 +50,14 @@ fun ColorsScreen(onBack: () -> Unit) {
     Page(tr("Цвет и рамка", "Color and border"), onBack, preview = {
         SettingsPreview(card, scene, onScene = { scene = it }, onCardChange = { card = it })
     }) {
+        SectionHeader(tr("Тема приложения Dinozaki", "Dinozaki app theme"))
+        SettingsHint(tr(
+            "Меняет оформление самого приложения. Цвет пилюли и карточек настраивается отдельно ниже.",
+            "Changes the app interface itself. Pill and expanded-card colors remain independent below.",
+        ))
+        ChoiceStrip(UiThemePreset.entries, s.uiTheme, { it.title }) { theme ->
+            SettingsRepo.update { copy(uiTheme = theme) }
+        }
         SurfaceSettings(s, card)
         AmoledAppearanceSettings(s, card)
         BorderSettings(s, card)
