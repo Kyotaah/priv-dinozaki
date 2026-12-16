@@ -57,15 +57,17 @@ fun FaceSettings(enabled: Boolean, onEnabled: (Boolean) -> Unit) {
             "Shizuku is connected, but the system event stream is unavailable.")
         runtime == FaceAvailability.WAITING_FOR_EVENTS -> tr("Источник подключён. Погасите экран и разблокируйте телефон лицом, чтобы проверить совместимость.",
             "Source connected. Turn off the screen and unlock with your face to check compatibility.")
+        runtime == FaceAvailability.EVENTS_NOT_DETECTED -> tr("Совместимое событие Face Unlock не обнаружено. Некоторые сборки XOS используют другой формат системных событий; анимация останется выключенной, пока разблокировка не подтверждена.",
+            "No compatible face-unlock event was detected. Some XOS builds use a different system event format; the success animation stays off unless the unlock can be verified.")
         else -> tr("Подключаем источник событий…", "Connecting to the event source…")
     }
     SectionHeader(tr("Распознавание лица", "Face recognition"))
     GroupToggle(Pos.Single,Icons.Rounded.Face,tr("Face ID · только лицо", "Face ID · face only"),
-        tr("Анимация при подтверждённой разблокировке лицом. Требуется Shizuku", "Animation for verified face unlock. Requires Shizuku"), enabled,color=Tile.Indigo) { onEnabled(it) }
+        tr("Анимация только после подтверждённой разблокировки лицом. XOS выполняет саму разблокировку; требуется Shizuku.", "Animation only after verified face unlock. XOS performs the actual unlock; Shizuku is required."), enabled,color=Tile.Indigo) { onEnabled(it) }
     SettingsHint(status)
     if (enabled) {
-        SettingsHint(tr("Shizuku подключается отдельно и обычно требует запуска после перезагрузки. При неизвестном способе входа эффект не показывается. Общая плашка «Разблокировка устройства» при этом режиме не используется.",
-            "Set up Shizuku separately; it usually needs restarting after a reboot. Unknown unlock methods show no effect. The general Device unlock banner is suppressed in this mode."))
+        SettingsHint(tr("Shizuku подключается отдельно и обычно требует запуска после перезагрузки. При неизвестном способе входа эффект не показывается. Общая плашка «Разблокировка устройства» при этом режиме не используется. Настройка не меняет системную блокировку и не исправляет сбой Face Unlock в прошивке XOS.",
+            "Set up Shizuku separately; it usually needs restarting after a reboot. Unknown unlock methods show no effect. This feature does not change the system lock screen or repair an XOS firmware face-unlock fault."))
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
             TextButton(onClick={
                 requestFailed=false
