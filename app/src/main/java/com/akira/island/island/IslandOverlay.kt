@@ -595,7 +595,9 @@ internal fun IslandRow(
         layout(width, maxOf(body.height + dy, bubble.height).coerceIn(constraints.minHeight, constraints.maxHeight)) {
             val placement = islandPlacement(width, body.width, compactWidth.intValue, bubble.width,
                 slot.value.roundToPx(), pad, offset, left)
-            bubble.place(placement.bubbleX, 0)
+            val bubbleY = if (rotation != 0 && !showExpanded)
+                ((body.height - bubble.height) / 2).coerceAtLeast(0) else 0
+            bubble.place(placement.bubbleX, bubbleY)
             body.place(placement.bodyX, dy)
         }
     }
@@ -860,7 +862,6 @@ internal fun IslandBody(
                 translationX = shake.value.dp.toPx()
                 transformOrigin = TransformOrigin(0.5f, 0f)
             }
-            .onGloballyPositioned { backdropCoordinates[0] = it; reportBackdrop() }
             .then(if (s.usesBackdropBlur(large) && !preview && onBackdropShape != null) Modifier.drawWithContent {
                 reportBackdrop()
                 drawContent()
@@ -1010,19 +1011,23 @@ internal fun IslandBody(
                 )
             }),
     ) {
-        // Draw the clipped shell separately so landscape content can counter-rotate beyond its outline
-        // without changing the pill's measured geometry.
-        Box(
-            Modifier.matchParentSize().then(
-                if (calibrating) Modifier.clip(shape).background(CalibrationRed).border(2.dp, Color.White, shape)
-                else Modifier.islandSurface(s, large, shape, accent,
-                    tilt = { previewTilt ?: tilt.value }, sheen = { sheen.value },
-                    artworkBackdrop = playerBackdrop, touchHighlight = playerHighlight, rotation = cardRotation),
-            ),
-        )
-        // Keep live updates such as track position in the same scene.
+        // The shell and its content have separate geometry in compact landscape:
+        // the shell keeps its portrait capsule size, while the hit area covers the
+        // counter-rotated horizontal contents as well.
         val widths = remember { HashMap<Frame, Int>() }
-        frames.AnimatedContent(
+        Layout(
+            content = {
+                Box(
+                    Modifier
+                        .onGloballyPositioned { backdropCoordinates[0] = it; reportBackdrop() }
+                        .then(
+                            if (calibrating) Modifier.clip(shape).background(CalibrationRed).border(2.dp, Color.White, shape)
+                            else Modifier.islandSurface(s, large, shape, accent,
+                                tilt = { previewTilt ?: tilt.value }, sheen = { sheen.value },
+                                artworkBackdrop = playerBackdrop, touchHighlight = playerHighlight, rotation = cardRotation),
+                        ),
+                )
+                frames.AnimatedContent(
             contentAlignment = Alignment.TopCenter,
             transitionSpec = {
                 val resizing = initialState.expanded != targetState.expanded
@@ -1041,6 +1046,21 @@ internal fun IslandBody(
                     if (softCard) softExpansionSpec(s, resizing) else islandSpec(s, settle = !targetState.expanded)
                 })
             },
+        ) { children, constraints ->
+            val content = children[1].measure(constraints)
+            val shell = children[0].measure(Constraints.fixed(content.width, content.height))
+            val landscapeCompact = rotation != 0 && !expanded
+            val hostWidth = constraints.constrainWidth(
+                if (landscapeCompact) maxOf(content.width, content.height) else content.width,
+            )
+            val hostHeight = constraints.constrainHeight(
+                if (landscapeCompact) maxOf(content.height, content.width) else content.height,
+            )
+            layout(hostWidth, hostHeight) {
+                shell.place((hostWidth - shell.width) / 2, (hostHeight - shell.height) / 2)
+                content.place((hostWidth - content.width) / 2, (hostHeight - content.height) / 2)
+            }
+        }
         ) { frame ->
             val act = sceneActivity(frame, scene, primary).withoutChargingWave(expanded)
             val reportWidth = if (frame == scene && !frame.expanded && onCompactWidth != null)
@@ -1090,6 +1110,22 @@ internal fun IslandBody(
                         CompactContent(act, s, expandedWidth, belowStatusBar)
                     }
                 }
+            }
+                )
+            },
+        ) { children, constraints ->
+            val content = children[1].measure(constraints)
+            val shell = children[0].measure(Constraints.fixed(content.width, content.height))
+            val landscapeCompact = rotation != 0 && !expanded
+            val hostWidth = constraints.constrainWidth(
+                if (landscapeCompact) maxOf(content.width, content.height) else content.width,
+            )
+            val hostHeight = constraints.constrainHeight(
+                if (landscapeCompact) maxOf(content.height, content.width) else content.height,
+            )
+            layout(hostWidth, hostHeight) {
+                shell.place((hostWidth - shell.width) / 2, (hostHeight - shell.height) / 2)
+                content.place((hostWidth - content.width) / 2, (hostHeight - content.height) / 2)
             }
         }
     }
