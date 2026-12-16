@@ -28,7 +28,7 @@ internal class FaceSession {
     }
     private val complete get() = accepted >= 0 && entry >= 0 && present >= 0
     private val firstEvidence get() = listOf(accepted, entry, present).filter { it >= 0 }.minOrNull()
-    private val firstEvidenceReceived get() = listOf(acceptedReceived, entryReceived, present).filter { it >= 0 }.minOrNull()
+    private val firstEvidenceReceived get() = acceptedReceived.takeIf { it >= 0 }
 
     fun lock(now: Long) {
         clear()
@@ -48,8 +48,10 @@ internal class FaceSession {
     fun signal(signal: FaceSignal, at: Long, now: Long) {
         if (began < 0 || at < began || at > now + 100) return
         if (signal == FaceSignal.OTHER_UNLOCK) {
-            // Even a competing method arriving after our initial result withdraws the effect.
-            blocked = true; accepted = -1; phase = FacePhase.WAITING_FOR_UNLOCK; expires = -1
+            // A competing method vetoes face attribution, but generic unlock feedback still works.
+            blocked = true; accepted = -1
+            phase = if (present >= 0) FacePhase.UNLOCKED else FacePhase.WAITING_FOR_UNLOCK
+            expires = if (present >= 0) expires.takeIf { it >= 0 } ?: (now + UNLOCKED_MS) else -1
             return
         }
         if (now - at > MAX_SIGNAL_AGE_MS || blocked || finished) return
@@ -70,6 +72,10 @@ internal class FaceSession {
             FaceSignal.NON_CREDENTIAL_ENTRY -> if (entry < 0) {
                 entry = at
                 entryReceived = now
+                if (accepted >= 0 && present >= 0) {
+                    phase = FacePhase.AUTHENTICATED
+                    expires = now + AUTHENTICATED_MS
+                }
             }
             FaceSignal.REJECTED -> {
                 accepted = -1; acceptedReceived = -1
@@ -85,13 +91,10 @@ internal class FaceSession {
     fun userPresent(now: Long, unlocked: Boolean) {
         if (began < 0 || now < began || finished || !unlocked) return
         if (present < 0) present = now
-        if (accepted < 0) {
-            // Without a trusted biometric source, report only that Android finished unlocking.
-            // This is deliberately not labelled as face authentication.
+        if (!complete) {
+            // Only the fully paired face + entry + presence path can claim face success.
             phase = FacePhase.UNLOCKED
             expires = now + UNLOCKED_MS
-        } else if (phase != FacePhase.SCANNING && phase != FacePhase.AUTHENTICATED) {
-            phase = FacePhase.HIDDEN
         }
         tick(now)
     }
@@ -115,12 +118,26 @@ internal class FaceSession {
         if (finished) return
         if (complete) {
             if (maxOf(accepted, entry, present) - minOf(accepted, entry, present) > PAIR_MS) {
-                blocked = true; phase = FacePhase.WAITING_FOR_UNLOCK; expires = -1
+                blocked = true
+                if (present >= 0) {
+                    phase = FacePhase.UNLOCKED
+                    if (expires < 0) expires = now + UNLOCKED_MS
+                } else {
+                    phase = FacePhase.WAITING_FOR_UNLOCK
+                    expires = -1
+                }
             } else if (now >= maxOf(acceptedReceived, entryReceived, present) + SETTLE_MS) {
                 phase = FacePhase.SUCCESS; expires = now + 1_200; finished = true
             }
         } else if (firstEvidenceReceived?.let { now >= it + PAIR_MS } == true) {
-            blocked = true; phase = FacePhase.WAITING_FOR_UNLOCK; expires = -1
+            blocked = true
+            if (present >= 0) {
+                phase = FacePhase.UNLOCKED
+                if (expires < 0) expires = now + UNLOCKED_MS
+            } else {
+                phase = FacePhase.WAITING_FOR_UNLOCK
+                expires = -1
+            }
         }
     }
 
