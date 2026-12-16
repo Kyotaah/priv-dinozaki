@@ -138,7 +138,18 @@ class FaceUnlockController(private val context: Context, parent: CoroutineScope)
                         eventTimeout = null
                         FaceUnlockState.availability.value = FaceAvailability.EVENTS_SEEN
                     }
-                    session.signal(signal, elapsedMillis, SystemClock.elapsedRealtime()); publish()
+                    val now = SystemClock.elapsedRealtime()
+                    // Recover a missed SCREEN_OFF/SCREEN_ON boundary from the exact, pinned
+                    // FaceUnlockViewBase scan-start event. This lets the scanner animation appear
+                    // at scan start without weakening the later authentication/unlock proof checks.
+                    if (signal == FaceSignal.START) {
+                        wake.beginFromTrustedScan(
+                            enabled = SettingsRepo.current.faceUnlockOnly && SettingsRepo.current.enabled,
+                            at = elapsedMillis,
+                            now = now,
+                        )
+                    }
+                    session.signal(signal, elapsedMillis, now); publish()
                 }
             }
             override fun onSourceState(state: Int) {
