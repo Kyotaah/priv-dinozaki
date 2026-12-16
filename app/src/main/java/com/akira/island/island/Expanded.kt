@@ -370,7 +370,10 @@ private fun MediaExpanded(m: MediaInfo, s: IslandSettings, lyrics: Lyrics?, batt
 /** Lyrics use display-frame timing; the seek bar keeps its lighter independent clock. */
 @Composable
 private fun MediaTimeline(m: MediaInfo, s: IslandSettings, lyrics: Lyrics?, secondaryText: Color) {
-    val lyricClock = rememberPlaybackFrameClock(m.playing)
+    val hasSyncedLyrics = s.lyricsEnabled && lyrics?.let {
+        it.key == m.key && it.synced && it.lines.isNotEmpty()
+    } == true
+    val lyricClock = rememberPlaybackFrameClock(m.playing && hasSyncedLyrics)
     val seekClock = rememberNowState(33, active = m.playing)
     MediaLyrics(m, s, lyrics, lyricClock)
     if (m.durationMs > 0) MediaSeek(m, seekClock, secondaryText, s)
