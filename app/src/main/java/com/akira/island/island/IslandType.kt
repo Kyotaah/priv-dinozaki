@@ -132,9 +132,10 @@ fun Scaled(percent: Int, content: @Composable () -> Unit) {
 }
 
 /**
- * Остров «У камеры» в альбомной ориентации: всё внутри раскладывается как в портрете (ширина — вдоль края
- * с камерой) и поворачивается на [degrees] (−90 — камера слева, 90 — справа). Касания и границы для окна
- * касаний Compose пересчитывает с поворотом сам.
+ * Full-scene landscape transform: the pill, message cards, activity content, expanded cards and secondary
+ * activity bubble are measured in portrait coordinates and rotated together toward the camera edge.
+ * −90 means the camera is on the left; 90 means it is on the right. Compose maps touch and bounds through
+ * the same layer transform, so content and its interaction geometry stay aligned.
  */
 @Composable
 fun Rotated(degrees: Int, content: @Composable () -> Unit) {
