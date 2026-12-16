@@ -485,6 +485,7 @@ internal object MochyLyricsProviders {
         var pending = StringBuilder()
         val words = ArrayList<LyricWord>()
         var spanStart = -1L
+        var spanEnd = -1L
         var spanText: StringBuilder? = null
         var event = parser.eventType
         while (event != XmlPullParser.END_DOCUMENT) {
@@ -495,6 +496,7 @@ internal object MochyLyricsProviders {
                         prefix = StringBuilder()
                         pending = StringBuilder()
                         words.clear()
+                        spanEnd = -1L
                         spanText = null
                     }
                     "span" -> if (lineStart >= 0L) {
@@ -506,6 +508,7 @@ internal object MochyLyricsProviders {
                             pending = StringBuilder()
                         }
                         spanStart = parseTtmlTime(attribute(parser, "begin"))
+                        spanEnd = parseTtmlTime(attribute(parser, "end"))
                         spanText = StringBuilder()
                     }
                 }
@@ -517,7 +520,11 @@ internal object MochyLyricsProviders {
                 XmlPullParser.END_TAG -> when (parser.name.substringAfter(':')) {
                     "span" -> {
                         val value = spanText?.toString().orEmpty()
-                        if (value.isNotBlank() && spanStart >= 0L) words += LyricWord(spanStart, value)
+                        if (value.isNotBlank() && spanStart >= 0L) {
+                            words += LyricWord(spanStart, value, spanEnd)
+                        }
+                        spanStart = -1L
+                        spanEnd = -1L
                         spanText = null
                     }
                     "p" -> {
