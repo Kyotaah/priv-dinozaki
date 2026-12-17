@@ -20,9 +20,11 @@ import androidx.compose.ui.platform.LocalDensity
 import com.akira.island.core.IslandBus
 import com.akira.island.core.Lyrics
 import com.akira.island.data.SettingsRepo
+import com.akira.island.lyrics.ConstellationArea
 import com.akira.island.lyrics.FLIGHT_MS
 import com.akira.island.lyrics.Star
 import com.akira.island.lyrics.constellationAlpha
+import com.akira.island.lyrics.constellationArea
 import com.akira.island.lyrics.constellationStars
 import kotlin.math.PI
 import kotlin.math.cos
@@ -42,10 +44,11 @@ internal fun ConstellationOverlay() {
     val locked by IslandBus.locked.collectAsState()
     val powerSave by IslandBus.powerSave.collectAsState()
     val origin by IslandBus.bodyCenter.collectAsState()
+    val islandVisible by IslandBus.overlayVisible.collectAsState()
 
     val m = media ?: return
     val l: Lyrics = lyrics?.takeIf { it.key == m.key && it.synced && it.lines.isNotEmpty() } ?: return
-    if (!s.lyricsConstellation || s.reduceEffects || powerSave || locked || !screenOn || !m.playing) return
+    if (!islandVisible || !s.lyricsConstellation || s.reduceEffects || powerSave || locked || !screenOn || !m.playing) return
 
     val position = rememberPlaybackTimeline(m, active = true)
     val offset = s.lyricsOffsetMs
@@ -78,11 +81,10 @@ internal fun ConstellationOverlay() {
 
     Canvas(Modifier.fillMaxSize()) {
         val pos = position.value + offset
-        val from = origin ?: Offset(size.width / 2f, 24f * dp)
-        val top = from.y + 52f * dp
-        val area = Offset(size.width, size.height * 0.30f)
+        // Recomputed from the live canvas size, so rotating the phone re-lays the constellation at once.
+        val area = constellationArea(size.width, size.height, origin?.x, origin?.y, dp)
         groups.forEach { (stars, nextMs, _) ->
-            drawConstellation(stars, pos, nextMs, from, top, area, tint, strength, textPaint, dp)
+            drawConstellation(stars, pos, nextMs, area, tint, strength, textPaint, dp)
         }
     }
 }
@@ -90,12 +92,13 @@ internal fun ConstellationOverlay() {
 private fun easeOutCubic(t: Float): Float = 1f - (1f - t).pow(3)
 
 private fun DrawScope.drawConstellation(
-    stars: List<Star>, pos: Long, nextMs: Long, from: Offset, top: Float, area: Offset,
+    stars: List<Star>, pos: Long, nextMs: Long, area: ConstellationArea,
     tint: Color, strength: Float, textPaint: Paint, dp: Float,
 ) {
     val alpha = constellationAlpha(pos, stars.last().timeMs, nextMs) * strength
     if (alpha <= 0.01f) return
-    val base = stars.map { Offset(it.x * area.x, top + it.y * area.y) }
+    val from = Offset(area.originX, area.originY)
+    val base = stars.map { Offset(area.left + it.x * area.width, area.top + it.y * area.height) }
     // Quick phrases fly out quickly; a word after a long rest takes its time.
     val flights = stars.mapIndexed { i, st ->
         if (i == 0) FLIGHT_MS.toFloat() else (st.timeMs - stars[i - 1].timeMs).toFloat().coerceIn(320f, FLIGHT_MS.toFloat())

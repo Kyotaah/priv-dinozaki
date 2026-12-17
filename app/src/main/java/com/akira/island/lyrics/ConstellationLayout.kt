@@ -77,3 +77,44 @@ internal fun constellationAlpha(positionMs: Long, lastStarMs: Long, nextLineMs: 
 internal const val FLIGHT_MS = 700L
 internal const val HOLD_MS = 2_200L
 internal const val FADE_MS = 900L
+
+/** Where stars leave from and the screen rectangle they settle in, in pixels. */
+internal data class ConstellationArea(
+    val originX: Float, val originY: Float,
+    val left: Float, val top: Float, val width: Float, val height: Float,
+)
+
+/**
+ * Works for portrait, landscape with the island at the top, and landscape with the island on the
+ * camera's side edge: the constellation always opens away from the nearest screen edge. [cx]/[cy] is
+ * the island centre in screen pixels, or null while it is hidden.
+ */
+internal fun constellationArea(w: Float, h: Float, cx: Float?, cy: Float?, dp: Float): ConstellationArea {
+    val x = (cx ?: (w / 2f)).coerceIn(0f, w)
+    val y = (cy ?: (24f * dp)).coerceIn(0f, h)
+    val margin = 52f * dp
+    val minWidth = 120f * dp
+    val minHeight = 60f * dp
+    val dTop = y
+    val dLeft = x
+    val dRight = w - x
+    val dBottom = h - y
+    val nearest = minOf(dTop, dLeft, dRight, dBottom)
+    return when {
+        nearest == dTop || nearest == dBottom -> {
+            val depth = (h * (if (w > h) 0.42f else 0.30f)).coerceAtLeast(minHeight)
+            val top = if (nearest == dTop) y + margin else (y - margin - depth)
+            val clamped = top.coerceIn(8f * dp, (h - depth - 8f * dp).coerceAtLeast(8f * dp))
+            ConstellationArea(x, y, 0f, clamped, w, depth.coerceAtMost(h - clamped))
+        }
+        nearest == dLeft -> {
+            val left = (x + margin).coerceAtMost(w - minWidth)
+            ConstellationArea(x, y, left, h * 0.1f, (w * 0.92f - left).coerceAtLeast(minWidth), h * 0.8f)
+        }
+        else -> {
+            val right = (x - margin).coerceAtLeast(minWidth)
+            val left = w * 0.08f
+            ConstellationArea(x, y, left, h * 0.1f, (right - left).coerceAtLeast(minWidth), h * 0.8f)
+        }
+    }
+}

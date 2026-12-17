@@ -52,4 +52,23 @@ class ConstellationLayoutTest {
         assertEquals(0f, constellationAlpha(1_900 + FLIGHT_MS + HOLD_MS + FADE_MS, 1_900, 60_000), 0f)
         assertEquals(0f, constellationAlpha(5_000 + FADE_MS, 1_900, 5_000), 0f)
     }
+
+    @Test fun portraitOpensBelowTheIsland() {
+        val a = constellationArea(1080f, 2400f, 540f, 60f, 3f)
+        assertTrue(a.top > 60f && a.width == 1080f && a.top + a.height <= 2400f)
+    }
+
+    @Test fun landscapeSideCameraOpensAwayFromTheEdge() {
+        val left = constellationArea(2400f, 1080f, 40f, 540f, 3f)
+        assertTrue(left.left > 40f && left.left + left.width <= 2400f)
+        val right = constellationArea(2400f, 1080f, 2360f, 540f, 3f)
+        assertTrue(right.left + right.width < 2360f && right.left >= 0f)
+    }
+
+    @Test fun landscapeTopStaysShortAndHiddenIslandFallsBackToTopCentre() {
+        val top = constellationArea(2400f, 1080f, 1200f, 50f, 3f)
+        assertTrue(top.top > 50f && top.height < 1080f * 0.5f)
+        val hidden = constellationArea(1080f, 2400f, null, null, 3f)
+        assertEquals(540f, hidden.originX, 0f)
+    }
 }
