@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.dp
 import com.akira.island.core.IslandBus
 import com.akira.island.core.tr
 import com.akira.island.data.ExpandStyle
@@ -108,7 +109,7 @@ fun ActivityManagerScreen(onBack: () -> Unit) {
             "Choose what takes the main capsule and customize the expansion animation for each activity type.",
         ),
     ) {
-        SectionHeader(tr("Главная активность", "Main activity"), topSpace = 0)
+        SectionHeader(tr("Главная активность", "Main activity"), topSpace = 0.dp)
         Group {
             GroupItem(
                 Pos.Single, Icons.Rounded.Tune,
