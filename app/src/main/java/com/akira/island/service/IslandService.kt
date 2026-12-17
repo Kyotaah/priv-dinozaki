@@ -55,6 +55,7 @@ import com.akira.island.data.shouldUpdateDeadlines
 import com.akira.island.island.Egg
 import com.akira.island.island.ISLAND_PAD_DP
 import com.akira.island.island.IslandOverlay
+import com.akira.island.island.ConstellationOverlay
 import com.akira.island.island.IslandTheme
 import com.akira.island.island.IslandType
 import com.akira.island.island.Rotated
@@ -182,6 +183,40 @@ class IslandService : AccessibilityService() {
         gravity = Gravity.TOP or Gravity.START
         title = "DynamicIsland"
         cutoutAlways()
+    }
+
+    private var constellation: FrameLayout? = null
+    private val constellationParams = WindowManager.LayoutParams(
+        WindowManager.LayoutParams.MATCH_PARENT,
+        WindowManager.LayoutParams.MATCH_PARENT,
+        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+        PixelFormat.TRANSLUCENT,
+    ).apply {
+        gravity = Gravity.TOP or Gravity.START
+        title = "DynamicIslandConstellation"
+        cutoutAlways()
+    }
+
+    /** The constellation layer exists only while its setting is on, so it costs nothing otherwise. */
+    private fun setConstellation(on: Boolean) {
+        if (on == (constellation != null)) return
+        if (on) {
+            val compose = ComposeView(this).apply {
+                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+                setContent { IslandTheme { ConstellationOverlay() } }
+            }
+            val root = FrameLayout(this).apply { addView(compose) }
+            owner.attach(root)
+            runCatching { wm?.addView(root, constellationParams) }.onSuccess { constellation = root }
+        } else {
+            constellation?.let { runCatching { wm?.removeView(it) } }
+            constellation = null
+        }
     }
 
     private val touchParams = WindowManager.LayoutParams(
@@ -381,7 +416,15 @@ class IslandService : AccessibilityService() {
                         ) {
                             IslandOverlay(
                                 // До целых пикселей: доли пикселя в конце пружины не двигают окна
-                                onBodyBounds = { r -> val q = r.snapped(); if (q != body) { body = q; onBoundsChanged() } },
+                                onBodyBounds = { r ->
+                                    val q = r.snapped()
+                                    if (q != body) {
+                                        body = q
+                                        IslandBus.bodyCenter.value = if (q == Rect.Zero) null
+                                            else androidx.compose.ui.geometry.Offset(q.center.x + displayParams.x, q.center.y + displayParams.y)
+                                        onBoundsChanged()
+                                    }
+                                },
                                 onBubbleBounds = { r -> val q = r.snapped(); if (q != bubble) { bubble = q; onBoundsChanged() } },
                                 onIdleNetworkVisible = { NetworkRates.idleVisible.value = it },
                                 rotation = rotation,
@@ -430,6 +473,8 @@ class IslandService : AccessibilityService() {
         )
         placeDisplayWindow(initialSettings, initialPlacement)
         runCatching { wm?.addView(drawRoot, displayParams) }.onSuccess { display = drawRoot }
+
+        scope.launch { SettingsRepo.state.collect { setConstellation(it.lyricsConstellation) } }
 
         val touchRoot = TouchRoot(this, { display }, ::onOutsideTouch)
         runCatching { wm?.addView(touchRoot, touchParams) }.onSuccess { touch = touchRoot }
@@ -1034,6 +1079,7 @@ class IslandService : AccessibilityService() {
         ClockControl.reader = null
         alarmMonitor?.stop()
         scope.cancel()
+        setConstellation(false)
         touch?.let { runCatching { wm?.removeView(it) } }
         display?.let { runCatching { wm?.removeView(it) } }
         touch = null

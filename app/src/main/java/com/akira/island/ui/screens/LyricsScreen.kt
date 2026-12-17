@@ -28,10 +28,18 @@ fun LyricsScreen(onBack: () -> Unit) {
                 tr("Прокрутка длинных строк", "Scroll long lines"),
                 tr("Длинные строки караоке идут в одну строку", "Keep long karaoke lyrics on one scrolling line"),
                 s.lyricsScroll, color = Tile.Pink) { value -> SettingsRepo.update { copy(lyricsScroll = value) } }
-            if (s.lyricsEnabled) GroupSlider(Pos.Last, Icons.Rounded.LibraryMusic,
+            if (s.lyricsEnabled) GroupSlider(Pos.Middle, Icons.Rounded.LibraryMusic,
                 tr("Сдвиг текста", "Lyrics timing"), (s.lyricsOffsetMs / 50).toFloat(), -20f..20f,
                 offsetLabel(s.lyricsOffsetMs), steps = 39, color = Tile.Pink, reserveLabel = "+1000 ms",
             ) { v -> SettingsRepo.update { copy(lyricsOffsetMs = Math.round(v) * 50) } }
+            if (s.lyricsEnabled) GroupToggle(if (s.lyricsConstellation) Pos.Middle else Pos.Last, Icons.Rounded.LibraryMusic,
+                tr("Созвездия из слов", "Constellation lyrics"),
+                tr("Каждое слово вылетает из острова звездой и складывается в созвездие на экране", "Each sung word flies out of the island as a star and joins a constellation on screen"),
+                s.lyricsConstellation, color = Tile.Pink) { v -> SettingsRepo.update { copy(lyricsConstellation = v) } }
+            if (s.lyricsEnabled && s.lyricsConstellation) GroupSlider(Pos.Last, Icons.Rounded.LibraryMusic,
+                tr("Яркость созвездий", "Constellation strength"), (s.constellationStrength / 10).toFloat(), 1f..10f,
+                "${s.constellationStrength}%", steps = 8, color = Tile.Pink, reserveLabel = "100%",
+            ) { v -> SettingsRepo.update { copy(constellationStrength = Math.round(v) * 10) } }
         }
         SettingsHint(
             tr(

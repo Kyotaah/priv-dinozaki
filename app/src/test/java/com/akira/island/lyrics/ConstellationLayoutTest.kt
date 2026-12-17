@@ -1,0 +1,41 @@
+package com.akira.island.lyrics
+
+import com.akira.island.core.LyricLine
+import com.akira.island.core.LyricWord
+import org.junit.Assert.*
+import org.junit.Test
+
+class ConstellationLayoutTest {
+    private val tagged = LyricLine(1_000, "Dizem que", listOf(LyricWord(1_000, "Dizem "), LyricWord(1_900, "que")))
+
+    @Test fun usesRealWordClocks() {
+        val stars = constellationStars(tagged, 8_000)
+        assertEquals(listOf("Dizem", "que"), stars.map { it.text.trim() })
+        assertEquals(listOf(1_000L, 1_900L), stars.map { it.timeMs })
+    }
+
+    @Test fun untaggedLineSpreadsWordsInOrder() {
+        val stars = constellationStars(LyricLine(0, "one two three four"), 30_000)
+        assertEquals(4, stars.size)
+        assertTrue(stars.zipWithNext().all { (a, b) -> b.timeMs > a.timeMs && b.x > a.x })
+        assertTrue(stars.last().timeMs < 9_000) // never crawls across the instrumental gap
+    }
+
+    @Test fun longLinesAreCappedAndStayInsideTheArea() {
+        val text = (1..40).joinToString(" ") { "w$it" }
+        val stars = constellationStars(LyricLine(0, text), 60_000)
+        assertTrue(stars.size <= MAX_CONSTELLATION_STARS)
+        assertTrue(stars.all { it.x in 0f..1f && it.y in 0f..1f })
+    }
+
+    @Test fun layoutIsDeterministicAndBlankLinesAreEmpty() {
+        assertEquals(constellationStars(tagged, 8_000), constellationStars(tagged, 8_000))
+        assertTrue(constellationStars(LyricLine(0, "  "), 5_000).isEmpty())
+    }
+
+    @Test fun lineFadesAfterHoldOrNextLine() {
+        assertEquals(1f, constellationAlpha(2_000, 1_900, 60_000), 0f)
+        assertEquals(0f, constellationAlpha(1_900 + FLIGHT_MS + HOLD_MS + FADE_MS, 1_900, 60_000), 0f)
+        assertEquals(0f, constellationAlpha(5_000 + FADE_MS, 1_900, 5_000), 0f)
+    }
+}

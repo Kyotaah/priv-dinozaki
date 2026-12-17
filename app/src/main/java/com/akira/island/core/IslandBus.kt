@@ -33,6 +33,8 @@ object IslandBus {
     val media = MutableStateFlow<MediaInfo?>(null)
     internal val overlayVisible = MutableStateFlow(false)
     val lyrics = MutableStateFlow<Lyrics?>(null)
+    /** Island body centre in screen pixels (null while hidden); constellation stars leave from here. */
+    val bodyCenter = MutableStateFlow<androidx.compose.ui.geometry.Offset?>(null)
     /** Как идёт поиск текста для трека с ключом first */
     val lyricsStatus = MutableStateFlow<Pair<String, LyricsStatus>?>(null)
     val progress = MutableStateFlow<Map<String, ProgressInfo>>(emptyMap())

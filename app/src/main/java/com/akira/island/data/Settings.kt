@@ -450,6 +450,9 @@ data class IslandSettings(
     val lyricsScroll: Boolean = false,
     /** Lyrics-only shift in ms against the player clock; positive shows words earlier. */
     val lyricsOffsetMs: Int = 0,
+    /** Each sung word flies out of the island as a star and joins a constellation on screen. */
+    val lyricsConstellation: Boolean = false,
+    val constellationStrength: Int = 70,
 
     // Поведение
     val hideIdle: Boolean = false,
