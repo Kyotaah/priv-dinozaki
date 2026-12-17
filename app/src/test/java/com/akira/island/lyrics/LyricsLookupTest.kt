@@ -3,7 +3,11 @@ package com.akira.island.lyrics
 import com.akira.island.core.LyricLine
 import com.akira.island.core.LyricWord
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -48,14 +52,14 @@ class LyricsLookupTest {
         }
         val first = AtomicReference<FoundLyrics?>(null)
         val started = System.nanoTime()
-        val job = kotlinx.coroutines.async(kotlinx.coroutines.Dispatchers.Default) {
+        val job = async(Dispatchers.Default) {
             LyricsRepo.find(TITLE, ARTIST, ALBUM, 193_000, onCandidate = { candidate ->
                 first.compareAndSet(null, candidate)
             })
         }
         try {
-            kotlinx.coroutines.withTimeout(1_000) {
-                while (first.get() == null) kotlinx.coroutines.delay(10)
+            withTimeout(1_000) {
+                while (first.get() == null) delay(10)
             }
             assertTrue("A verified source should be rendered while slower fallbacks are still running",
                 (System.nanoTime() - started) / 1_000_000 < 1_000)
