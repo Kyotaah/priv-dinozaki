@@ -191,7 +191,7 @@ fun rememberPlaybackFrameClock(active: Boolean): State<Long> {
  * transition, pause/resume, or a stale frame loop) are applied immediately.
  */
 @Composable
-fun rememberSmoothedPlaybackPosition(media: MediaInfo, active: Boolean): State<Long> {
+fun rememberPlaybackTimeline(media: MediaInfo, active: Boolean): State<Long> {
     val latestMedia = rememberUpdatedState(media)
     val position = remember(media.key) {
         mutableLongStateOf(media.positionAt(SystemClock.elapsedRealtime()))
@@ -230,6 +230,25 @@ fun rememberSmoothedPlaybackPosition(media: MediaInfo, active: Boolean): State<L
         }
     }
     return position
+}
+
+/**
+ * Low-frequency text labels sample the same smoothed playback timeline used by lyrics and beat effects.
+ * The seek bar itself still reads the frame-synchronous state directly from its draw phase.
+ */
+@Composable
+fun rememberPlaybackLabelPosition(mediaKey: String, position: State<Long>, active: Boolean): State<Long> {
+    val latestPosition = rememberUpdatedState(position)
+    val label = remember(mediaKey) { mutableLongStateOf(position.value) }
+    LaunchedEffect(mediaKey, active) {
+        while (true) {
+            if (active && !IslandBus.screenOn.value) IslandBus.screenOn.first { it }
+            label.longValue = latestPosition.value.value
+            if (!active) break
+            delay(250L)
+        }
+    }
+    return label
 }
 
 /**

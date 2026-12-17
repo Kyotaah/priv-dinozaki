@@ -150,12 +150,28 @@ import java.util.Date
 private val Dim = Color.White.copy(alpha = 0.55f)
 
 @Composable
-fun ExpandedContent(act: Act, s: IslandSettings, lyrics: Lyrics?, battery: BatteryInfo, width: Dp, sideCamera: Boolean = false) {
-    IslandTextTheme(s) { ExpandedContentBody(act, s, lyrics, battery, width, sideCamera) }
+fun ExpandedContent(
+    act: Act,
+    s: IslandSettings,
+    lyrics: Lyrics?,
+    battery: BatteryInfo,
+    width: Dp,
+    sideCamera: Boolean = false,
+    playbackPosition: State<Long>? = null,
+) {
+    IslandTextTheme(s) { ExpandedContentBody(act, s, lyrics, battery, width, sideCamera, playbackPosition) }
 }
 
 @Composable
-private fun ExpandedContentBody(act: Act, s: IslandSettings, lyrics: Lyrics?, battery: BatteryInfo, width: Dp, sideCamera: Boolean) {
+private fun ExpandedContentBody(
+    act: Act,
+    s: IslandSettings,
+    lyrics: Lyrics?,
+    battery: BatteryInfo,
+    width: Dp,
+    sideCamera: Boolean,
+    playbackPosition: State<Long>?,
+) {
     // Фонарик, как в iOS 18, — не широкая плашка, а высокая карточка с лучом
     if (act is Act.TorchA) {
         TorchCard(act.t, s)
@@ -168,7 +184,7 @@ private fun ExpandedContentBody(act: Act, s: IslandSettings, lyrics: Lyrics?, ba
         Scaled(s.contentScale) {
             when (act) {
                 is Act.HotspotA -> HotspotDetails(act.status)
-                is Act.MediaA -> MediaExpanded(act.m, s, lyrics, battery)
+                is Act.MediaA -> MediaExpanded(act.m, s, lyrics, battery, playbackPosition)
                 is Act.TimerA -> TimerExpanded(act.t, s)
                 is Act.StopwatchA -> StopwatchExpanded(act.w)
                 is Act.TorchA -> Unit
@@ -270,8 +286,15 @@ private fun ago(ms: Long): String {
  * заливается белым по мере пения; время по краям тонкой полосы и три кнопки посередине.
  */
 @Composable
-private fun MediaExpanded(m: MediaInfo, s: IslandSettings, lyrics: Lyrics?, battery: BatteryInfo) {
+private fun MediaExpanded(
+    m: MediaInfo,
+    s: IslandSettings,
+    lyrics: Lyrics?,
+    battery: BatteryInfo,
+    sharedPosition: State<Long>?,
+) {
     val context = LocalContext.current
+    val playbackPosition = sharedPosition ?: rememberPlaybackTimeline(m, active = m.playing)
     val secondaryText = if (s.playerGradient) Color.White.copy(alpha = 0.80f) else Tints.Gray
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         // Wide cards are used by landscape side-camera mode and large/foldable displays.
@@ -322,7 +345,7 @@ private fun MediaExpanded(m: MediaInfo, s: IslandSettings, lyrics: Lyrics?, batt
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         PlayerIndicator(m, s, Modifier.size(26.dp, 22.dp))
                     }
-                    MediaTimeline(m, s, lyrics, secondaryText)
+                    MediaTimeline(m, s, lyrics, secondaryText, playbackPosition)
                     Spacer(Modifier.height(4.dp))
                     MediaControls(m, s.playerGradient)
                 }
@@ -360,31 +383,34 @@ private fun MediaExpanded(m: MediaInfo, s: IslandSettings, lyrics: Lyrics?, batt
                         }
                     }
                 }
-                MediaTimeline(m, s, lyrics, secondaryText)
+                MediaTimeline(m, s, lyrics, secondaryText, playbackPosition)
                 MediaControls(m, s.playerGradient)
             }
         }
     }
 }
 
-/** Lyrics use display-frame timing; the seek bar keeps its lighter independent clock. */
+/** Lyrics and seek progress share the same frame-synchronous playback timeline. */
 @Composable
-private fun MediaTimeline(m: MediaInfo, s: IslandSettings, lyrics: Lyrics?, secondaryText: Color) {
-    val seekClock = rememberNowState(33, active = m.playing)
-    MediaLyrics(m, s, lyrics)
-    if (m.durationMs > 0) MediaSeek(m, seekClock, secondaryText, s)
+private fun MediaTimeline(
+    m: MediaInfo,
+    s: IslandSettings,
+    lyrics: Lyrics?,
+    secondaryText: Color,
+    playbackPosition: State<Long>,
+) {
+    MediaLyrics(m, s, lyrics, playbackPosition)
+    if (m.durationMs > 0) MediaSeek(m, playbackPosition, secondaryText, s)
 }
 
 @Composable
-private fun MediaLyrics(m: MediaInfo, s: IslandSettings, lyrics: Lyrics?) {
+private fun MediaLyrics(m: MediaInfo, s: IslandSettings, lyrics: Lyrics?, playbackPosition: State<Long>) {
     val lines = lyrics?.takeIf { it.key == m.key && s.lyricsEnabled && it.lines.isNotEmpty() }
     val status by IslandBus.lyricsStatus.collectAsState()
     if (lines != null) {
-        // Read a frame-corrected MediaSession clock. The cursor eases small reporting jitter,
-        // but seeks and playback-state transitions remain immediate.
-        val position = rememberSmoothedPlaybackPosition(m, active = m.playing && lines.synced)
+        // The lyrics consume the same timeline as the beat driver and seek bar.
         Spacer(Modifier.height(14.dp))
-        KaraokeLine(lines, position, s, m.durationMs)
+        KaraokeLine(lines, playbackPosition, s, m.durationMs)
     } else if (s.lyricsEnabled && status?.first == m.key) {
         Spacer(Modifier.height(12.dp))
         Text(if (status?.second == LyricsStatus.LOADING) tr("Ищу текст песни…", "Looking for lyrics…") else tr("Текст песни не найден", "No lyrics found"),
@@ -393,17 +419,18 @@ private fun MediaLyrics(m: MediaInfo, s: IslandSettings, lyrics: Lyrics?) {
 }
 
 @Composable
-private fun MediaSeek(m: MediaInfo, clock: State<Long>, secondaryText: Color, s: IslandSettings) {
+private fun MediaSeek(m: MediaInfo, playbackPosition: State<Long>, secondaryText: Color, s: IslandSettings) {
     val waves = s.playerStyle == PlayerStyle.WAVES
     val waveTime = rememberFxClock(waves && m.playing && !s.reduceEffects)
-    val pos = m.positionAt(rememberNow(1_000, active = m.playing))
+    val labelPosition = rememberPlaybackLabelPosition(m.key, playbackPosition, active = m.playing)
+    val pos = labelPosition.value
     // Время по краям полосы, как на iPhone и в ролике
     Spacer(Modifier.height(14.dp))
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(formatDuration(pos), color = secondaryText, fontSize = 11.sp, style = Digits.copy(fontWeight = FontWeight.Normal.island),
             maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 34.dp))
         SeekBar(
-            fraction = { m.positionAt(clock.value).toFloat() / m.durationMs },
+            fraction = { playbackPosition.value.toFloat() / m.durationMs },
             accessibleFraction = (pos.toFloat() / m.durationMs).coerceIn(0f, 1f),
             color = if (waves) androidx.compose.ui.graphics.lerp(m.accent, Color.White, 0.4f) else Color.White,
             enabled = m.canSeek,

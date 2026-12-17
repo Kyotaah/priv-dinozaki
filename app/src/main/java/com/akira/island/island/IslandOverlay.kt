@@ -85,7 +85,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameMillis
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -758,6 +758,15 @@ internal fun IslandBody(
     val playerHighlight = if (gradientMedia != null)
         Modifier.playerTouchHighlight(gradientMedia, playerTouch, s.reduceEffects) else Modifier
 
+    // One visual playback timeline feeds lyrics, seek progress and beat effects.
+    val mediaForTimeline = (primary as? Act.MediaA)?.m
+    val playbackTimelinePosition = if (mediaForTimeline != null) {
+        rememberPlaybackTimeline(
+            mediaForTimeline,
+            active = expanded && !preview && mediaForTimeline.playing && !mediaForTimeline.loading,
+        )
+    } else null
+
     // Artwork glow follows the active media session even while a notification or another activity is on top.
     val playingMedia = mediaForGlow?.takeIf { it.playing && !it.loading }
     val activeMediaKey = (primary as? Act.MediaA)?.m?.key
@@ -843,15 +852,16 @@ internal fun IslandBody(
     val beatShake = remember { Animatable(0f) }
     val beatShakeEnabled = expanded && !preview && !calibrating &&
         s.beatCardShake && !s.reduceEffects && beatMedia != null
-    LaunchedEffect(beatShakeEnabled, beatMedia?.key, beatMarkers) {
+    LaunchedEffect(beatShakeEnabled, beatMedia?.key, beatMarkers, playbackTimelinePosition) {
         beatShake.snapTo(0f)
         val targetKey = beatMedia?.key
-        if (!beatShakeEnabled || targetKey == null) return@LaunchedEffect
+        val timeline = playbackTimelinePosition
+        if (!beatShakeEnabled || targetKey == null || timeline == null) return@LaunchedEffect
 
         var lastBeatIndex = Long.MIN_VALUE
         var lastPositionMs = -1L
-        while (true) {
-            withFrameMillis { }
+        // Consume the same frame-smoothed position used by karaoke and the seek bar.
+        snapshotFlow { timeline.value }.collect { position ->
             val active = IslandBus.media.value?.takeIf {
                 it.key == targetKey && it.playing && !it.loading
             }
@@ -859,10 +869,9 @@ internal fun IslandBody(
                 beatShake.snapTo(0f)
                 lastBeatIndex = Long.MIN_VALUE
                 lastPositionMs = -1L
-                continue
+                return@collect
             }
 
-            val position = active.positionAt(SystemClock.elapsedRealtime())
             val beatIndex = beatMarkers?.let { beatIndexAt(it, position).toLong() }
                 ?: (position / FALLBACK_BEAT_INTERVAL_MS)
             if (lastBeatIndex == Long.MIN_VALUE) {
@@ -1138,10 +1147,16 @@ internal fun IslandBody(
                         left = if (rotation < 0) inset else 0.dp,
                         right = if (rotation > 0) inset else 0.dp,
                     ).verticalScroll(scroll, enabled = scroll.maxValue > 0)) {
-                        ExpandedContent(act, s, lyrics, battery, expandedWidth, sideCamera = true)
+                        ExpandedContent(
+                            act, s, lyrics, battery, expandedWidth,
+                            sideCamera = true, playbackPosition = playbackTimelinePosition,
+                        )
                     }
                 } else if (frame.expanded) {
-                    ExpandedContent(act, s, lyrics, battery, expandedWidth, sideCamera = belowStatusBar)
+                    ExpandedContent(
+                        act, s, lyrics, battery, expandedWidth,
+                        sideCamera = belowStatusBar, playbackPosition = playbackTimelinePosition,
+                    )
                 } else {
                     // Keep the compact capsule's measured width and height unchanged in landscape.
                     // Do not apply the side-card rotation to the pill itself.
