@@ -144,6 +144,14 @@ class NotifListener : NotificationListenerService() {
 
 object NotificationParser {
     private val icons = HashMap<String, ImageBitmap?>()
+
+    private fun updatePromotedLiveUpdate(sbn: StatusBarNotification, notification: Notification) {
+        val promoted = Build.VERSION.SDK_INT >= 36 &&
+            notification.flags and Notification.FLAG_PROMOTED_ONGOING != 0
+        IslandBus.promotedLiveUpdates.value = IslandBus.promotedLiveUpdates.value.toMutableMap().apply {
+            if (promoted) put(sbn.key, sbn.packageName) else remove(sbn.key)
+        }
+    }
     private val elapsedLabel = Regex("""^(?:elapsed(?: time)?|duration|recording time|время записи|длительность|тривалість|dauer|durée|duración|duração)\s*[:·]\s*""",
         RegexOption.IGNORE_CASE)
     private data class RecorderLayout(val status: String?, val elapsedMs: Long?)
@@ -152,6 +160,7 @@ object NotificationParser {
     fun onPosted(context: Context, sbn: StatusBarNotification, initial: Boolean = false): Boolean {
         if (sbn.packageName == context.packageName) return true
         val n = sbn.notification ?: return true
+        updatePromotedLiveUpdate(sbn, n)
         val ex = n.extras ?: return true
         val isMedia = mediaNotificationEvidence(n.category,
             ex.containsKey(Notification.EXTRA_MEDIA_SESSION),
@@ -454,6 +463,7 @@ object NotificationParser {
         runCatching { ex.getParcelable<PendingIntent>(key) }.getOrNull()
 
     fun onRemoved(key: String) {
+        IslandBus.promotedLiveUpdates.value = IslandBus.promotedLiveUpdates.value - key
         Messages.forget(key)
         // Прочитали в самом приложении — из «Истории уведомлений» уходит, а плашка, которую держат дольше, — тоже
         Inbox.remove(key)
