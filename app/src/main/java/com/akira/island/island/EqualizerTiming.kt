@@ -16,3 +16,13 @@ internal class EqualizerTiming(private val markers: List<Long>) {
         return t * t * (3f - 2f * t)
     }
 }
+
+
+/** Last catalog beat at or before the playhead, or -1 before the first beat. */
+internal fun beatIndexAt(markers: List<Long>, positionMs: Long): Int {
+    val found = markers.binarySearch(positionMs)
+    return if (found >= 0) found else -found - 2
+}
+
+/** Gentle 120-BPM fallback when a track has no archived beat map. */
+internal const val FALLBACK_BEAT_INTERVAL_MS = 500L
