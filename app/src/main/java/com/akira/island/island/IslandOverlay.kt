@@ -90,6 +90,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -774,6 +775,8 @@ internal fun IslandBody(
     val glowAlpha = animateFloatAsState(if (glowOn) 1f else 0f, tween(500), label = "glowAlpha")
     val glowTint = animateColorAsState(if (s.glowCustomColor) Color(s.glowColor) else lastArt[0], tween(500), label = "glowTint")
     val glowClock = rememberFxClock(glowOn && (s.glowPulse || s.glowBooster))
+    // Fast attack, slow release: marker jitter never makes the halo flicker.
+    val boosterEnv = remember { FloatArray(1) }
     val matchedBeats = catalogBeats?.takeIf {
         s.glowBooster && s.trackRhythmEqualizer && it.trackKey == playingMedia?.key
     }
@@ -905,12 +908,21 @@ internal fun IslandBody(
                 val beatPulse = if (booster && playingMedia != null) {
                     val frameElapsedRealtime = glowClock.value +
                         (SystemClock.elapsedRealtime() - SystemClock.uptimeMillis())
-                    boosterTiming?.pulseAt(playingMedia.positionAt(frameElapsedRealtime))
-                        ?: ((glowBreath(glowClock.value) - 0.85f) / 0.15f).coerceIn(0f, 1f)
-                } else 0f
-                val pulseGain = if (booster) 0.78f + 0.22f * beatPulse else 1f
+                    val raw = boosterTiming?.pulseAt(playingMedia.positionAt(frameElapsedRealtime))
+                        // No beat map: a full, slow swell instead of the old half-wave that sat at zero.
+                        ?: ((glowBreath(glowClock.value) - 0.7f) / 0.3f).coerceIn(0f, 1f)
+                    val previous = boosterEnv[0]
+                    val smoothed = if (raw >= previous) raw else previous + (raw - previous) * 0.14f
+                    boosterEnv[0] = smoothed
+                    smoothed
+                } else {
+                    boosterEnv[0] = 0f
+                    0f
+                }
+                val pulseGain = if (booster) 0.72f + 0.28f * beatPulse else 1f
                 val combinedAlpha = alpha * pulseGain
-                val combinedSpread = if (booster) (s.glowSpread + 5).coerceAtMost(32) else s.glowSpread
+                // The halo breathes outward with each beat instead of only getting brighter.
+                val combinedSpread = if (booster) (s.glowSpread + 5 + (6f * beatPulse).toInt()).coerceAtMost(36) else s.glowSpread
                 val combinedSoftness = if (booster) (s.glowSoftness + 6).coerceAtMost(100) else s.glowSoftness
                 if (ambientOn && ambient?.ready == true) {
                     ambientIslandGlow(
@@ -922,6 +934,13 @@ internal fun IslandBody(
                         glowTint.value, combinedAlpha, radiusPx, s.notch,
                         s.glowStrength, combinedSpread, combinedSoftness,
                     )
+                    // Bloom: a wider, fainter halo that only exists on the hit of a beat.
+                    if (booster && beatPulse > 0.08f) {
+                        islandGlow(
+                            glowTint.value, combinedAlpha * 0.5f * beatPulse, radiusPx, s.notch,
+                            s.glowStrength, (combinedSpread * 1.7f).toInt().coerceAtMost(60), combinedSoftness,
+                        )
+                    }
                 }
             } else Modifier)
             .then(
@@ -1454,7 +1473,13 @@ fun DrawScope.drawIslandRect(
     notch: Boolean,
     style: DrawStyle = Fill,
     alpha: Float = 1f,
-) = islandOutline(topLeft, size, corner, notch) { drawOutline(it, color, alpha, style) }
+) {
+    // A plain capsule is one GPU rounded-rect primitive; only the notch shape needs an Outline.
+    // The glow draws ten of these every frame, so skipping the per-ring shape and path allocation matters.
+    if (!notch) drawRoundRect(color = color, topLeft = topLeft, size = size,
+        cornerRadius = CornerRadius(corner.coerceAtLeast(0f)), style = style, alpha = alpha)
+    else islandOutline(topLeft, size, corner, notch) { drawOutline(it, color, alpha, style) }
+}
 
 fun DrawScope.drawIslandRect(
     brush: Brush,
@@ -1464,7 +1489,11 @@ fun DrawScope.drawIslandRect(
     notch: Boolean,
     style: DrawStyle = Fill,
     alpha: Float = 1f,
-) = islandOutline(topLeft, size, corner, notch) { drawOutline(it, brush, alpha, style) }
+) {
+    if (!notch) drawRoundRect(brush = brush, topLeft = topLeft, size = size,
+        cornerRadius = CornerRadius(corner.coerceAtLeast(0f)), alpha = alpha, style = style)
+    else islandOutline(topLeft, size, corner, notch) { drawOutline(it, brush, alpha, style) }
+}
 
 /** Форма острова: капсула со скруглениями или, у «Как вырез», прямой верх у края экрана. */
 fun islandShape(corner: Dp, s: IslandSettings): RoundedCornerShape =
