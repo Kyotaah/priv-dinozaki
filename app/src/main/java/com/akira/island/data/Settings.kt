@@ -448,6 +448,8 @@ data class IslandSettings(
     // Текст песен
     val lyricsEnabled: Boolean = true,
     val lyricsScroll: Boolean = false,
+    /** Lyrics-only shift in ms against the player clock; positive shows words earlier. */
+    val lyricsOffsetMs: Int = 0,
 
     // Поведение
     val hideIdle: Boolean = false,

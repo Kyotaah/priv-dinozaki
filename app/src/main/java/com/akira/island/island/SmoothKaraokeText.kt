@@ -42,6 +42,7 @@ import com.akira.island.core.LyricWord
 import com.akira.island.data.IslandSettings
 import com.akira.island.lyrics.lyricSweepFraction
 import com.akira.island.lyrics.LyricWordSweepTrack
+import com.akira.island.lyrics.lyricLineSweepEnd
 
 @Composable
 internal fun SmoothKaraokeText(
@@ -67,7 +68,7 @@ internal fun SmoothKaraokeText(
         if (hasWordClocks) {
             wordTrack.headOffset(playbackMs)
         } else {
-            lyricSweepFraction(playbackMs, startMs, endMs) * text.length
+            lyricSweepFraction(playbackMs, startMs, lyricLineSweepEnd(startMs, endMs, text.length)) * text.length
         }
     }
     val sweep = { (head() / text.length.coerceAtLeast(1)).coerceIn(0f, 1f) }

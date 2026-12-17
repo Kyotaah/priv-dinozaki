@@ -8,10 +8,13 @@ import androidx.compose.runtime.getValue
 import com.akira.island.core.tr
 import com.akira.island.data.SettingsRepo
 import com.akira.island.ui.Group
+import com.akira.island.ui.GroupSlider
 import com.akira.island.ui.GroupToggle
 import com.akira.island.ui.Page
 import com.akira.island.ui.Pos
 import com.akira.island.ui.Tile
+
+private fun offsetLabel(ms: Int) = if (ms > 0) "+$ms ms" else "$ms ms"
 
 @Composable
 fun LyricsScreen(onBack: () -> Unit) {
@@ -21,10 +24,14 @@ fun LyricsScreen(onBack: () -> Unit) {
             GroupToggle(if (s.lyricsEnabled) Pos.First else Pos.Single, Icons.Rounded.LibraryMusic, tr("Текст песен", "Lyrics"),
                 tr("Строка песни в раскрытом плеере заливается белым по мере пения", "The current line in the expanded player fills with white as it's sung"),
                 s.lyricsEnabled, color = Tile.Pink) { v -> SettingsRepo.update { copy(lyricsEnabled = v) } }
-            if (s.lyricsEnabled) GroupToggle(Pos.Last, Icons.Rounded.LibraryMusic,
+            if (s.lyricsEnabled) GroupToggle(Pos.Middle, Icons.Rounded.LibraryMusic,
                 tr("Прокрутка длинных строк", "Scroll long lines"),
                 tr("Длинные строки караоке идут в одну строку", "Keep long karaoke lyrics on one scrolling line"),
                 s.lyricsScroll, color = Tile.Pink) { value -> SettingsRepo.update { copy(lyricsScroll = value) } }
+            if (s.lyricsEnabled) GroupSlider(Pos.Last, Icons.Rounded.LibraryMusic,
+                tr("Сдвиг текста", "Lyrics timing"), (s.lyricsOffsetMs / 50).toFloat(), -20f..20f,
+                offsetLabel(s.lyricsOffsetMs), steps = 39, color = Tile.Pink, reserveLabel = "+1000 ms",
+            ) { v -> SettingsRepo.update { copy(lyricsOffsetMs = Math.round(v) * 50) } }
         }
         SettingsHint(
             tr(

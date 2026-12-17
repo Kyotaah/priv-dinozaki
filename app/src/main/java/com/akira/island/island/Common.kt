@@ -188,12 +188,14 @@ fun rememberPlaybackFrameClock(active: Boolean): State<Long> {
 
 /**
  * Samples the MediaMonitor's stabilized, monotonic playback anchor once per display frame.
- * MediaMonitor already rejects stale/repeated MediaSession samples and absorbs small source jitter;
- * applying another correction window here made lyric highlighting trail the player unnecessarily.
+ * MediaMonitor already rejects stale/repeated MediaSession samples; [PlaybackFollower] then keeps
+ * the display clock forward-only (a late re-anchor can no longer rewind the highlight) while still
+ * catching up at once when it is behind, so there is no extra trailing window.
  */
 @Composable
 fun rememberPlaybackTimeline(media: MediaInfo, active: Boolean): State<Long> {
     val latestMedia = rememberUpdatedState(media)
+    val follower = remember(media.key) { PlaybackFollower() }
     val position = remember(media.key) {
         mutableLongStateOf(media.positionAt(SystemClock.elapsedRealtime()))
     }
@@ -204,6 +206,7 @@ fun rememberPlaybackTimeline(media: MediaInfo, active: Boolean): State<Long> {
 
     LaunchedEffect(media.key, active, pausedPosition, pausedTimestamp) {
         if (!active) {
+            follower.reset()
             position.longValue = latestMedia.value.positionAt(SystemClock.elapsedRealtime())
             return@LaunchedEffect
         }
@@ -211,7 +214,9 @@ fun rememberPlaybackTimeline(media: MediaInfo, active: Boolean): State<Long> {
         while (true) {
             if (!IslandBus.screenOn.value) IslandBus.screenOn.first { it }
             withFrameNanos {
-                position.longValue = latestMedia.value.positionAt(SystemClock.elapsedRealtime())
+                val now = SystemClock.elapsedRealtime()
+                val m = latestMedia.value
+                position.longValue = follower.step(m.positionAt(now), now, m.playing, m.speed)
             }
         }
     }

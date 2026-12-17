@@ -158,3 +158,14 @@ internal fun lyricWordHeadOffset(
 /** Seek and wake jumps are always read from the playback clock, never eased behind it. */
 internal fun animateLyricSweep(previousMs: Long, positionMs: Long, playing: Boolean): Boolean =
     playing && positionMs > previousMs && positionMs.toDouble() - previousMs.toDouble() <= 500
+
+/**
+ * Line-only fallback (no word clocks): a line followed by a long instrumental gap must not crawl
+ * across the gap. The sweep ends after an estimated sing time from the text length, never later
+ * than [endMs]. Lines that really fill their interval are unchanged.
+ */
+internal fun lyricLineSweepEnd(startMs: Long, endMs: Long, textLength: Int): Long {
+    if (endMs <= startMs) return endMs
+    val estimate = (textLength * 85L).coerceIn(1_800L, 9_000L)
+    return minOf(endMs, startMs + estimate)
+}

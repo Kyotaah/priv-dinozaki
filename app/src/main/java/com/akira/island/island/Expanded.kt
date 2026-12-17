@@ -410,7 +410,12 @@ private fun MediaLyrics(m: MediaInfo, s: IslandSettings, lyrics: Lyrics?, playba
     if (lines != null) {
         // The lyrics consume the same timeline as the beat driver and seek bar.
         Spacer(Modifier.height(14.dp))
-        KaraokeLine(lines, playbackPosition, s, m.durationMs)
+        // The offset shifts lyrics only; the seek bar and beat driver keep the real playback clock.
+        val offset = s.lyricsOffsetMs
+        val lyricPosition = remember(playbackPosition, offset) {
+            derivedStateOf { playbackPosition.value + offset }
+        }
+        KaraokeLine(lines, lyricPosition, s, m.durationMs)
     } else if (s.lyricsEnabled && status?.first == m.key) {
         Spacer(Modifier.height(12.dp))
         Text(if (status?.second == LyricsStatus.LOADING) tr("Ищу текст песни…", "Looking for lyrics…") else tr("Текст песни не найден", "No lyrics found"),
