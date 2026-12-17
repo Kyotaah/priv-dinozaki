@@ -7,9 +7,6 @@ import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Shader
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.BlendMode
@@ -21,7 +18,6 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -41,29 +37,26 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.akira.island.data.IslandSettings
-import com.akira.island.lyrics.animateLyricSweep
-import com.akira.island.lyrics.lyricSweepFraction
+import com.akira.island.core.LyricWord
+import com.akira.island.lyrics.lyricFraction
 
 @Composable
 internal fun SmoothKaraokeText(
-    text: String, positionMs: Long, startMs: Long, endMs: Long,
-    playing: Boolean, current: Boolean, settings: IslandSettings,
+    text: String, position: () -> Long, startMs: Long, endMs: Long, words: List<LyricWord>,
+    current: Boolean, settings: IslandSettings,
 ) {
     val wave = !settings.reduceEffects && endMs > startMs
-    val fraction = if (wave) lyricSweepFraction(positionMs, startMs, endMs) else 1f
-    val progress = remember { Animatable(fraction) }
-    val previousPosition = remember { longArrayOf(positionMs) }
-    LaunchedEffect(positionMs, playing, current, wave) {
-        if (!current) return@LaunchedEffect // Keep the outgoing line's own last illumination.
-        val animate = wave && animateLyricSweep(previousPosition[0], positionMs, playing)
-        previousPosition[0] = positionMs
-        if (animate) progress.animateTo(fraction, tween(100, easing = LinearEasing)) else progress.snapTo(fraction)
+    // Read while drawing from a per-frame clock: no tween on top of the position, so no added lag.
+    val sweep = {
+        if (!wave) 1f
+        else if (current) lyricFraction(position(), startMs, endMs, text.length, words)
+        else 1f // The outgoing line keeps its finished illumination.
     }
     val mask = remember { LyricSweepMask() }
     if (settings.lyricsScroll) {
         // Даже без заливки («Уменьшить эффекты») строка следует за пением, только без плавности
-        val follow = { if (wave) progress.value else lyricSweepFraction(positionMs, startMs, endMs) }
-        ScrollingKaraokeLine(text, wave, mask, progress::value, follow)
+        val follow = { if (wave) sweep() else if (current) lyricFraction(position(), startMs, endMs, text.length, words) else 1f }
+        ScrollingKaraokeLine(text, wave, mask, sweep, follow)
         return
     }
     Text(text, color = Color.White, fontSize = 14.5.sp, lineHeight = 18.sp,
@@ -74,7 +67,7 @@ internal fun SmoothKaraokeText(
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithContent {
                 drawContent()
-                val value = progress.value // Animation invalidates drawing, not text measurement.
+                val value = sweep() // Animation invalidates drawing, not text measurement.
                 if (value < 1f) drawIntoCanvas { mask.draw(it.nativeCanvas, value, 24.dp.toPx()) }
             }))
 }

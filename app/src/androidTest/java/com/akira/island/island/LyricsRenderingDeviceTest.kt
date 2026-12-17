@@ -199,7 +199,7 @@ class LyricsRenderingDeviceTest {
                 IslandTheme {
                     Box(Modifier.fillMaxSize().background(Color.Black).padding(top = 40.dp)) {
                         Box(Modifier.width(288.dp)) {
-                            SmoothKaraokeText(FIRST, position.value, 10_000, 20_000, playing.value, true, settings.value)
+                            SmoothKaraokeText(FIRST, { position.value }, 10_000, 20_000, emptyList(), true, settings.value)
                         }
                     }
                 }

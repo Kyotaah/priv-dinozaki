@@ -45,7 +45,11 @@ internal fun isPlaybackLoading(state: Int?): Boolean =
 /** Своя кнопка плеера: что отправить ему и включена ли она уже (трек уже нравится). */
 data class PlayerAction(val action: String, val on: Boolean, val notificationIntent: PendingIntent? = null)
 
-data class LyricLine(val timeMs: Long, val text: String)
+/** One sung word: [startMs] is its real Enhanced LRC clock; [charStart] indexes the line text. */
+data class LyricWord(val startMs: Long, val charStart: Int)
+
+/** [words] is empty unless the source carried real per-word clocks. */
+data class LyricLine(val timeMs: Long, val text: String, val words: List<LyricWord> = emptyList())
 
 enum class LyricsStatus { LOADING, MISSING, FOUND }
 

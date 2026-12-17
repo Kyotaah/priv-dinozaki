@@ -370,17 +370,20 @@ private fun MediaExpanded(m: MediaInfo, s: IslandSettings, lyrics: Lyrics?, batt
 @Composable
 private fun MediaTimeline(m: MediaInfo, s: IslandSettings, lyrics: Lyrics?, secondaryText: Color) {
     val clock = rememberNowState(if (s.reduceEffects) 1_000 else 100, active = m.playing)
-    MediaLyrics(m, s, lyrics, clock)
+    MediaLyrics(m, s, lyrics)
     if (m.durationMs > 0) MediaSeek(m, clock, secondaryText, s)
 }
 
 @Composable
-private fun MediaLyrics(m: MediaInfo, s: IslandSettings, lyrics: Lyrics?, clock: State<Long>) {
+private fun MediaLyrics(m: MediaInfo, s: IslandSettings, lyrics: Lyrics?) {
     val lines = lyrics?.takeIf { it.key == m.key && s.lyricsEnabled && it.lines.isNotEmpty() }
     val status by IslandBus.lyricsStatus.collectAsState()
     if (lines != null) {
         Spacer(Modifier.height(14.dp))
-        KaraokeLine(lines, m.positionAt(clock.value), s, m.playing, m.durationMs)
+        // Its own per-frame clock: lyrics need finer steps than the seek bar, and nothing else ticks with it.
+        val clock = rememberNowState(if (s.reduceEffects) 1_000 else 16, active = m.playing)
+        val position = { m.positionAt(clock.value) + LYRIC_RENDER_LEAD_MS + s.lyricsOffsetMs }
+        KaraokeLine(lines, position, s, m.durationMs)
     } else if (s.lyricsEnabled && status?.first == m.key) {
         Spacer(Modifier.height(12.dp))
         Text(if (status?.second == LyricsStatus.LOADING) tr("Ищу текст песни…", "Looking for lyrics…") else tr("Текст песни не найден", "No lyrics found"),
@@ -501,11 +504,14 @@ private fun CallExpanded(c: CallInfo) {
     }
 }
 
+/** Compensates for the frames between reading the player clock and the glow reaching the screen. */
+private const val LYRIC_RENDER_LEAD_MS = 60L
+
 /**
  * Мягкая непрерывная подсветка внутри строки и плавная смена по настоящим LRC-меткам.
  */
 @Composable
-private fun KaraokeLine(lyrics: Lyrics, pos: Long, s: IslandSettings, playing: Boolean, durationMs: Long) {
+private fun KaraokeLine(lyrics: Lyrics, position: () -> Long, s: IslandSettings, durationMs: Long) {
     if (!lyrics.synced) {
         Text(tr("Текст без синхронизации", "Unsynced lyrics"), color = Dim, fontSize = 11.sp)
         Text(lyrics.lines.joinToString("\n") { it.text }, color = Color.White.copy(alpha = 0.8f),
@@ -513,7 +519,9 @@ private fun KaraokeLine(lyrics: Lyrics, pos: Long, s: IslandSettings, playing: B
             modifier = Modifier.fillMaxWidth().heightIn(max = 120.dp).verticalScroll(rememberScrollState()))
         return
     }
-    val index = lyrics.indexAt(pos)
+    // Only a change of line recomposes; the highlight inside a line is read while drawing.
+    val latestPosition by rememberUpdatedState(position)
+    val index by remember(lyrics) { derivedStateOf { lyrics.indexAt(latestPosition()) } }
     val text = lyrics.lines.getOrNull(index)?.text?.ifBlank { null } ?: "• • •"
     AnimatedContent(
         // Snapshot the outgoing text too: a new track can have the same line index.
@@ -535,7 +543,8 @@ private fun KaraokeLine(lyrics: Lyrics, pos: Long, s: IslandSettings, playing: B
             val end = if (line.second < 0) start else lyrics.lines.getOrNull(line.second + 1)?.timeMs ?: durationMs
             start to end
         }
-        SmoothKaraokeText(line.third, pos, interval.first, interval.second, playing,
+        val words = lyrics.lines.getOrNull(line.second)?.words.orEmpty()
+        SmoothKaraokeText(line.third, position, interval.first, interval.second, words,
             current = line.first == lyrics.key && line.second == index, settings = s)
     }
 }

@@ -430,6 +430,8 @@ data class IslandSettings(
     // Текст песен
     val lyricsEnabled: Boolean = true,
     val lyricsScroll: Boolean = false,
+    /** Shifts lyrics against the player clock, ms; positive = lyrics appear earlier (Bluetooth lag etc.). */
+    val lyricsOffsetMs: Int = 0,
 
     // Поведение
     val hideIdle: Boolean = false,

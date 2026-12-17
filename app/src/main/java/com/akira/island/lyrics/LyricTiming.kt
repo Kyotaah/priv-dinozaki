@@ -14,13 +14,13 @@ internal object LyricTiming {
         lrc.lineSequence().forEach { raw ->
             val tags = timeTag.findAll(raw).toList()
             if (tags.isEmpty()) return@forEach
-            val text = enhancedLrcText(raw.substring(tags.last().range.last + 1)).trim()
+            val (text, words) = enhancedLrcWords(raw.substring(tags.last().range.last + 1), offset)
             tags.forEach tag@ { m ->
                 val minutes = m.groupValues[1].toLongOrNull() ?: return@tag
                 val seconds = m.groupValues[2].replace(':', '.').toDoubleOrNull() ?: return@tag
                 if (seconds !in 0.0..<60.0) return@tag
                 // Positive LRC offset makes a line occur earlier relative to the player clock.
-                out += LyricLine((minutes * 60_000 + (seconds * 1000).toLong() - offset).coerceAtLeast(0L), text)
+                out += LyricLine((minutes * 60_000 + (seconds * 1000).toLong() - offset).coerceAtLeast(0L), text, words)
             }
         }
         return out.distinct().sortedBy { it.timeMs }
