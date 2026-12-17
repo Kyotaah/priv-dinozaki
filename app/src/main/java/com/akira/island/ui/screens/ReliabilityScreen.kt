@@ -41,7 +41,6 @@ fun ReliabilityScreen(onBack: () -> Unit) {
     val notificationAccess = remember(refreshKey) { Perms.notifications(context) }
     val batteryUnrestricted = remember(refreshKey) { Perms.batteryUnrestricted(context) }
     val autoStartPage = remember(refreshKey) { Perms.hasAutostart(context) }
-    val liveUpdateAllowed = remember(refreshKey) { Perms.canPostLiveUpdates(context) }
     val promotedApps = promoted.values.distinct().map { pkg ->
         runCatching {
             context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(pkg, 0)).toString()
@@ -105,20 +104,16 @@ fun ReliabilityScreen(onBack: () -> Unit) {
         SectionHeader(tr("Android 16 Live Updates", "Android 16 Live Updates"))
         Group {
             GroupItem(
-                Pos.Single, Icons.Rounded.Tune,
-                tr("Публикация Dinozaki", "Dinozaki promotion access"),
-                when {
-                    Build.VERSION.SDK_INT < 36 -> tr("Нужен Android 16 или новее", "Requires Android 16 or newer")
-                    liveUpdateAllowed -> tr("Разрешено системой", "Allowed by Android")
-                    else -> tr("Не разрешено для Dinozaki", "Not allowed for Dinozaki")
-                },
-                color = if (liveUpdateAllowed) Tile.Green else Tile.Orange,
-                onClick = { Perms.openLiveUpdateSettings(context) },
+                Pos.First, Icons.Rounded.Tune,
+                tr("Обнаружение системных Live Updates", "System Live Update detection"),
+                if (Build.VERSION.SDK_INT >= 36) tr("Поддерживается на этой версии Android", "Supported on this Android version")
+                else tr("Для системных меток требуется Android 16 или новее", "System promotion flags require Android 16 or newer"),
+                color = if (Build.VERSION.SDK_INT >= 36) Tile.Green else Tile.Gray,
             )
             GroupItem(
-                Pos.Single, Icons.Rounded.Tune,
-                tr("Обнаружено от других приложений", "Detected from other apps"),
-                if (promotedApps.isEmpty()) tr("Пока нет активных системно-продвинутых уведомлений", "No currently promoted notifications detected")
+                Pos.Last, Icons.Rounded.Tune,
+                tr("Активные Live Updates", "Active Live Updates"),
+                if (promotedApps.isEmpty()) tr("Пока нет уведомлений, продвинутых системой", "No notifications are currently promoted by Android")
                 else promotedApps.joinToString(" · "),
                 color = if (promotedApps.isEmpty()) Tile.Gray else Tile.Teal,
             )
