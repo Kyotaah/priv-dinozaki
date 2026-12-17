@@ -42,6 +42,12 @@ class ConstellationLayoutTest {
         assertTrue(stars.all { it.x in 0f..1f && it.y in 0f..1f })
     }
 
+    @Test fun longWordsAreNotEllipsizedInConstellationData() {
+        val word = "supercalifragilisticexpialidocious"
+        val stars = constellationStars(LyricLine(0, word), 5_000)
+        assertEquals(word, stars.single().text)
+    }
+
     @Test fun layoutIsDeterministicAndBlankLinesAreEmpty() {
         assertEquals(constellationStars(tagged, 8_000), constellationStars(tagged, 8_000))
         assertTrue(constellationStars(LyricLine(0, "  "), 5_000).isEmpty())
@@ -53,9 +59,18 @@ class ConstellationLayoutTest {
         assertEquals(0f, constellationAlpha(5_000 + FADE_MS, 1_900, 5_000), 0f)
     }
 
-    @Test fun portraitOpensBelowTheIsland() {
+    @Test fun portraitOpensBelowTheIslandInsideSafeScreenBounds() {
         val a = constellationArea(1080f, 2400f, 540f, 60f, 3f)
-        assertTrue(a.top > 60f && a.width == 1080f && a.top + a.height <= 2400f)
+        assertTrue(a.top > 60f)
+        assertTrue(a.left >= 192f && a.left + a.width <= 888f)
+        assertTrue(a.top >= 72f && a.top + a.height <= 2328f)
+    }
+
+    @Test fun portraitWithBottomOriginAndStatusBarOffsetsStaysOnScreen() {
+        val a = constellationArea(1080f, 2400f, 540f, 2_450f, 3f)
+        assertTrue(a.left >= 192f && a.left + a.width <= 888f)
+        assertTrue(a.top >= 72f && a.top + a.height <= 2328f)
+        assertTrue(a.originY in 72f..2328f)
     }
 
     @Test fun landscapeSideCameraOpensAwayFromTheEdge() {

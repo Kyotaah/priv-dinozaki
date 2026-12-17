@@ -134,6 +134,20 @@ class LyricsRenderingDeviceTest {
         screenshot("line-transition-finished")
     }
 
+    @Test fun longLyricWordsWrapWithoutBeingReplacedByAnEllipsis() {
+        val longWord = "Supercalifragilisticexpialidocious".repeat(3)
+        lyrics.value = Lyrics("a", listOf(LyricLine(10_000, longWord)))
+        media.value = track("a", 12_000)
+        content()
+        val result = layout(longWord)
+        assertEquals(longWord, result.layoutInput.text.text)
+        assertTrue("Long lyric words should wrap across lines", result.lineCount > 1)
+        assertTrue("The full lyric must remain visible without ellipsis",
+            (0 until result.lineCount).none { result.isLineEllipsized(it) })
+        assertEquals(longWord.length, result.getLineEnd(result.lineCount - 1))
+        screenshot("long-word-no-ellipsis")
+    }
+
     @Test fun changingTracksAtTheSameLineIndexPreservesTheOutgoingSnapshot() {
         content()
         compose.mainClock.autoAdvance = false

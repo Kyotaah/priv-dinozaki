@@ -12,11 +12,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.akira.island.core.IslandBus
 import com.akira.island.core.Lyrics
 import com.akira.island.data.SettingsRepo
@@ -78,13 +84,21 @@ internal fun ConstellationOverlay() {
     }
     val tint = remember(m.accent) { lerp(m.accent, Color.White, 0.65f) }
     val strength = (s.constellationStrength / 100f).coerceIn(0.1f, 1f)
+    var canvasWindowOrigin by remember { mutableStateOf(Offset.Zero) }
 
-    Canvas(Modifier.fillMaxSize()) {
+    Canvas(Modifier.fillMaxSize().onGloballyPositioned {
+        canvasWindowOrigin = it.positionInWindow()
+    }) {
         val pos = position.value + offset
-        // Recomputed from the live canvas size, so rotating the phone re-lays the constellation at once.
-        val area = constellationArea(size.width, size.height, origin?.x, origin?.y, dp)
-        groups.forEach { (stars, nextMs, _) ->
-            drawConstellation(stars, pos, nextMs, area, tint, strength, textPaint, dp)
+        // Convert the island's screen-space centre into this overlay window's local coordinates.
+        val localX = origin?.x?.minus(canvasWindowOrigin.x)
+        val localY = origin?.y?.minus(canvasWindowOrigin.y)
+        // Recomputed from the live canvas size, so rotation and cutout offsets cannot push it out of view.
+        val area = constellationArea(size.width, size.height, localX, localY, dp)
+        clipRect(0f, 0f, size.width, size.height) {
+            groups.forEach { (stars, nextMs, _) ->
+                drawConstellation(stars, pos, nextMs, area, tint, strength, textPaint, dp)
+            }
         }
     }
 }
@@ -160,7 +174,23 @@ private fun DrawScope.drawConstellation(
         val textA = ((age - flight * 0.85f) / 300f).coerceIn(0f, 1f) * alpha
         if (textA > 0.02f) {
             textPaint.color = tint.copy(alpha = textA).toArgb()
-            drawIntoCanvas { it.nativeCanvas.drawText(stars[i].text, p.x, p.y - 10f * dp, textPaint) }
+            val originalScaleX = textPaint.textScaleX
+            val measuredWidth = textPaint.measureText(stars[i].text).coerceAtLeast(1f)
+            val maxLabelWidth = (area.width - 12f * dp).coerceAtLeast(1f)
+            val fitScale = (maxLabelWidth / measuredWidth).coerceAtMost(1f)
+            textPaint.textScaleX = originalScaleX * fitScale
+            val renderedWidth = measuredWidth * fitScale
+            val labelX = p.x.coerceIn(
+                area.left + renderedWidth / 2f,
+                area.left + area.width - renderedWidth / 2f,
+            )
+            val metrics = textPaint.fontMetrics
+            val baseline = (p.y - 10f * dp).coerceIn(
+                area.top - metrics.ascent,
+                area.top + area.height - metrics.descent,
+            )
+            drawIntoCanvas { it.nativeCanvas.drawText(stars[i].text, labelX, baseline, textPaint) }
+            textPaint.textScaleX = originalScaleX
         }
     }
 }

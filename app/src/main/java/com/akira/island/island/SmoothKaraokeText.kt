@@ -43,6 +43,7 @@ import com.akira.island.data.IslandSettings
 import com.akira.island.lyrics.lyricSweepFraction
 import com.akira.island.lyrics.LyricWordSweepTrack
 import com.akira.island.lyrics.lyricLineSweepEnd
+import com.akira.island.lyrics.compactLyricSpacing
 
 @Composable
 internal fun SmoothKaraokeText(
@@ -53,10 +54,14 @@ internal fun SmoothKaraokeText(
     settings: IslandSettings,
     words: List<LyricWord> = emptyList(),
 ) {
-    val hasWordClocks = words.isNotEmpty() && words.joinToString("") { it.text }.trim() == text
+    // Keep only one ordinary separator between words. This removes provider padding while
+    // preserving readable word boundaries and keeps the karaoke offsets mapped to this exact text.
+    val displayText = remember(text) { compactLyricSpacing(text) }
+    val hasWordClocks = words.isNotEmpty() &&
+        compactLyricSpacing(words.joinToString("") { it.text }) == displayText
     val mask = remember { LyricSweepMask() }
-    val wordTrack = remember(text, words, startMs, endMs) {
-        LyricWordSweepTrack(text, words, startMs, endMs)
+    val wordTrack = remember(displayText, words, startMs, endMs) {
+        LyricWordSweepTrack(displayText, words, startMs, endMs)
     }
 
     // The State is read inside drawing, not during composition. Playback position can therefore
@@ -68,25 +73,26 @@ internal fun SmoothKaraokeText(
         if (hasWordClocks) {
             wordTrack.headOffset(playbackMs)
         } else {
-            lyricSweepFraction(playbackMs, startMs, lyricLineSweepEnd(startMs, endMs, text.length)) * text.length
+            lyricSweepFraction(playbackMs, startMs, lyricLineSweepEnd(startMs, endMs, displayText.length)) * displayText.length
         }
     }
-    val sweep = { (head() / text.length.coerceAtLeast(1)).coerceIn(0f, 1f) }
+    val sweep = { (head() / displayText.length.coerceAtLeast(1)).coerceIn(0f, 1f) }
     val wave = !settings.reduceEffects && (hasWordClocks || endMs > startMs)
 
     if (settings.lyricsScroll) {
-        ScrollingKaraokeLine(AnnotatedString(text), wave, mask, sweep, sweep, head)
+        ScrollingKaraokeLine(AnnotatedString(displayText), wave, mask, sweep, sweep, head)
         return
     }
 
     Text(
-        text,
+        displayText,
         color = Color.White,
         fontSize = 14.5.sp,
         lineHeight = 18.sp,
         fontWeight = FontWeight.SemiBold.island,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
+        maxLines = 5,
+        softWrap = true,
+        overflow = TextOverflow.Clip,
         onTextLayout = { mask.layout = it },
         modifier = Modifier.fillMaxWidth().then(
             if (!wave) Modifier else Modifier
@@ -94,7 +100,7 @@ internal fun SmoothKaraokeText(
                 .drawWithContent {
                     drawContent()
                     val offset = head()
-                    if (offset < text.length) {
+                    if (offset < displayText.length) {
                         drawIntoCanvas {
                             mask.draw(it.nativeCanvas, offset, 8.dp.toPx(), 2.dp.toPx())
                         }

@@ -131,3 +131,18 @@ class LyricSweepTest {
         assertEquals(0.5f, lyricSweepFraction(start + 5_000, start, Long.MAX_VALUE), 0.00001f)
     }
 }
+
+
+    @Test fun `provider whitespace is compacted without joining separate words`() {
+        assertEquals("hello world", compactLyricSpacing("  hello     world  "))
+        assertEquals("one two three", compactLyricSpacing("one\n\t two   three"))
+        assertEquals("Dizem que", compactLyricSpacing("Dizem que"))
+    }
+
+    @Test fun `compacted display text keeps enhanced word clocks aligned`() {
+        val words = listOf(LyricWord(1_000, "Hello   ", 2_000), LyricWord(3_000, "world", 4_000))
+        val compacted = compactLyricSpacing("Hello   world")
+        assertEquals("Hello world", compacted)
+        assertEquals(2.5f, lyricWordHeadOffset(1_500, compacted, words, 1_000, 5_000), 0.0001f)
+        assertEquals(compacted.length.toFloat(), lyricWordHeadOffset(4_000, compacted, words, 1_000, 5_000), 0f)
+    }

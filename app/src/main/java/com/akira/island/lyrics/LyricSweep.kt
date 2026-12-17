@@ -169,3 +169,9 @@ internal fun lyricLineSweepEnd(startMs: Long, endMs: Long, textLength: Int): Lon
     val estimate = (textLength * 85L).coerceIn(1_800L, 9_000L)
     return minOf(endMs, startMs + estimate)
 }
+
+
+/** Collapse provider padding/repeated whitespace without merging separate lyric words. */
+internal fun compactLyricSpacing(text: String): String = lyricWhitespace.replace(text.replace('\u00A0', ' '), " ").trim()
+
+private val lyricWhitespace = Regex("[\\s\\u00A0]+")
