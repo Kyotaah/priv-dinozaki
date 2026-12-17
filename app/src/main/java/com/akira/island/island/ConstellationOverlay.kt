@@ -25,6 +25,7 @@ import com.akira.island.lyrics.Star
 import com.akira.island.lyrics.constellationAlpha
 import com.akira.island.lyrics.constellationStars
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.sin
 
@@ -94,14 +95,40 @@ private fun DrawScope.drawConstellation(
 ) {
     val alpha = constellationAlpha(pos, stars.last().timeMs, nextMs) * strength
     if (alpha <= 0.01f) return
-    val targets = stars.map { Offset(it.x * area.x, top + it.y * area.y) }
-    val flight = FLIGHT_MS.toFloat()
+    val base = stars.map { Offset(it.x * area.x, top + it.y * area.y) }
+    // Quick phrases fly out quickly; a word after a long rest takes its time.
+    val flights = stars.mapIndexed { i, st ->
+        if (i == 0) FLIGHT_MS.toFloat() else (st.timeMs - stars[i - 1].timeMs).toFloat().coerceIn(320f, FLIGHT_MS.toFloat())
+    }
+    val clock = pos.toFloat()
+    // Once a star has arrived the whole shape keeps drifting gently, so quiet moments never look frozen.
+    fun settled(i: Int): Offset {
+        val k = ((pos - stars[i].timeMs) / flights[i]).coerceIn(0f, 1f)
+        return Offset(
+            base[i].x + sin(clock / 2300f + i * 1.9f) * 3.5f * dp * k,
+            base[i].y + cos(clock / 2900f + i * 1.3f) * 3.5f * dp * k,
+        )
+    }
+
+    // Each connector grows from the moment the previous word starts until the next one lands, slowly
+    // through a held note or a breath and quicker into the next word, so it leans toward the voice.
+    for (i in 1 until stars.size) {
+        val prevAge = (pos - stars[i - 1].timeMs).toFloat()
+        if (prevAge < 0f) break
+        val span = (stars[i].timeMs + flights[i] * 0.6f - stars[i - 1].timeMs).coerceAtLeast(1f)
+        val p = (prevAge / span).coerceIn(0f, 1f).pow(1.5f)
+        if (p <= 0f) continue
+        val a = settled(i - 1)
+        val b = settled(i)
+        drawLine(tint.copy(alpha = alpha * 0.45f), a, Offset(a.x + (b.x - a.x) * p, a.y + (b.y - a.y) * p), strokeWidth = 1.2f * dp)
+    }
 
     for (i in stars.indices) {
         val age = (pos - stars[i].timeMs).toFloat()
         if (age < 0f) break
+        val flight = flights[i]
         val t = (age / flight).coerceIn(0f, 1f)
-        val target = targets[i]
+        val target = settled(i)
         val control = Offset(from.x + (target.x - from.x) * 0.2f, from.y + (target.y - from.y) * 0.85f)
         fun at(e: Float): Offset {
             val u = 1f - e
@@ -117,18 +144,13 @@ private fun DrawScope.drawConstellation(
             drawCircle(tint.copy(alpha = alpha * (0.35f - k * 0.07f).coerceAtLeast(0f)), 2.4f * dp * (1f - k * 0.15f), q)
         }
 
-        if (i > 0) { // the line draws itself from the previous star
-            val lineP = ((age - flight * 0.55f) / 320f).coerceIn(0f, 1f)
-            if (lineP > 0f) {
-                val a = targets[i - 1]
-                val b = Offset(a.x + (target.x - a.x) * lineP, a.y + (target.y - a.y) * lineP)
-                drawLine(tint.copy(alpha = alpha * 0.45f), a, b, strokeWidth = 1.2f * dp)
-            }
-        }
-
-        val twinkle = if (t >= 1f) 0.75f + 0.25f * sin(age / 260f + i * 1.7f) else 1f
-        val r = (if (t < 1f) 3.2f else 2.6f) * dp * twinkle
-        drawCircle(tint.copy(alpha = alpha * 0.16f), r * 3.4f, p)
+        // The star swells while its word is being sung and relaxes after: held notes visibly breathe.
+        val sung = stars[i].endMs - stars[i].timeMs
+        val held = if (sung > 0L) (age / sung).coerceIn(0f, 1f) else 1f
+        val swell = sin(held * PI.toFloat())
+        val twinkle = if (t >= 1f) 0.82f + 0.18f * sin(age / 260f + i * 1.7f) else 1f
+        val r = (if (t < 1f) 3.2f else 2.6f) * dp * twinkle * (1f + 0.45f * swell)
+        drawCircle(tint.copy(alpha = alpha * (0.14f + 0.14f * swell)), r * 3.4f, p)
         drawCircle(tint.copy(alpha = alpha * 0.40f), r * 1.8f, p)
         drawCircle(Color.White.copy(alpha = alpha), r, p)
 

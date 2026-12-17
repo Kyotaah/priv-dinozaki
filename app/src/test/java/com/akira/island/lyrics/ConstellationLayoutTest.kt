@@ -14,6 +14,20 @@ class ConstellationLayoutTest {
         assertEquals(listOf(1_000L, 1_900L), stars.map { it.timeMs })
     }
 
+    @Test fun starsKnowHowLongTheirWordIsSung() {
+        val line = LyricLine(1_000, "Dizem que", listOf(LyricWord(1_000, "Dizem ", 1_600), LyricWord(1_900, "que", 2_300)))
+        assertEquals(listOf(1_600L, 2_300L), constellationStars(line, 8_000).map { it.endMs })
+        val held = LyricLine(0, "ooh", listOf(LyricWord(0, "ooh", 9_000)))
+        assertEquals(3_000L, constellationStars(held, 20_000).single().endMs) // a long hold is capped
+        assertTrue(constellationStars(LyricLine(0, "one two three"), 9_000).all { it.endMs > it.timeMs })
+    }
+
+    @Test fun shapeIsAWaveNotAStraightLine() {
+        val stars = constellationStars(LyricLine(5_000, "a b c d e f g h", emptyList()), 20_000)
+        val ys = stars.map { it.y }
+        assertTrue((ys.max() - ys.min()) > 0.15f)
+    }
+
     @Test fun untaggedLineSpreadsWordsInOrder() {
         val stars = constellationStars(LyricLine(0, "one two three four"), 30_000)
         assertEquals(4, stars.size)

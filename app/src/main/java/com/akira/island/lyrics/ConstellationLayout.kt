@@ -3,45 +3,65 @@ package com.akira.island.lyrics
 import com.akira.island.core.LyricLine
 import java.util.Random
 
-/** One sung word as a star. [x] and [y] are 0..1 inside the constellation area. */
-internal data class Star(val text: String, val timeMs: Long, val x: Float, val y: Float)
+/** One sung word as a star. [endMs] is when the word stops being sung; [x] and [y] are 0..1 inside the area. */
+internal data class Star(val text: String, val timeMs: Long, val endMs: Long, val x: Float, val y: Float)
 
 internal const val MAX_CONSTELLATION_STARS = 14
 private const val MIN_WORD_GAP_MS = 140L
+private const val MIN_SUNG_MS = 120L
+private const val MAX_HELD_MS = 3_000L
 private const val MAX_LABEL_CHARS = 14
 
 /**
- * Turns a lyric line into stars at the real word clocks. Lines without word clocks spread their
- * words over an estimated sing time, so it still follows the song without inventing exact timings.
- * Layout is deterministic per line and runs left to right, so the connecting polyline never doubles back.
+ * Turns a lyric line into stars at the real word clocks. Each star also knows how long its word is
+ * actually sung, so held notes can swell and rests between words can be felt. Lines without word
+ * clocks spread their words over an estimated sing time. Stars run left to right, with spacing that
+ * partly follows the rhythm and a gentle wave in height, so the shape is organic and never doubles back.
  */
 internal fun constellationStars(line: LyricLine, endMs: Long): List<Star> {
-    val timed: List<Pair<String, Long>> = line.words
-        .mapNotNull { w -> w.text.trim().takeIf { it.isNotEmpty() }?.let { it to w.timeMs } }
+    // text, start, explicit end (0 when the source has none)
+    val timed: List<Triple<String, Long, Long>> = line.words
+        .mapNotNull { w ->
+            w.text.trim().takeIf { it.isNotEmpty() }?.let { Triple(it, w.timeMs, w.endTimeMs.takeIf { e -> e > w.timeMs } ?: 0L) }
+        }
         .ifEmpty {
             val tokens = line.text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
             if (tokens.isEmpty()) return emptyList()
             val span = (lyricLineSweepEnd(line.timeMs, endMs, line.text.length) - line.timeMs)
                 .coerceAtLeast(tokens.size * MIN_WORD_GAP_MS)
-            tokens.mapIndexed { i, t -> t to line.timeMs + span * i / tokens.size }
+            tokens.mapIndexed { i, t -> Triple(t, line.timeMs + span * i / tokens.size, 0L) }
         }
     if (timed.isEmpty()) return emptyList()
 
-    val groups = if (timed.size <= MAX_CONSTELLATION_STARS) timed.map { listOf(it) }
-    else timed.chunked((timed.size + MAX_CONSTELLATION_STARS - 1) / MAX_CONSTELLATION_STARS)
-    val merged = groups.map { g -> g.joinToString(" ") { it.first } to g.first().second }
+    // Sung end of each word: its own end if known, else the next onset; capped so a rest is not "held".
+    val ends = timed.mapIndexed { i, (_, start, explicit) ->
+        val next = timed.getOrNull(i + 1)?.second ?: endMs
+        val raw = if (explicit > 0L) explicit else if (next > start) next else start + 700L
+        raw.coerceIn(start + MIN_SUNG_MS, start + MAX_HELD_MS)
+    }
+    val items = timed.mapIndexed { i, (text, start, _) -> Triple(text, start, ends[i]) }
+
+    val groups = if (items.size <= MAX_CONSTELLATION_STARS) items.map { listOf(it) }
+    else items.chunked((items.size + MAX_CONSTELLATION_STARS - 1) / MAX_CONSTELLATION_STARS)
+    val merged = groups.map { g -> Triple(g.joinToString(" ") { it.first }, g.first().second, g.last().third) }
 
     // Keep times non-decreasing even if a provider returns out-of-order words.
     var last = Long.MIN_VALUE
-    val times = merged.map { (_, t) -> maxOf(t, last).also { last = it } }
+    val starts = merged.map { (_, t, _) -> maxOf(t, last).also { last = it } }
 
     val random = Random(line.text.hashCode().toLong() * 31 + line.timeMs)
     val n = merged.size
-    var y = 0.5f
-    return merged.mapIndexed { i, (text, _) ->
-        y = 0.5f * y + 0.5f * (0.12f + 0.76f * random.nextFloat())
-        val x = 0.07f + 0.86f * (i + 0.5f) / n + (random.nextFloat() - 0.5f) * 0.3f / n
-        Star(shorten(text), times[i], x.coerceIn(0.04f, 0.96f), y)
+    val t0 = starts.first()
+    val span = (starts.last() - t0).coerceAtLeast(1L).toFloat()
+    val phase = random.nextFloat() * 6.2831855f
+    val cycles = 0.9f + random.nextFloat() * 0.8f
+    return merged.mapIndexed { i, (text, _, end) ->
+        // Spacing follows the rhythm a little (held words spread out) but stays strictly increasing.
+        val u = if (n == 1) 0.5f else 0.6f * i / (n - 1) + 0.4f * (starts[i] - t0) / span
+        val x = 0.07f + 0.86f * u + (random.nextFloat() - 0.5f) * 0.1f / n
+        val wave = 0.5f + 0.34f * kotlin.math.sin(6.2831855f * cycles * u + phase)
+        val y = (wave + (random.nextFloat() - 0.5f) * 0.22f).coerceIn(0.1f, 0.9f)
+        Star(shorten(text), starts[i], maxOf(end, starts[i] + MIN_SUNG_MS), x.coerceIn(0.04f, 0.96f), y)
     }
 }
 
