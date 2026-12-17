@@ -373,6 +373,17 @@ fun IslandOverlay(
             it.pkg != null && it.pkg == foreground && (it as? Act.ChronoA)?.c?.recordingKind != RecordingKind.VOICE
         }
 
+        // User order applies to ordinary activities. Payment and ringing timers remain protected.
+        if (s.activityPriority.isNotEmpty()) {
+            val protected = persistent.filter { it is Act.PayA || (it is Act.TimerA && it.t.ringing) }
+            val priority = s.activityPriority.withIndex().associate { it.value to it.index }
+            val movable = persistent.filterNot { it is Act.PayA || (it is Act.TimerA && it.t.ringing) }
+                .sortedBy { priority[it.id] ?: Int.MAX_VALUE }
+            persistent.clear()
+            persistent.addAll(protected)
+            persistent.addAll(movable)
+        }
+
         // Выбранная активность выходит вперёд, но звонящий таймер всегда главный
         val ringing = (persistent.firstOrNull() as? Act.TimerA)?.t?.ringing == true || call?.incoming == true
         val selected = focus ?: pinned.takeIf { s.bubble && s.bubbleGestures }
@@ -407,6 +418,7 @@ fun IslandOverlay(
     else secondaryWithPendingAlarm(acts, primary)
         ?: charging?.takeIf { it.brief && primary !is Act.ChargingA }
     val showExpanded = expanded && !primary.transient && !incoming && !calibrating && !(s.collapseOnShade && shadeOpen)
+    val activitySettings = remember(s, primary.id) { s.forActivity(primary.id) }
     val h = s.heightDp.dp
 
     // Пузырь уходит с анимацией, поэтому помним последнюю активность в нём
@@ -415,7 +427,7 @@ fun IslandOverlay(
     val bubbleVisible = secondary != null && !showExpanded
     // Место под пузырь читается при измерении: кадр анимации не пересобирает остров
     val slot = animateDpAsState(if (bubbleVisible) compactCapsuleHeight(primary, s) + 6.dp else 0.dp,
-        islandSpec(s), label = "slot")
+        islandSpec(activitySettings), label = "slot")
 
     val pinAvailable = pinned != null && acts.any { it.id == pinned && !it.transient }
     LaunchedEffect(pinned, pinAvailable, s.bubble, s.bubbleGestures) {
@@ -502,13 +514,13 @@ fun IslandOverlay(
         val top = TransformOrigin(0.5f, 0f)
         AnimatedVisibility(
             !hidden,
-            enter = if (s.reduceEffects) fadeIn() else scaleIn(islandSpec(s), initialScale = 0.3f, transformOrigin = top) + fadeIn(tween(120)),
-            exit = if (s.reduceEffects) fadeOut() else scaleOut(islandSpec(s), targetScale = 0.3f, transformOrigin = top) + fadeOut(tween(160)),
+            enter = if (activitySettings.reduceEffects) fadeIn() else scaleIn(islandSpec(activitySettings), initialScale = 0.3f, transformOrigin = top) + fadeIn(tween(120)),
+            exit = if (activitySettings.reduceEffects) fadeOut() else scaleOut(islandSpec(activitySettings), targetScale = 0.3f, transformOrigin = top) + fadeOut(tween(160)),
         ) {
             CompositionLocalProvider(LocalActivities provides acts.filterNot { it.transient }) {
                 val bubble = lastSecondary[0]?.withoutChargingWave(showExpanded)
                 IslandRow(slot, s, primary, showExpanded, lyrics, battery, bubbleVisible, bubble, calibrating,
-                    onBody, onBubble, onBackdropShape, onBackdropSampler, rotation)
+                    onBody, onBubble, onBackdropShape, onBackdropSampler, rotation, motionSettings = activitySettings)
             }
         }
         if (timedHidden && !faceOnlyLockScreen) CameraWakeTarget(s, onBounds = { r ->
@@ -562,6 +574,7 @@ internal fun IslandRow(
     onBackdropSampler: (((() -> Unit)?) -> Unit)? = null,
     rotation: Int = 0,
     fixedViewport: Boolean = false,
+    motionSettings: IslandSettings = s,
 ) {
     val compactWidth = remember { mutableIntStateOf(0) }
     val wrapPreview = LocalIslandPreview.current && !fixedViewport
@@ -572,13 +585,13 @@ internal fun IslandRow(
     val moveBelow = !calibrating && !wrapPreview && !landscape && rotation == 0 &&
         shouldDropBelowStatusBar(primary, showExpanded, s, detail && !LocalIslandPreview.current)
     val below = if (moveBelow) (statusBarHeight() + 4.dp - s.topOffsetDp.dp).coerceAtLeast(0.dp) else 0.dp
-    val drop = animateDpAsState(below, if (s.reduceEffects || s.expandStyle == ExpandStyle.INSTANT) snap() else islandSpec(s), label = "belowStatusBar")
+    val drop = animateDpAsState(below, if (motionSettings.reduceEffects || motionSettings.expandStyle == ExpandStyle.INSTANT) snap() else islandSpec(motionSettings), label = "belowStatusBar")
     val reportCompactWidth: (Int) -> Unit = remember { { compactWidth.intValue = it } }
     Layout(
         modifier = Modifier.padding(vertical = ISLAND_PAD_DP.dp),
         content = {
             BubbleSlot(bubbleVisible, bubbleAct, s, bubbleDiameter, onBubbleBounds, left)
-            IslandBody(primary, showExpanded, s, lyrics, battery, calibrating, onBodyBounds,
+            IslandBody(primary, showExpanded, motionSettings, lyrics, battery, calibrating, onBodyBounds,
                 onBackdropShape, onBackdropSampler, onCompactWidth = reportCompactWidth, rotation = rotation, belowStatusBar = moveBelow)
         },
     ) { children, constraints ->
