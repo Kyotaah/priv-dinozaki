@@ -1,6 +1,7 @@
 package com.akira.island.lyrics
 
 import com.akira.island.core.LyricLine
+import com.akira.island.core.LyricWord
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
@@ -32,7 +33,23 @@ class LyricsLookupTest {
         val found = find()
         assertTrue(found?.synced == true)
         assertEquals(11_440L, found!!.lines.first().timeMs)
-        assertFalse(Stub.requests.any { it.host == "music.163.com" })
+        assertTrue("A line-timed LRCLIB hit must still be compared with enhanced providers",
+            Stub.requests.any { it.host == "music.163.com" })
+    }
+
+    @Test fun `word-timed source outranks line-only synced lyrics`() {
+        val lineOnly = FoundLyrics(listOf(LyricLine(11_000L, "Synthetic verse")), true, "LRCLIB")
+        val wordTimed = FoundLyrics(
+            listOf(LyricLine(11_000L, "Synthetic verse", listOf(
+                LyricWord(11_000L, "Synthetic "), LyricWord(12_200L, "verse", 13_000L),
+            ))),
+            true,
+            "BetterLyrics",
+        )
+
+        assertFalse(lineOnly.hasWordTiming)
+        assertTrue(wordTimed.hasWordTiming)
+        assertTrue(LyricsRepo.lyricsQualityScore(wordTimed) > LyricsRepo.lyricsQualityScore(lineOnly))
     }
 
     @Test fun `malformed exact response does not prevent field search`() = runBlocking {
@@ -47,7 +64,7 @@ class LyricsLookupTest {
             else -> Reply(503)
         } }
         assertTrue(find()?.synced == true)
-        assertEquals(3, Stub.requests.size)
+        assertEquals(3, Stub.requests.count { it.host == "lrclib.net" })
     }
 
     @Test fun `network failure keeps plain text without caching the failed lookup`() = runBlocking {

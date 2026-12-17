@@ -265,7 +265,6 @@ private fun effectsSummary(s: IslandSettings): String {
         tr("размытие", "blur").takeIf { s.fxBlur },
         tr("эквалайзер", "equalizer").takeIf { s.fxEqualizer },
         tr("свечение", "glow").takeIf { s.fxGlow },
-        tr("дрожание карточки", "beat shake").takeIf { s.beatCardShake },
         tr("волны оплаты", "payment waves").takeIf { s.fxPay },
         tr("вздрагивание", "shake").takeIf { s.fxShake },
     )
@@ -304,10 +303,6 @@ fun EffectsScreen(onBack: () -> Unit) {
                 s.trackRhythmEqualizer, color = Tile.Teal, badge = tr("Архив", "Archive"), newFeature = NewFeature.TRACK_RHYTHM) { enabled ->
                 SettingsRepo.update { copy(trackRhythmEqualizer = enabled) }
             }
-            GroupToggle(Pos.Middle, Icons.Rounded.GraphicEq, tr("Дрожание карточки в такт", "Beat-synced card shake"),
-                tr("Раскрытая карточка музыки слегка смещается на каждом ударе. Для известных записей используются метки ритма; для остальных — мягкий ритм 120 BPM.",
-                    "The expanded music card nudges on each beat. Uses catalog beat markers for known recordings and a gentle 120 BPM fallback for unmatched songs."),
-                s.beatCardShake, color = Tile.Pink) { enabled -> SettingsRepo.update { copy(beatCardShake = enabled) } }
             // Раскрытие и смена содержимого всегда идут с частотой экрана — это только для того, что движется постоянно
             GroupItem(Pos.Middle, Icons.Rounded.Speed, tr("Частота эквалайзера", "Equalizer frame rate"),
                 trf(

@@ -43,7 +43,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import com.akira.island.core.MediaInfo
-import com.akira.island.core.PlaybackFrameSmoother
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -188,9 +187,9 @@ fun rememberPlaybackFrameClock(active: Boolean): State<Long> {
 }
 
 /**
- * Produces a frame-synchronous lyric position from the latest MediaSession estimate.
- * Small source corrections are eased into the visual clock; discontinuities (seek, track
- * transition, pause/resume, or a stale frame loop) are applied immediately.
+ * Samples the MediaMonitor's stabilized, monotonic playback anchor once per display frame.
+ * MediaMonitor already rejects stale/repeated MediaSession samples and absorbs small source jitter;
+ * applying another correction window here made lyric highlighting trail the player unnecessarily.
  */
 @Composable
 fun rememberPlaybackTimeline(media: MediaInfo, active: Boolean): State<Long> {
@@ -198,36 +197,21 @@ fun rememberPlaybackTimeline(media: MediaInfo, active: Boolean): State<Long> {
     val position = remember(media.key) {
         mutableLongStateOf(media.positionAt(SystemClock.elapsedRealtime()))
     }
-    val smoother = remember(media.key) { PlaybackFrameSmoother() }
-    // While paused, accept a new seek immediately without restarting the active frame loop
-    // every time a playing MediaSession publishes another progress sample.
+    // While paused, accept a seek immediately without restarting the active frame loop for
+    // every unrelated metadata update.
     val pausedPosition = if (!media.playing) media.positionMs else 0L
     val pausedTimestamp = if (!media.playing) media.positionTime else 0L
 
     LaunchedEffect(media.key, active, pausedPosition, pausedTimestamp) {
         if (!active) {
-            val now = SystemClock.elapsedRealtime()
-            val snapshot = latestMedia.value
-            position.longValue = smoother.update(
-                targetPositionMs = snapshot.positionAt(now),
-                frameTimeMs = now,
-                playing = snapshot.playing,
-                playbackSpeed = snapshot.speed,
-            )
+            position.longValue = latestMedia.value.positionAt(SystemClock.elapsedRealtime())
             return@LaunchedEffect
         }
 
         while (true) {
             if (!IslandBus.screenOn.value) IslandBus.screenOn.first { it }
             withFrameNanos {
-                val now = SystemClock.elapsedRealtime()
-                val snapshot = latestMedia.value
-                position.longValue = smoother.update(
-                    targetPositionMs = snapshot.positionAt(now),
-                    frameTimeMs = now,
-                    playing = snapshot.playing,
-                    playbackSpeed = snapshot.speed,
-                )
+                position.longValue = latestMedia.value.positionAt(SystemClock.elapsedRealtime())
             }
         }
     }
@@ -235,7 +219,7 @@ fun rememberPlaybackTimeline(media: MediaInfo, active: Boolean): State<Long> {
 }
 
 /**
- * Low-frequency text labels sample the same smoothed playback timeline used by lyrics and beat effects.
+ * Low-frequency text labels sample the same direct playback timeline used by lyrics; the seek bar's
  * The seek bar itself still reads the frame-synchronous state directly from its draw phase.
  */
 @Composable

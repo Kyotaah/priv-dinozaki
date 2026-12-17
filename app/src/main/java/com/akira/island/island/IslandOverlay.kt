@@ -85,7 +85,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -143,7 +142,6 @@ import com.akira.island.service.Inbox
 import com.akira.island.service.PayMonitor
 import com.akira.island.service.TrackRhythm
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.sqrt
@@ -759,7 +757,7 @@ internal fun IslandBody(
     val playerHighlight = if (gradientMedia != null)
         Modifier.playerTouchHighlight(gradientMedia, playerTouch, s.reduceEffects) else Modifier
 
-    // One visual playback timeline feeds lyrics, seek progress and beat effects.
+    // One precise playback timeline feeds lyrics and seek progress.
     val mediaForTimeline = (primary as? Act.MediaA)?.m
     val playbackTimelinePosition = if (mediaForTimeline != null) {
         rememberPlaybackTimeline(
@@ -770,9 +768,6 @@ internal fun IslandBody(
 
     // Artwork glow follows the active media session even while a notification or another activity is on top.
     val playingMedia = mediaForGlow?.takeIf { it.playing && !it.loading }
-    val activeMediaKey = (primary as? Act.MediaA)?.m?.key
-    val beatMedia = playingMedia?.takeIf { it.key == activeMediaKey }
-    val beatMarkers = catalogBeats?.takeIf { it.trackKey == beatMedia?.key }?.positionsMs
     val lastArt = remember { arrayOf(Color.White) }
     if (playingMedia != null) lastArt[0] = playingMedia.accent
     val glowOn = s.fxGlow && !s.reduceEffects && !calibrating && playingMedia != null
@@ -848,56 +843,6 @@ internal fun IslandBody(
         } else shake.snapTo(0f)
     }
 
-    // Beat shake affects only the expanded music card. Catalog markers are exact when available;
-    // unmatched tracks use a restrained 120-BPM pulse rather than the Undertale-only tempo.
-    val beatShake = remember { Animatable(0f) }
-    val beatShakeEnabled = expanded && !preview && !calibrating &&
-        s.beatCardShake && !s.reduceEffects && beatMedia != null
-    LaunchedEffect(beatShakeEnabled, beatMedia?.key, beatMarkers, playbackTimelinePosition) {
-        beatShake.snapTo(0f)
-        val targetKey = beatMedia?.key
-        val timeline = playbackTimelinePosition
-        if (!beatShakeEnabled || targetKey == null || timeline == null) return@LaunchedEffect
-
-        var lastBeatIndex = Long.MIN_VALUE
-        var lastPositionMs = -1L
-        // Consume the same frame-smoothed position used by karaoke and the seek bar.
-        snapshotFlow { timeline.value }.collect { position ->
-            val active = IslandBus.media.value?.takeIf {
-                it.key == targetKey && it.playing && !it.loading
-            }
-            if (active == null) {
-                beatShake.snapTo(0f)
-                lastBeatIndex = Long.MIN_VALUE
-                lastPositionMs = -1L
-                return@collect
-            }
-
-            val beatIndex = beatMarkers?.let { beatIndexAt(it, position).toLong() }
-                ?: (position / FALLBACK_BEAT_INTERVAL_MS)
-            if (lastBeatIndex == Long.MIN_VALUE) {
-                lastBeatIndex = beatIndex
-            } else if (beatIndex < lastBeatIndex) {
-                // A backward seek resets the beat cursor without producing a spurious shake.
-                lastBeatIndex = beatIndex
-            } else if (beatIndex > lastBeatIndex) {
-                val crossedOneBeat = beatIndex - lastBeatIndex == 1L
-                val normalPlaybackAdvance = lastPositionMs >= 0L &&
-                    position >= lastPositionMs && position - lastPositionMs <= 750L
-                lastBeatIndex = beatIndex
-                if (crossedOneBeat && normalPlaybackAdvance) {
-                    val direction = if (beatIndex % 2L == 0L) -1f else 1f
-                    launch {
-                        beatShake.snapTo(direction * 1.7f)
-                        beatShake.animateTo(-direction * 0.8f, tween(42, easing = FastOutSlowInEasing))
-                        beatShake.animateTo(0f, tween(88, easing = FastOutSlowInEasing))
-                    }
-                }
-            }
-            lastPositionMs = position
-        }
-    }
-
     val current by rememberUpdatedState(primary)
     val isExpanded by rememberUpdatedState(expanded)
     val settings by rememberUpdatedState(s)
@@ -937,7 +882,7 @@ internal fun IslandBody(
                 val bump = if (preview) 1f else Egg.bump() * PayFx.pop.floatValue
                 scaleX = if (s.notch) 1f else jellyX.value * (1f + 0.03f * pull.value) * bump
                 scaleY = if (s.notch) 1f else jellyY.value * (1f + 0.08f * pull.value) * bump
-                translationX = (shake.value + beatShake.value).dp.toPx()
+                translationX = shake.value.dp.toPx()
                 transformOrigin = TransformOrigin(0.5f, 0f)
             }
             .onGloballyPositioned { backdropCoordinates[0] = it; reportBackdrop() }

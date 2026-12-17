@@ -541,7 +541,7 @@ class MediaMonitor(private val context: Context) {
         val cached = LyricsRepo.cached(m.title, m.artist, m.album, m.durationMs)
         if (cached != null) {
             publishLyrics(cached.lyrics)
-            if (cached.lyrics?.synced == true) return
+            if (cached.lyrics?.hasWordTiming == true) return
         } else {
             IslandBus.lyricsStatus.value = m.key to LyricsStatus.LOADING
         }

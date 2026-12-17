@@ -23,7 +23,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /** Найденный текст: [synced] — с настоящими метками времени; иначе обычный текст без караоке. */
-data class FoundLyrics(val lines: List<LyricLine>, val synced: Boolean, val provider: String = "")
+data class FoundLyrics(val lines: List<LyricLine>, val synced: Boolean, val provider: String = "") {
+    /** True only when the source supplies native word timestamps for karaoke highlighting. */
+    val hasWordTiming: Boolean get() = synced && lines.any { it.words.isNotEmpty() }
+}
 
 /**
  * Текст песен: сначала LRCLIB (https://lrclib.net), как в ПК-версии острова,
@@ -74,7 +77,15 @@ object LyricsRepo {
         val lookupContext = currentCoroutineContext()
         lookupContext.ensureActive()
         val (t, mainArtist, key) = lookup(title, artist, album, durationMs)
-        cache.get(key, refreshUnsynced)?.let { return@withContext it.lyrics }
+        val cached = cache.get(key, refreshUnsynced)
+        val cachedLyrics = cached?.lyrics
+        if (cached != null) {
+            // A word-timed result is complete. Plain text and negative results retain their cache
+            // policy. Line-only synced LRC stays provisional so enhanced providers can improve it.
+            if (cachedLyrics == null || !cachedLyrics.synced || cachedLyrics.hasWordTiming || refreshUnsynced) {
+                return@withContext cachedLyrics
+            }
+        }
 
         val failed = AtomicBoolean(false)
         val plain = AtomicReference<String?>(null)
@@ -93,14 +104,8 @@ object LyricsRepo {
             )?.copy(provider = "LRCLIB")
         }
 
-        // A verified LRCLIB result wins immediately. Only run the other services when
-        // LRCLIB has no synchronized match; this keeps fallback requests off the hot path.
-        if (lrclibResult?.synced == true && lrclibResult.lines.isNotEmpty()) {
-            lookupContext.ensureActive()
-            cache.put(key, lrclibResult)
-            return@withContext lrclibResult
-        }
-
+        // Even a valid LRCLIB line-timed result is only provisional: enhanced providers may
+        // carry word-level timestamps. Query the fallbacks and rank every verified candidate.
         val (neteaseResult, externalResults) = coroutineScope {
             val neteaseTask = async(Dispatchers.IO) {
                 attempt({ failed.set(true) }) {
@@ -122,6 +127,7 @@ object LyricsRepo {
         }
 
         val candidates = ArrayList<FoundLyrics>()
+        cachedLyrics?.let(candidates::add)
         lrclibResult?.let(candidates::add)
         neteaseResult?.let(candidates::add)
         plain.get()?.let { candidates += FoundLyrics(LyricTiming.plain(it), false, "LRCLIB") }
@@ -150,10 +156,10 @@ object LyricsRepo {
      * matches, native word timing wins; line timing beats plain text. Provider order is only
      * a tie-breaker, matching Mochy's "best result, not first response" approach.
      */
-    private fun lyricsQualityScore(found: FoundLyrics): Int {
+    internal fun lyricsQualityScore(found: FoundLyrics): Int {
         val wordCount = found.lines.sumOf { it.words.size }
         val timedLines = found.lines.count { it.timeMs > 0L || it.words.isNotEmpty() }
-        val timingTier = if (wordCount > 0) 1_000_000 else 100_000
+        val timingTier = if (found.hasWordTiming) 1_000_000 else 100_000
         return timingTier + timedLines * 100 + wordCount * 10 + sourcePriority(found.provider)
     }
 
