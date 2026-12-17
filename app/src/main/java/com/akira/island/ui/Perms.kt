@@ -1,6 +1,7 @@
 package com.akira.island.ui
 
 import android.Manifest
+import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -57,6 +58,21 @@ object Perms {
     }
 
     /** Здесь в меню «⋮» прячется «Разрешить ограниченные настройки» (Android 13+). */
+    fun canPostLiveUpdates(context: Context): Boolean =
+        Build.VERSION.SDK_INT >= 36 && runCatching {
+            context.getSystemService(NotificationManager::class.java)?.canPostPromotedNotifications() == true
+        }.getOrDefault(false)
+
+    fun openLiveUpdateSettings(context: Context) {
+        if (Build.VERSION.SDK_INT < 36) {
+            openAppDetails(context)
+            return
+        }
+        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        if (!start(context, intent)) openAppDetails(context)
+    }
+
     fun openAppDetails(context: Context) =
         start(context, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
 
