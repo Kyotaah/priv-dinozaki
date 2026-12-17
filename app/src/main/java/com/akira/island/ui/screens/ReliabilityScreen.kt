@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import com.akira.island.core.IslandBus
 import com.akira.island.core.tr
 import com.akira.island.ui.Group
@@ -55,7 +56,7 @@ fun ReliabilityScreen(onBack: () -> Unit) {
             "Checks the access and background settings that help the island stay reliable on your device.",
         ),
     ) {
-        SectionHeader(tr("Состояние службы", "Service status"), topSpace = 0)
+        SectionHeader(tr("Состояние службы", "Service status"), topSpace = 0.dp)
         Group {
             GroupItem(
                 Pos.Single, Icons.Rounded.Tune,
