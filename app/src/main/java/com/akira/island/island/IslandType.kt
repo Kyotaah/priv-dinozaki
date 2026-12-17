@@ -196,3 +196,10 @@ fun Rotated(
         }
     }
 }
+
+
+/** Returns the selected activity's animation profile without mutating saved global settings. */
+fun IslandSettings.forActivity(activityId: String): IslandSettings {
+    val override = activityExpandStyles[activityId] ?: return this
+    return if (override == expandStyle) this else copy(expandStyle = override)
+}
