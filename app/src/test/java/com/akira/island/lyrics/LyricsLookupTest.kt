@@ -19,6 +19,7 @@ import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Collections
+import java.util.concurrent.atomic.AtomicReference
 
 class LyricsLookupTest {
     @Before fun prepare() { Stub.responder = null; Stub.requests.clear(); resetLookup() }
@@ -35,6 +36,33 @@ class LyricsLookupTest {
         assertEquals(11_440L, found!!.lines.first().timeMs)
         assertTrue("A line-timed LRCLIB hit must still be compared with enhanced providers",
             Stub.requests.any { it.host == "music.163.com" })
+    }
+
+    @Test fun `fast LRCLIB candidate is emitted before slow fallback providers finish`() = runBlocking {
+        Stub.responder = { u ->
+            if (u.host == "lrclib.net" && u.path == "/api/get") Reply(body = record(true).toString())
+            else {
+                Thread.sleep(1_500)
+                Reply(404)
+            }
+        }
+        val first = AtomicReference<FoundLyrics?>(null)
+        val started = System.nanoTime()
+        val job = kotlinx.coroutines.async(kotlinx.coroutines.Dispatchers.Default) {
+            LyricsRepo.find(TITLE, ARTIST, ALBUM, 193_000, onCandidate = { candidate ->
+                first.compareAndSet(null, candidate)
+            })
+        }
+        try {
+            kotlinx.coroutines.withTimeout(1_000) {
+                while (first.get() == null) kotlinx.coroutines.delay(10)
+            }
+            assertTrue("A verified source should be rendered while slower fallbacks are still running",
+                (System.nanoTime() - started) / 1_000_000 < 1_000)
+            assertTrue(first.get()?.synced == true)
+        } finally {
+            job.cancel()
+        }
     }
 
     @Test fun `word-timed source outranks line-only synced lyrics`() {

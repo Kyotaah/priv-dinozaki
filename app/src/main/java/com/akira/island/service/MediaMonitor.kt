@@ -289,7 +289,7 @@ class MediaMonitor(private val context: Context) {
                 ?: meta.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
         }.getOrNull()
         // Keep the current artwork visible until the next available cover has been decoded.
-        val previousArtwork = prev?.takeIf { sameSession && (art != null || sameTrack && decodedArtworkKey == key) }
+        val previousArtwork = prev?.takeIf { sameSession && sameTrack && (art != null || decodedArtworkKey == key) }
         val now = SystemClock.elapsedRealtime()
         val positionAnchor = stabilizePlaybackPositionAnchor(
             previous = playbackAnchor,
@@ -548,7 +548,10 @@ class MediaMonitor(private val context: Context) {
         lyricsJob = scope.launch {
             // Телефон в кармане — текст никто не увидит: ищем, когда включат экран, и только для текущего трека
             if (!IslandBus.screenOn.value) IslandBus.screenOn.first { it }
-            val found = LyricsRepo.find(m.title, m.artist, m.album, m.durationMs, mediaId = m.mediaId)
+            val found = LyricsRepo.find(
+                m.title, m.artist, m.album, m.durationMs, mediaId = m.mediaId,
+                onCandidate = { candidate -> scope.launch { publishLyrics(candidate) } },
+            )
             currentCoroutineContext().ensureActive()
             if (!publishLyrics(found) || found?.synced == true || lyricsRetriedRequest == request) return@launch
 

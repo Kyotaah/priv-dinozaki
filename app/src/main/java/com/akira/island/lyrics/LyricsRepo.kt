@@ -73,6 +73,7 @@ object LyricsRepo {
         durationMs: Long,
         refreshUnsynced: Boolean = false,
         mediaId: String = "",
+        onCandidate: (FoundLyrics) -> Unit = {},
     ): FoundLyrics? = withContext(Dispatchers.IO) {
         val lookupContext = currentCoroutineContext()
         lookupContext.ensureActive()
@@ -89,33 +90,53 @@ object LyricsRepo {
 
         val failed = AtomicBoolean(false)
         val plain = AtomicReference<String?>(null)
+        val bestLive = AtomicReference<FoundLyrics?>(cachedLyrics)
 
-        // Keep LRCLIB as the first-choice source. This preserves its exact -> field ->
-        // free-search recovery sequence and ensures cancellation stops before fallback traffic.
-        val lrclibResult = attempt({ failed.set(true) }) {
-            lrclib(
-                t,
-                mainArtist,
-                album,
-                durationMs,
-                onPlain = { value -> plain.compareAndSet(null, value) },
-                onError = { failed.set(true) },
-                checkActive = { lookupContext.ensureActive() },
-            )?.copy(provider = "LRCLIB")
+        // A fast source can paint the new track immediately. Later sources may replace it only
+        // when their verified result has a higher score (word timing outranks line timing).
+        fun offerCandidate(candidate: FoundLyrics) {
+            if (candidate.lines.isEmpty()) return
+            while (true) {
+                val previous = bestLive.get()
+                if (previous != null && lyricsQualityScore(previous) >= lyricsQualityScore(candidate)) return
+                if (bestLive.compareAndSet(previous, candidate)) {
+                    onCandidate(candidate)
+                    return
+                }
+            }
         }
 
-        // Even a valid LRCLIB line-timed result is only provisional: enhanced providers may
-        // carry word-level timestamps. Query the fallbacks and rank every verified candidate.
-        val (neteaseResult, externalResults) = coroutineScope {
+        // No provider should hold up the others. LRCLIB's exact/field/free-search sequence can
+        // take multiple network round trips, so it now runs alongside NetEase and Mochy fallbacks.
+        val (lrclibResult, neteaseResult, externalResults) = coroutineScope {
+            val lrclibTask = async(Dispatchers.IO) {
+                attempt({ failed.set(true) }) {
+                    lrclib(
+                        t,
+                        mainArtist,
+                        album,
+                        durationMs,
+                        onPlain = { value ->
+                            if (plain.compareAndSet(null, value)) {
+                                offerCandidate(FoundLyrics(LyricTiming.plain(value), false, "LRCLIB"))
+                            }
+                        },
+                        onError = { failed.set(true) },
+                        checkActive = { lookupContext.ensureActive() },
+                    )?.copy(provider = "LRCLIB")
+                }?.also(::offerCandidate)
+            }
             val neteaseTask = async(Dispatchers.IO) {
                 attempt({ failed.set(true) }) {
                     lookupContext.ensureActive()
                     netease(t, mainArtist, durationMs)?.copy(provider = "NetEase")
-                }
+                }?.also(::offerCandidate)
             }
             val externalTask = async(Dispatchers.IO) {
                 try {
-                    MochyLyricsProviders.fetchAll(t, mainArtist, album, durationMs, mediaId)
+                    MochyLyricsProviders.fetchAll(t, mainArtist, album, durationMs, mediaId) { candidate ->
+                        offerCandidate(FoundLyrics(candidate.lines, candidate.synced, candidate.provider))
+                    }
                 } catch (error: CancellationException) {
                     throw error
                 } catch (_: Exception) {
@@ -123,7 +144,7 @@ object LyricsRepo {
                     emptyList()
                 }
             }
-            Pair(neteaseTask.await(), externalTask.await())
+            Triple(lrclibTask.await(), neteaseTask.await(), externalTask.await())
         }
 
         val candidates = ArrayList<FoundLyrics>()

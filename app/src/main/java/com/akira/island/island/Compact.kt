@@ -434,6 +434,9 @@ fun CompactRow(
     }
 }
 
+/** Decorations inside the upright compact pill counter-rotate against the landscape content transform. */
+internal fun compactMediaDecorationRotation(contentRotation: Int): Float = -contentRotation.toFloat()
+
 @Composable
 private fun MediaCompact(m: MediaInfo, s: IslandSettings, contentRotation: Int) {
     val h = activeHeight(s)
@@ -442,7 +445,7 @@ private fun MediaCompact(m: MediaInfo, s: IslandSettings, contentRotation: Int) 
     val info = s.compactTrackInfo
     if (info == CompactTrackInfo.NONE) {
         CompactRow(h, compactGap(s), sideMax(s),
-            left = { Crossfade(m.art, animationSpec = tween(300), label = "art") { Art(it, art, art * 0.24f, Modifier.graphicsLayer { rotationZ = contentRotation.toFloat() }) } },
+            left = { Crossfade(m.art, animationSpec = tween(300), label = "art") { Art(it, art, art * 0.24f, Modifier.graphicsLayer { rotationZ = compactMediaDecorationRotation(contentRotation) }) } },
             right = { CompactMediaIndicator(m, s, h, accent, contentRotation) },
         )
         return
@@ -460,7 +463,7 @@ private fun MediaCompact(m: MediaInfo, s: IslandSettings, contentRotation: Int) 
         CompactRow(h, gap, side, shrink = false, restrictWidth = true,
             left = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Crossfade(m.art, animationSpec = tween(300), label = "art") { Art(it, art, art * 0.24f, Modifier.graphicsLayer { rotationZ = contentRotation.toFloat() }) }
+                    Crossfade(m.art, animationSpec = tween(300), label = "art") { Art(it, art, art * 0.24f, Modifier.graphicsLayer { rotationZ = compactMediaDecorationRotation(contentRotation) }) }
                     if (textMax > 0.dp) {
                         Spacer(Modifier.width(6.dp))
                         CompactTrackText(m.title, Color.White, h, textMax, scroll)

@@ -1,6 +1,7 @@
 package com.akira.island.data
 
 import org.junit.Assert.assertEquals
+import com.akira.island.island.compactMediaDecorationRotation
 import org.junit.Test
 
 class LandscapeRotationTest {
@@ -34,6 +35,12 @@ class LandscapeRotationTest {
     @Test fun cameraModeUsesTheActualLandscapeSide() {
         assertEquals(-90, landscapeContentRotation(true, LandscapeMode.CAMERA, -90))
         assertEquals(90, landscapeContentRotation(true, LandscapeMode.CAMERA, 90))
+    }
+
+    @Test fun compactArtworkAndEqualizerCounterRotateInsideUprightPill() {
+        assertEquals(-90f, compactMediaDecorationRotation(90), 0f)
+        assertEquals(90f, compactMediaDecorationRotation(-90), 0f)
+        assertEquals(0f, compactMediaDecorationRotation(0), 0f)
     }
 
     @Test fun cameraModeUsesFallbackWhenOemReportsNoQuarterTurn() {

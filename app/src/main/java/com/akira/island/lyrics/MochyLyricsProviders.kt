@@ -47,6 +47,7 @@ internal object MochyLyricsProviders {
         album: String?,
         durationMs: Long,
         mediaId: String,
+        onCandidate: (ExternalLyricsCandidate) -> Unit = {},
     ): List<ExternalLyricsCandidate> = coroutineScope {
         val tasks = listOf<suspend () -> ExternalLyricsCandidate?>(
             { betterLyrics(title, artist, album, durationMs) },
@@ -70,10 +71,12 @@ internal object MochyLyricsProviders {
 
         tasks.map { provider ->
             async(Dispatchers.IO) {
-                requestGate.withPermit {
-                    withTimeoutOrNull(PROVIDER_TIMEOUT_MS) {
+                // Include semaphore wait time in the deadline so a queued provider cannot extend
+                // the track-change delay by another full timeout window.
+                withTimeoutOrNull(PROVIDER_TIMEOUT_MS) {
+                    requestGate.withPermit {
                         try {
-                            provider()
+                            provider()?.also(onCandidate)
                         } catch (error: CancellationException) {
                             throw error
                         } catch (_: Exception) {
