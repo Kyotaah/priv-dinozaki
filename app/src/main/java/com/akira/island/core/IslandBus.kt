@@ -43,6 +43,8 @@ object IslandBus {
     /** Что может сделать только сама служба спец. возможностей; без службы команда теряется */
     val commands = MutableSharedFlow<ServiceCommand>(extraBufferCapacity = 4)
     val live = MutableStateFlow<Map<String, LiveInfo>>(emptyMap())
+    /** Notifications that Android 16 has actually promoted as Live Updates. */
+    val promotedLiveUpdates = MutableStateFlow<Map<String, String>>(emptyMap())
     /** Экран оплаты телефоном на виду — «Оплата · К терминалу», пока не заплатили или не ушли (PayMonitor) */
     val payReady = MutableStateFlow<PayReady?>(null)
     /** Ближайший будильник любого приложения «Часы» */
