@@ -333,13 +333,24 @@ fun rememberHaptic(): () -> Unit {
 /** Draws playback-synced pulses without recomposing the island each frame. */
 @Composable
 internal fun Equalizer(color: Color, playing: Boolean, animate: Boolean, modifier: Modifier = Modifier, bars: Int = 5,
-    media: MediaInfo? = null, timing: EqualizerTiming? = null) {
+    media: MediaInfo? = null, timing: EqualizerTiming? = null, secondary: Color? = null) {
     val moving = playing && animate
     val time = rememberFxClock(moving)
     val tint = remember(color) { equalizerTint(color) }
     val stablePlayer = media != null && timing == null
     val brush = remember(tint, stablePlayer) {
         if (stablePlayer) SolidColor(tint) else Brush.verticalGradient(listOf(lerp(tint, Color.White, 0.32f), tint))
+    }
+    // Artwork gradient: the bars blend from the main to the secondary artwork colour left to right,
+    // each with a lighter top, so the group reads as one gradient. One brush per bar, built once.
+    val barBrushes = remember(tint, secondary, bars) {
+        secondary?.let { second ->
+            val end = equalizerTint(second)
+            List(bars) { i ->
+                val c = lerp(tint, end, if (bars > 1) i / (bars - 1f) else 0f)
+                Brush.verticalGradient(listOf(lerp(c, Color.White, 0.32f), c))
+            }
+        }
     }
     Canvas(modifier) {
         // Промежуток в 1,6 раза шире полоски
@@ -361,7 +372,7 @@ internal fun Equalizer(color: Color, playing: Boolean, animate: Boolean, modifie
             }
             val bh = (size.height * h).coerceAtLeast(w)
             drawRoundRect(
-                brush = brush,
+                brush = barBrushes?.get(i) ?: brush,
                 topLeft = Offset(i * 2.6f * w, (size.height - bh) / 2),
                 size = Size(w, bh),
                 cornerRadius = CornerRadius(w / 2),

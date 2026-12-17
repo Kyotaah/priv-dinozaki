@@ -45,7 +45,9 @@ internal fun PlayerIndicator(
         when {
             egg && !media.loading -> SoulHeart(Modifier.fillMaxHeight().aspectRatio(1f))
             media.loading -> ProgressRing(null, tint, Modifier.size(14.dp), stroke = 1.7.dp, animate = !s.reduceEffects)
-            media.playing -> Equalizer(accent, true, s.liveEqualizer, Modifier.fillMaxSize(), media = media, timing = timing)
+            media.playing -> Equalizer(accent, true, s.liveEqualizer, Modifier.fillMaxSize(), media = media, timing = timing,
+                // Only when the colour really comes from the artwork, not a user-picked accent.
+                secondary = media.artworkSecondaryAccent?.takeUnless { it == Color.Unspecified || accent != media.accent })
             else -> Icon(Ios.pause, null, tint = tint, modifier = Modifier.size(13.dp))
         }
     }
