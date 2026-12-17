@@ -158,13 +158,18 @@ class LyricsLookupTest {
         assertEquals(1, Stub.requests.count { it.host == "lrclib.net" })
     }
 
-    @Test fun `cancellation is not converted to missing or followed by more requests`() = runBlocking {
-        Stub.responder = { throw CancellationException("Synthetic cancelled request") }
+    @Test fun `LRCLIB cancellation propagates without continuing its search chain`() = runBlocking {
+        Stub.responder = { url ->
+            if (url.host == "lrclib.net") throw CancellationException("Synthetic cancelled request")
+            Reply(404)
+        }
         try {
             find()
             fail("Cancellation must propagate")
         } catch (_: CancellationException) { }
-        assertEquals(1, Stub.requests.size)
+        val lrclibRequests = Stub.requests.filter { it.host == "lrclib.net" }
+        assertEquals("Cancellation must stop LRCLIB before field/free search", 1, lrclibRequests.size)
+        assertEquals("/api/get", lrclibRequests.single().path)
         Stub.responder = { Reply(body = record(true).toString()) }
         assertTrue(find()?.synced == true)
     }

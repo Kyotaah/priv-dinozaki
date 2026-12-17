@@ -130,8 +130,6 @@ class LyricSweepTest {
         val start = Long.MAX_VALUE - 10_000
         assertEquals(0.5f, lyricSweepFraction(start + 5_000, start, Long.MAX_VALUE), 0.00001f)
     }
-}
-
 
     @Test fun `provider whitespace is compacted without joining separate words`() {
         assertEquals("hello world", compactLyricSpacing("  hello     world  "))
@@ -146,3 +144,4 @@ class LyricSweepTest {
         assertEquals(2.5f, lyricWordHeadOffset(1_500, compacted, words, 1_000, 5_000), 0.0001f)
         assertEquals(compacted.length.toFloat(), lyricWordHeadOffset(4_000, compacted, words, 1_000, 5_000), 0f)
     }
+}
