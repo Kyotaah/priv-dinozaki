@@ -396,6 +396,10 @@ data class IslandSettings(
     // Анимации
     val expandStyle: ExpandStyle = ExpandStyle.FRUIT,
     val durationPercent: Int = 35,
+    /** Optional custom ordering for persistent activities. Empty keeps the built-in priority. */
+    val activityPriority: List<String> = emptyList(),
+    /** Per-activity expansion animation overrides; missing keys inherit [expandStyle]. */
+    val activityExpandStyles: Map<String, ExpandStyle> = emptyMap(),
     /**
      * «Жидкое раскрытие» («Оформление»): содержимое растёт вместе с островом и проявляется из размытия.
      * Длительность и упругость те же, что без него. Выключено — прежнее перетекание
