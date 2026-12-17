@@ -17,7 +17,7 @@ class PlaybackFollowerTest {
             last = p
         }
         // It converges to the anchor instead of staying ahead forever.
-        assertEquals(10_000 + (now - 1_000) - 400, last, 30)
+        assertEquals((10_000 + (now - 1_000) - 400).toDouble(), last.toDouble(), 30.0)
     }
 
     @Test fun anchorAheadIsCaughtUpQuickly() {
@@ -32,7 +32,7 @@ class PlaybackFollowerTest {
     @Test fun seeksAndPausesSnap() {
         val f = PlaybackFollower()
         f.step(60_000, 0, true, 1f)
-        assertEquals(12_000, f.step(12_000, 16, true, 1f))
-        assertEquals(12_500, f.step(12_500, 32, false, 1f))
+        assertEquals(12_000L, f.step(12_000, 16, true, 1f))
+        assertEquals(12_500L, f.step(12_500, 32, false, 1f))
     }
 }
