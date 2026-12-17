@@ -162,7 +162,7 @@ fun FeaturesScreen(open: (Screen) -> Unit) {
                 tr("Чтобы звонок, таймер и батарею показывал только остров", "So only the island shows calls, timers and battery"),
                 color = Tile.Red, onClick = { open(Screen.BANNERS) }) { Arrow() }
             GroupItem(Pos.Middle, Icons.Rounded.Dashboard, tr("Дополнительная панель", "Extra controls"),
-                tr("Ярлыки, яркость и погода", "Shortcuts, brightness and weather"),
+                tr("Ярлыки, громкость, яркость и погода", "Shortcuts, volume, brightness and weather"),
                 color = Tile.Teal, onClick = { open(Screen.EXTRAS) }) { Arrow() }
             GroupItem(Pos.Middle, Icons.Rounded.Tune, tr("Менеджер активностей", "Activity manager"),
                 tr("Выбор главной активности, порядок приоритета и анимации по типам", "Choose the main activity, reorder priorities, and customize per-activity motion"),
