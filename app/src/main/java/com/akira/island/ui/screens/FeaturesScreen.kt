@@ -161,9 +161,15 @@ fun FeaturesScreen(open: (Screen) -> Unit) {
             GroupItem(Pos.Middle, Icons.Rounded.NotificationsOff, tr("Системные плашки", "System banners"),
                 tr("Чтобы звонок, таймер и батарею показывал только остров", "So only the island shows calls, timers and battery"),
                 color = Tile.Red, onClick = { open(Screen.BANNERS) }) { Arrow() }
-            GroupItem(Pos.Last, Icons.Rounded.Dashboard, tr("Дополнительная панель", "Extra controls"),
-                tr("Ярлыки, громкость, яркость и погода", "Shortcuts, volume, brightness and weather"),
+            GroupItem(Pos.Middle, Icons.Rounded.Dashboard, tr("Дополнительная панель", "Extra controls"),
+                tr("Ярлыки, яркость и погода", "Shortcuts, brightness and weather"),
                 color = Tile.Teal, onClick = { open(Screen.EXTRAS) }) { Arrow() }
+            GroupItem(Pos.Middle, Icons.Rounded.Tune, tr("Менеджер активностей", "Activity manager"),
+                tr("Выбор главной активности, порядок приоритета и анимации по типам", "Choose the main activity, reorder priorities, and customize per-activity motion"),
+                color = Tile.Purple, onClick = { open(Screen.ACTIVITY_MANAGER) }) { Arrow() }
+            GroupItem(Pos.Last, Icons.Rounded.Smartphone, tr("Центр надёжности", "Reliability center"),
+                tr("Проверка разрешений, фоновой работы и Android Live Updates", "Check permissions, background operation, and Android Live Updates"),
+                color = Tile.Green, onClick = { open(Screen.RELIABILITY) }) { Arrow() }
         }
 
         SectionHeader(tr("Резервная копия", "Backup and save"))
