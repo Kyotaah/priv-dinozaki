@@ -98,6 +98,7 @@ import com.akira.island.data.IslandSettings
 import com.akira.island.data.SettingsRepo
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collect
 import com.akira.island.core.IslandBus
 import kotlin.math.pow
 import kotlin.math.sqrt
