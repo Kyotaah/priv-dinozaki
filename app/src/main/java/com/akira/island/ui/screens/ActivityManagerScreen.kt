@@ -28,7 +28,6 @@ private data class ManagedActivity(val id: String, val title: String, val descri
 
 private fun managedActivities() = listOf(
     ManagedActivity("call", tr("Звонок", "Call"), tr("Телефонные и VoIP-вызовы", "Phone and VoIP calls")),
-    ManagedActivity("pay", tr("Оплата", "Payment"), tr("Активная оплата телефоном", "Active tap-to-pay session")),
     ManagedActivity("timer", tr("Таймер", "Timer"), tr("Таймер Dinozaki и звонящий таймер", "Dinozaki timer and ringing timer")),
     ManagedActivity("live", tr("Навигация и поездки", "Navigation and rides"), tr("Навигация, поездки и доставка из уведомлений", "Navigation, rides, and delivery notifications")),
     ManagedActivity("stopwatch", tr("Секундомер", "Stopwatch"), tr("Секундомер Dinozaki", "Dinozaki stopwatch")),
@@ -61,7 +60,6 @@ fun ActivityManagerScreen(onBack: () -> Unit) {
     val battery by IslandBus.battery.collectAsState()
     val inbox by IslandBus.inbox.collectAsState()
     val alarm by IslandBus.nextAlarm.collectAsState()
-    val pay by IslandBus.payReady.collectAsState()
     val hotspot by HotspotMonitor.state.collectAsState()
     val focus by IslandBus.focus.collectAsState()
     val pinned by IslandBus.pinnedActivity.collectAsState()
@@ -70,7 +68,6 @@ fun ActivityManagerScreen(onBack: () -> Unit) {
     val activities = managedActivities()
     val activeIds = buildSet {
         if (calls.isNotEmpty()) add("call")
-        if (pay != null) add("pay")
         if (timer != null) add("timer")
         if (live.isNotEmpty()) add("live")
         if (stopwatch != null) add("stopwatch")
