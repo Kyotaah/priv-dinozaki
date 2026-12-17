@@ -47,6 +47,7 @@ import com.akira.island.core.PlaybackFrameSmoother
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
 import androidx.compose.runtime.withFrameNanos
@@ -239,13 +240,17 @@ fun rememberPlaybackTimeline(media: MediaInfo, active: Boolean): State<Long> {
 @Composable
 fun rememberPlaybackLabelPosition(mediaKey: String, position: State<Long>, active: Boolean): State<Long> {
     val latestPosition = rememberUpdatedState(position)
-    val label = remember(mediaKey) { mutableLongStateOf(position.value) }
+    val label = remember(mediaKey) { mutableLongStateOf(0L) }
     LaunchedEffect(mediaKey, active) {
-        while (true) {
-            if (active && !IslandBus.screenOn.value) IslandBus.screenOn.first { it }
-            label.longValue = latestPosition.value.value
-            if (!active) break
-            delay(250L)
+        if (!active) {
+            // While paused, update immediately when a seek changes the shared timeline.
+            snapshotFlow { latestPosition.value.value }.collect { label.longValue = it }
+        } else {
+            while (true) {
+                if (!IslandBus.screenOn.value) IslandBus.screenOn.first { it }
+                label.longValue = latestPosition.value.value
+                delay(250L)
+            }
         }
     }
     return label
