@@ -81,6 +81,8 @@ import com.akira.island.data.NewFeature
 import com.akira.island.data.SettingsRepo
 import com.akira.island.data.LauncherVisibility
 import com.akira.island.ui.screens.AnimScreen
+import com.akira.island.ui.screens.ActivityManagerScreen
+import com.akira.island.ui.screens.ReliabilityScreen
 import com.akira.island.ui.screens.SearchScreen
 import com.akira.island.ui.screens.AppInfoScreen
 import com.akira.island.ui.screens.BannersScreen
@@ -119,6 +121,7 @@ import com.akira.island.update.UpdateChecker
 enum class Screen {
     CARDS, EVENTS, GESTURES, LYRICS, SIZE, COLORS, PLAYER_LOOK, PLAYER_CAPSULE, INSTRUCTION, ABOUT, DIAG, LOOK, ANIM, EFFECTS, BANNERS,
     PERMISSIONS, TESTS, NOTIFICATIONS, BEHAVIOR, PAYDIAG, KEEPALIVE, BANKS, NOTIF_APPS, NOTIF_DIAG, FONT, EXTRAS, SEARCH, LAUNCHER, SUPPORT, DEVICE,
+    ACTIVITY_MANAGER, RELIABILITY,
 }
 
 class MainActivity : ComponentActivity() {
@@ -240,6 +243,8 @@ private fun AppRoot(launcherSettingsRequest: Int) {
                         Screen.SUPPORT.name -> SupportScreen(back)
                         Screen.DIAG.name -> DiagScreen(back)
                         Screen.DEVICE.name -> DeviceInsightsScreen(back)
+                        Screen.ACTIVITY_MANAGER.name -> ActivityManagerScreen(back)
+                        Screen.RELIABILITY.name -> ReliabilityScreen(back)
                         Screen.PAYDIAG.name -> PayDiagScreen(back)
                         Screen.KEEPALIVE.name -> KeepAliveScreen(back)
                         Screen.LAUNCHER.name -> LauncherScreen(back)
