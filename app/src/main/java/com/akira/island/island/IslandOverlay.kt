@@ -1106,7 +1106,7 @@ internal fun IslandBody(
                 } else {
                     // Keep the compact capsule's measured width and height unchanged in landscape.
                     // Do not apply the side-card rotation to the pill itself.
-                    CompactContent(act, s, expandedWidth, belowStatusBar)
+                    CompactContent(act, s, expandedWidth, belowStatusBar, contentRotation = rotation)
                 }
             }
         }

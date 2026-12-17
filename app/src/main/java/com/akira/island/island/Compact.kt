@@ -66,6 +66,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -179,12 +180,12 @@ private fun IdleNetworkText(arrow: String, bytesPerSecond: Double?, color: Color
 fun cameraInset(s: IslandSettings): Dp = s.heightDp.dp * 0.5f + 11.5.dp
 
 @Composable
-fun CompactContent(act: Act, s: IslandSettings, wideWidth: Dp, belowStatusBar: Boolean = false) {
-    IslandTextTheme(s) { CompactContentBody(act, s, wideWidth, belowStatusBar) }
+fun CompactContent(act: Act, s: IslandSettings, wideWidth: Dp, belowStatusBar: Boolean = false, contentRotation: Int = 0) {
+    IslandTextTheme(s) { CompactContentBody(act, s, wideWidth, belowStatusBar, contentRotation) }
 }
 
 @Composable
-private fun CompactContentBody(act: Act, s: IslandSettings, wideWidth: Dp, belowStatusBar: Boolean) {
+private fun CompactContentBody(act: Act, s: IslandSettings, wideWidth: Dp, belowStatusBar: Boolean, contentRotation: Int) {
     val h = compactCapsuleHeight(act, s)
     val gap = compactGap(s)
     val side = sideMax(s)
@@ -238,7 +239,7 @@ private fun CompactContentBody(act: Act, s: IslandSettings, wideWidth: Dp, below
                 fontSize = 17.sp, style = Digits) },
         )
 
-        is Act.MediaA -> MediaCompact(act.m, s)
+        is Act.MediaA -> MediaCompact(act.m, s, contentRotation)
 
         is Act.TimerA -> {
             val now = rememberNow(250, active = !act.t.paused && !act.t.ringing)
@@ -434,15 +435,15 @@ fun CompactRow(
 }
 
 @Composable
-private fun MediaCompact(m: MediaInfo, s: IslandSettings) {
+private fun MediaCompact(m: MediaInfo, s: IslandSettings, contentRotation: Int) {
     val h = activeHeight(s)
     val art = h * 0.58f
     val accent by animateColorAsState(m.accent, tween(400), label = "accent")
     val info = s.compactTrackInfo
     if (info == CompactTrackInfo.NONE) {
         CompactRow(h, compactGap(s), sideMax(s),
-            left = { Crossfade(m.art, animationSpec = tween(300), label = "art") { Art(it, art, art * 0.24f) } },
-            right = { PlayerIndicator(m, s, Modifier.size(h * 0.6f, h * 0.42f), accent) },
+            left = { Crossfade(m.art, animationSpec = tween(300), label = "art") { Art(it, art, art * 0.24f, Modifier.graphicsLayer { rotationZ = contentRotation.toFloat() }) } },
+            right = { CompactMediaIndicator(m, s, h, accent, contentRotation) },
         )
         return
     }
@@ -459,7 +460,7 @@ private fun MediaCompact(m: MediaInfo, s: IslandSettings) {
         CompactRow(h, gap, side, shrink = false, restrictWidth = true,
             left = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Crossfade(m.art, animationSpec = tween(300), label = "art") { Art(it, art, art * 0.24f) }
+                    Crossfade(m.art, animationSpec = tween(300), label = "art") { Art(it, art, art * 0.24f, Modifier.graphicsLayer { rotationZ = contentRotation.toFloat() }) }
                     if (textMax > 0.dp) {
                         Spacer(Modifier.width(6.dp))
                         CompactTrackText(m.title, Color.White, h, textMax, scroll)
@@ -472,9 +473,30 @@ private fun MediaCompact(m: MediaInfo, s: IslandSettings) {
                         CompactTrackText(m.artist, Color.White.copy(alpha = 0.6f), h, textMax, scroll)
                         Spacer(Modifier.width(6.dp))
                     }
-                    PlayerIndicator(m, s, Modifier.size(h * 0.6f, h * 0.42f), accent)
+                    CompactMediaIndicator(m, s, h, accent, contentRotation)
                 }
             },
+        )
+    }
+}
+
+/**
+ * Rotates the artwork and playback indicator independently from the capsule.
+ * The indicator swaps its measured dimensions before rotation so its visible footprint stays
+ * identical and the bars never get clipped by the compact row.
+ */
+@Composable
+private fun CompactMediaIndicator(m: MediaInfo, s: IslandSettings, height: Dp, accent: Color, rotation: Int) {
+    val width = height * 0.6f
+    val barHeight = height * 0.42f
+    val quarterTurn = rotation == 90 || rotation == -90
+    val rotatedWidth = if (quarterTurn) barHeight else width
+    val rotatedHeight = if (quarterTurn) width else barHeight
+    Box(Modifier.size(width, barHeight), contentAlignment = Alignment.Center) {
+        PlayerIndicator(
+            m, s,
+            Modifier.requiredSize(rotatedWidth, rotatedHeight).graphicsLayer { rotationZ = rotation.toFloat() },
+            accent,
         )
     }
 }
