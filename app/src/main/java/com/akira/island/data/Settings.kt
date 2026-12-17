@@ -59,6 +59,19 @@ enum class PlayerStyle(private val ru: String, private val en: String) {
     val title: String get() = tr(ru, en)
 }
 
+/** Appearance of the expanded music seekbar. AUTO preserves the existing player-style behavior. */
+@Serializable
+enum class SeekBarStyle(private val ru: String, private val en: String) {
+    AUTO("Как у стиля плеера", "Follow player style"),
+    CLASSIC("Классическая", "Classic"),
+    GLOW("Светящийся луч", "Glow beam"),
+    WAVE("Волна", "Waveform"),
+    PILL("Широкая пилюля", "Pill"),
+    ;
+
+    val title: String get() = tr(ru, en)
+}
+
 /** Материал острова: обычная заливка, матовое стекло (размытие без бликов) или Liquid Glass. */
 @Serializable
 enum class IslandMaterial(private val ru: String, private val en: String) {
@@ -539,6 +552,7 @@ data class IslandSettings(
     val vinylArt: Boolean = false,
     val vinylStyle: VinylStyle = VinylStyle.CLASSIC,
     val playerStyle: PlayerStyle = PlayerStyle.IOS,
+    val seekBarStyle: SeekBarStyle = SeekBarStyle.AUTO,
     val compactTrackInfo: CompactTrackInfo = CompactTrackInfo.NONE,
     val compactMediaMaxWidth: Int = 0,
     val expandBelowStatusBar: Boolean = false,

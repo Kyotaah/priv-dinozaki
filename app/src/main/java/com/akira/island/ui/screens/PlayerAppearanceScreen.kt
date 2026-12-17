@@ -4,6 +4,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Gradient
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.WidthNormal
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -15,6 +16,7 @@ import com.akira.island.core.tr
 import com.akira.island.data.CompactTrackInfo
 import com.akira.island.data.NewFeature
 import com.akira.island.data.PlayerStyle
+import com.akira.island.data.SeekBarStyle
 import com.akira.island.data.SettingsRepo
 import com.akira.island.data.VinylStyle
 import com.akira.island.island.PreviewScene
@@ -28,7 +30,7 @@ import com.akira.island.ui.Pos
 import com.akira.island.ui.Tile
 import kotlin.math.ceil
 
-private enum class PlayerChoice { STYLE, ARTWORK, TRACK_INFO }
+private enum class PlayerChoice { STYLE, SEEKBAR, ARTWORK, TRACK_INFO }
 
 @Composable
 fun PlayerAppearanceScreen(onBack: () -> Unit, initiallyExpanded: Boolean = true) {
@@ -38,6 +40,7 @@ fun PlayerAppearanceScreen(onBack: () -> Unit, initiallyExpanded: Boolean = true
     val styleTitle = tr("Стиль плеера", "Player style")
     val artworkTitle = tr("Обложка", "Artwork")
     val trackTitle = tr("Песня в капсуле", "Song in the capsule")
+    val seekBarTitle = tr("Стиль полосы", "Seekbar style")
     val artwork = s.vinylStyle.takeIf { s.vinylArt }
     fun artworkLabel(style: VinylStyle?) = style?.title ?: tr("Обычная обложка", "Standard artwork")
 
@@ -53,6 +56,8 @@ fun PlayerAppearanceScreen(onBack: () -> Unit, initiallyExpanded: Boolean = true
                     s.playerGradient, color = Tile.Purple, newFeature = NewFeature.PLAYER_GRADIENT) { enabled ->
                     SettingsRepo.update { copy(playerGradient = enabled) }
                 }
+                GroupItem(Pos.Middle, Icons.Rounded.Tune, seekBarTitle, s.seekBarStyle.title,
+                    color = Tile.Purple, onClick = { choice = PlayerChoice.SEEKBAR }) { Arrow() }
                 GroupItem(Pos.Last, Icons.Rounded.Album, artworkTitle, artworkLabel(artwork),
                     color = Tile.Pink, onClick = { choice = PlayerChoice.ARTWORK }) { Arrow() }
             }
@@ -84,6 +89,8 @@ fun PlayerAppearanceScreen(onBack: () -> Unit, initiallyExpanded: Boolean = true
     when (choice) {
         PlayerChoice.STYLE -> ChoiceDialog(styleTitle, PlayerStyle.entries, s.playerStyle, { it.title },
             { value -> SettingsRepo.update { copy(playerStyle = value) } }) { choice = null }
+        PlayerChoice.SEEKBAR -> ChoiceDialog(seekBarTitle, SeekBarStyle.entries, s.seekBarStyle, { it.title },
+            { value -> SettingsRepo.update { copy(seekBarStyle = value) } }) { choice = null }
         PlayerChoice.ARTWORK -> ChoiceDialog(artworkTitle, listOf(null) + VinylStyle.entries, artwork, ::artworkLabel,
             { value -> SettingsRepo.update { copy(vinylArt = value != null, vinylStyle = value ?: vinylStyle) } }) { choice = null }
         PlayerChoice.TRACK_INFO -> ChoiceDialog(trackTitle, CompactTrackInfo.entries, s.compactTrackInfo, { it.title },

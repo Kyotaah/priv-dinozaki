@@ -74,6 +74,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.HeartBroken
@@ -138,6 +139,7 @@ import com.akira.island.core.tr
 import com.akira.island.core.trf
 import com.akira.island.core.InboxItem
 import com.akira.island.data.IslandSettings
+import com.akira.island.data.SeekBarStyle
 import com.akira.island.service.Inbox
 import com.akira.island.data.QuickAction
 import com.akira.island.data.SettingsRepo
@@ -347,7 +349,7 @@ private fun MediaExpanded(
                     }
                     MediaTimeline(m, s, lyrics, secondaryText, playbackPosition)
                     Spacer(Modifier.height(4.dp))
-                    MediaControls(m, s.playerGradient)
+                    MediaControls(m, s)
                 }
             }
         } else {
@@ -384,7 +386,7 @@ private fun MediaExpanded(
                     }
                 }
                 MediaTimeline(m, s, lyrics, secondaryText, playbackPosition)
-                MediaControls(m, s.playerGradient)
+                MediaControls(m, s)
             }
         }
     }
@@ -425,7 +427,11 @@ private fun MediaLyrics(m: MediaInfo, s: IslandSettings, lyrics: Lyrics?, playba
 
 @Composable
 private fun MediaSeek(m: MediaInfo, playbackPosition: State<Long>, secondaryText: Color, s: IslandSettings) {
-    val waves = s.playerStyle == PlayerStyle.WAVES
+    val seekStyle = when (s.seekBarStyle) {
+        SeekBarStyle.AUTO -> if (s.playerStyle == PlayerStyle.WAVES) SeekBarStyle.WAVE else SeekBarStyle.CLASSIC
+        else -> s.seekBarStyle
+    }
+    val waves = seekStyle == SeekBarStyle.WAVE
     val waveTime = rememberFxClock(waves && m.playing && !s.reduceEffects)
     val labelPosition = rememberPlaybackLabelPosition(m.key, playbackPosition, active = m.playing)
     val pos = labelPosition.value
@@ -437,8 +443,13 @@ private fun MediaSeek(m: MediaInfo, playbackPosition: State<Long>, secondaryText
         SeekBar(
             fraction = { playbackPosition.value.toFloat() / m.durationMs },
             accessibleFraction = (pos.toFloat() / m.durationMs).coerceIn(0f, 1f),
-            color = if (waves) androidx.compose.ui.graphics.lerp(m.accent, Color.White, 0.4f) else Color.White,
+            color = when (seekStyle) {
+                SeekBarStyle.GLOW -> m.accent
+                SeekBarStyle.WAVE -> androidx.compose.ui.graphics.lerp(m.accent, Color.White, 0.4f)
+                else -> Color.White
+            },
             enabled = m.canSeek,
+            style = seekStyle,
             waveTime = if (waves) waveTime else null,
             onSeek = { f -> Controls.seekTo((f * m.durationMs).toLong(), m.pkg) },
             modifier = Modifier.weight(1f),
@@ -456,13 +467,42 @@ private fun MediaSeek(m: MediaInfo, playbackPosition: State<Long>, secondaryText
  * а кнопки при этом не перерисовываются.
  */
 @Composable
-private fun MediaControls(media: MediaInfo, gradient: Boolean) {
+private fun MediaControls(media: MediaInfo, settings: IslandSettings) {
     val context = LocalContext.current
+    val gradient = settings.playerGradient
     val pause = media.playing || media.loading
     val controlDim = if (gradient) Color.White.copy(alpha = 0.78f) else Dim
+    val constellationOn = settings.lyricsConstellation
+    val constellationMotion = rememberInfiniteTransition(label = "constellation-toggle")
+    val constellationRotation by constellationMotion.animateFloat(
+        0f, 360f, infiniteRepeatable(tween(8_000, easing = LinearEasing)), label = "constellation-rotation",
+    )
+    val constellationPulse by constellationMotion.animateFloat(
+        0.96f, 1.04f,
+        infiniteRepeatable(tween(1_250, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "constellation-pulse",
+    )
     val spotify = media.pkg == SPOTIFY_PACKAGE
     val spotifyLocked = spotify && IslandBus.locked.collectAsState().value
     val ratings: @Composable () -> Unit = {
+        RoundButton(
+            Icons.Rounded.AutoAwesome,
+            modifier = Modifier.graphicsLayer {
+                val animate = constellationOn && !settings.reduceEffects
+                rotationZ = if (animate) constellationRotation else 0f
+                val scale = if (animate) constellationPulse else 1f
+                scaleX = scale
+                scaleY = scale
+            },
+            size = 30.dp,
+            bg = if (constellationOn) Color(0xFF78AFFF).copy(alpha = 0.17f) else Color.Transparent,
+            fg = if (constellationOn) Color(0xFFB8D8FF) else controlDim,
+            iconScale = 0.68f,
+            label = if (constellationOn) tr("Выключить созвездия", "Turn constellation off")
+                else tr("Включить созвездия", "Turn constellation on"),
+        ) {
+            SettingsRepo.update { copy(lyricsConstellation = !lyricsConstellation) }
+        }
         media.like?.takeUnless { spotifyLocked }?.let { a ->
             RoundButton(if (a.on) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, size = 30.dp, bg = Color.Transparent,
                 fg = if (a.on) Tints.Red else controlDim, iconScale = 0.66f,
@@ -568,6 +608,7 @@ private fun SeekBar(
     accessibleFraction: Float,
     color: Color,
     enabled: Boolean,
+    style: SeekBarStyle,
     onSeek: (Float) -> Unit,
     modifier: Modifier = Modifier,
     waveTime: State<Long>? = null,
@@ -575,7 +616,13 @@ private fun SeekBar(
     var drag by remember { mutableStateOf<Float?>(null) }
     val seek by rememberUpdatedState(onSeek)
     val dragging by remember { derivedStateOf { drag != null } }
-    val thick by animateDpAsState(if (dragging) 9.dp else 5.dp, label = "thick")
+    val baseHeight = when (style) {
+        SeekBarStyle.GLOW -> 3.dp
+        SeekBarStyle.PILL -> 7.dp
+        SeekBarStyle.WAVE -> 16.dp
+        else -> 5.dp
+    }
+    val trackHeight by animateDpAsState(if (dragging) baseHeight + 3.dp else baseHeight, label = "seekbar-thickness")
     Box(
         modifier
             .fillMaxWidth()
@@ -608,17 +655,64 @@ private fun SeekBar(
             },
         contentAlignment = Alignment.CenterStart,
     ) {
-        Box(Modifier.fillMaxWidth().height(if (waveTime != null) 16.dp else thick).drawBehind {
-            val shown = (drag ?: fraction()).coerceIn(0f, 1f)
-            if (waveTime != null) {
-                drawPlayerWave(shown, if (enabled) color else color.copy(alpha = 0.55f), dragging, waveTime.value)
-                return@drawBehind
-            }
-            val radius = CornerRadius(size.height / 2)
-            drawRoundRect(Color.White.copy(alpha = 0.2f), cornerRadius = radius)
-            if (shown > 0f) drawRoundRect(if (enabled) color else color.copy(alpha = 0.6f),
-                size = Size(size.width * shown, size.height), cornerRadius = radius)
-        })
+        Box(
+            Modifier.fillMaxWidth()
+                .height(if (style == SeekBarStyle.WAVE) 16.dp else trackHeight)
+                .drawBehind {
+                    val shown = (drag ?: fraction()).coerceIn(0f, 1f)
+                    if (style == SeekBarStyle.WAVE) {
+                        drawPlayerWave(
+                            shown,
+                            if (enabled) color else color.copy(alpha = 0.55f),
+                            dragging,
+                            waveTime?.value ?: 0L,
+                        )
+                        return@drawBehind
+                    }
+
+                    val radius = CornerRadius(size.height / 2f)
+                    drawRoundRect(Color.White.copy(alpha = 0.18f), cornerRadius = radius)
+                    val filledWidth = size.width * shown
+                    if (filledWidth <= 0f) return@drawBehind
+                    val activeColor = if (enabled) color else color.copy(alpha = 0.58f)
+
+                    when (style) {
+                        SeekBarStyle.GLOW -> {
+                            val head = Offset(filledWidth, size.height / 2f)
+                            val glowRadius = size.height * 2.8f
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(activeColor.copy(alpha = 0.52f), Color.Transparent),
+                                    center = head,
+                                    radius = glowRadius,
+                                ),
+                                radius = glowRadius,
+                                center = head,
+                            )
+                            drawRoundRect(
+                                brush = Brush.horizontalGradient(
+                                    colors = listOf(activeColor.copy(alpha = 0.58f), activeColor, Color.White),
+                                    startX = 0f,
+                                    endX = filledWidth.coerceAtLeast(1f),
+                                ),
+                                size = Size(filledWidth, size.height),
+                                cornerRadius = radius,
+                            )
+                            drawCircle(Color.White.copy(alpha = 0.96f), size.height * 0.22f, head)
+                        }
+                        SeekBarStyle.PILL -> drawRoundRect(
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(activeColor.copy(alpha = 0.72f), activeColor, Color.White.copy(alpha = 0.9f)),
+                                startX = 0f,
+                                endX = filledWidth.coerceAtLeast(1f),
+                            ),
+                            size = Size(filledWidth, size.height),
+                            cornerRadius = radius,
+                        )
+                        else -> drawRoundRect(activeColor, size = Size(filledWidth, size.height), cornerRadius = radius)
+                    }
+                },
+        )
     }
 }
 
