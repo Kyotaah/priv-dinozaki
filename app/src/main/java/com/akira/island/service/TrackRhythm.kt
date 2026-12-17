@@ -21,8 +21,7 @@ internal object TrackRhythm {
     suspend fun monitor() {
         val settings = combine(SettingsRepo.state, IslandBus.powerSave) { settings, saving ->
             val effective = settings.forPowerSave(saving)
-            (settings.trackRhythmEqualizer && effective.liveEqualizer) ||
-                (settings.beatCardShake && !effective.reduceEffects)
+            settings.trackRhythmEqualizer && (effective.liveEqualizer || effective.glowBooster)
         }
         val player = IslandBus.media.map { media ->
             media?.takeIf { it.playing && !it.loading && it.hasPlaybackPosition }?.let {

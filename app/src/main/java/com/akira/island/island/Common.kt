@@ -219,8 +219,7 @@ fun rememberPlaybackTimeline(media: MediaInfo, active: Boolean): State<Long> {
 }
 
 /**
- * Low-frequency text labels sample the same direct playback timeline used by lyrics; the seek bar's
- * The seek bar itself still reads the frame-synchronous state directly from its draw phase.
+ * Low-frequency time labels sample this timeline periodically; lyrics and seek progress draw at frame rate.
  */
 @Composable
 fun rememberPlaybackLabelPosition(mediaKey: String, position: State<Long>, active: Boolean): State<Long> {
