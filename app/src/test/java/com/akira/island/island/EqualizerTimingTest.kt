@@ -29,7 +29,7 @@ class EqualizerTimingTest {
     @Test fun beatIndexTracksUnevenMarkersAndBackwardSeeks() {
         val markers = listOf(460L, 920L, 1_530L)
         assertEquals(-1, beatIndexAt(markers, 0L))
-        assertEquals(0, beatIndexAt(markers, 459L))
+        assertEquals(-1, beatIndexAt(markers, 459L))
         assertEquals(0, beatIndexAt(markers, 460L))
         assertEquals(1, beatIndexAt(markers, 1_200L))
         assertEquals(2, beatIndexAt(markers, 2_000L))
