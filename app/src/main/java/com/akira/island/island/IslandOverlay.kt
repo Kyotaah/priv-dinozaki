@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawStyle
 import androidx.compose.ui.graphics.drawscope.Fill
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -1632,12 +1633,43 @@ fun DrawScope.islandGlow(color: Color, alpha: Float, corner: Float, notch: Boole
 ) {
     if (strength <= 0 || spreadDp <= 0) return
     val spread = spreadDp.dp.toPx()
-    for (i in 1..10) {
-        val d = spread * i / 10f
+    val opacities = FloatArray(10) { k ->
+        val i = k + 1
         val falloff = if (softness == 50) 1f else (1f - (i - 1) / 10f).pow((50 - softness) / 50f)
-        val opacity = (0.06f * alpha * strength / 50f * falloff).coerceAtMost(0.35f)
-        drawIslandRect(color, Offset(-d, -d), Size(size.width + 2 * d, size.height + 2 * d), corner + d, notch, alpha = opacity)
+        (0.06f * alpha * strength / 50f * falloff).coerceAtMost(0.35f)
     }
+    if (notch) {
+        for (i in 1..10) {
+            val d = spread * i / 10f
+            drawIslandRect(color, Offset(-d, -d), Size(size.width + 2 * d, size.height + 2 * d), corner + d, notch, alpha = opacities[i - 1])
+        }
+        return
+    }
+    // Ten stacked full-size fills overdraw the whole card ten times, which is what made opening it stutter.
+    // The same look is one fill plus ten thin bands: band k carries what the rings k..10 would have
+    // composited to there, and nothing is drawn twice.
+    val band = spread / 10f
+    var remaining = 1f
+    val cumulative = FloatArray(10)
+    for (k in 9 downTo 0) {
+        remaining *= 1f - opacities[k]
+        cumulative[k] = 1f - remaining
+    }
+    for (k in 9 downTo 1) {
+        val d = band * (k + 1)
+        val mid = d - band / 2f
+        drawRoundRect(
+            color = color, topLeft = Offset(-mid, -mid),
+            size = Size(size.width + 2 * mid, size.height + 2 * mid),
+            cornerRadius = CornerRadius((corner + mid).coerceAtLeast(0f)),
+            style = Stroke(width = band + 0.75f), alpha = cumulative[k],
+        )
+    }
+    val d = band
+    drawRoundRect(
+        color = color, topLeft = Offset(-d, -d), size = Size(size.width + 2 * d, size.height + 2 * d),
+        cornerRadius = CornerRadius((corner + d).coerceAtLeast(0f)), alpha = cumulative[0],
+    )
 }
 
 /** Контур формы острова со скруглением [corner] в [topLeft] — для свечения, волн и кромки вокруг него. */
