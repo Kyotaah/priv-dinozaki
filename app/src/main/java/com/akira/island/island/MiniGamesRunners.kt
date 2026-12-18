@@ -183,7 +183,7 @@ internal fun DinoRunGame() {
         ) {
             Canvas(Modifier.fillMaxSize()) {
                 tick
-                val d = density
+                val d = this.density
                 val night = (sin(world.distance / 2600f) * 0.5f + 0.5f)
                 drawRect(Brush.verticalGradient(listOf(
                     lerpColor(Color(0xFF28466B), Color(0xFF0E1530), night),
@@ -389,7 +389,7 @@ internal fun OrbitDodgeGame() {
         ) {
             Canvas(Modifier.fillMaxSize()) {
                 tick
-                val d = density
+                val d = this.density
                 val laneW = size.width / 3f
                 for (i in 0 until 16) {
                     val sx = (i * 61f % (size.width / d)) * d
