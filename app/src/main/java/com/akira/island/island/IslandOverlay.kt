@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -109,6 +110,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
@@ -427,10 +430,30 @@ fun IslandOverlay(
     // Пузырь уходит с анимацией, поэтому помним последнюю активность в нём
     val lastSecondary = remember { arrayOfNulls<Act>(1) }
     if (secondary != null) lastSecondary[0] = secondary
-    val bubbleVisible = secondary != null && !showExpanded
+    // The bubble can be tucked into the pill by dragging it in, and pulled back out by dragging the pill.
+    val mergedId by BubbleMotion.merged.collectAsState()
+    val pulling by BubbleMotion.pulling.collectAsState()
+    val merged = secondary != null && mergedId == secondary.id
+    LaunchedEffect(acts.map { it.id }, mergedId) {
+        if (mergedId != null && acts.none { it.id == mergedId }) BubbleMotion.merged.value = null
+    }
+    val bubbleVisible = secondary != null && !showExpanded && (!merged || pulling)
     // Место под пузырь читается при измерении: кадр анимации не пересобирает остров
-    val slot = animateDpAsState(if (bubbleVisible) compactCapsuleHeight(primary, s) + 6.dp else 0.dp,
-        islandSpec(activitySettings), label = "slot")
+    val bubbleSlot = if (secondary != null) compactCapsuleHeight(primary, s) + 6.dp else 0.dp
+    SideEffect {
+        BubbleMotion.targetDp.value = bubbleSlot.value
+        BubbleMotion.bubbleOnLeft = s.bubbleSide == BubbleSide.LEFT
+    }
+    val targetSlot = if (bubbleVisible) bubbleSlot else 0.dp
+    val slotAnim = remember { Animatable(targetSlot, Dp.VectorConverter) }
+    // While a finger holds the bubble, the slot is the finger; otherwise it springs, keeping its speed.
+    LaunchedEffect(pulling) {
+        if (pulling) BubbleMotion.pullDp.collect { slotAnim.snapTo(it.dp) }
+    }
+    LaunchedEffect(targetSlot, pulling, activitySettings) {
+        if (!pulling) slotAnim.animateTo(targetSlot, islandSpec(activitySettings))
+    }
+    val slot: State<Dp> = slotAnim.asState()
 
     val pinAvailable = pinned != null && acts.any { it.id == pinned && !it.transient }
     LaunchedEffect(pinned, pinAvailable, s.bubble, s.bubbleGestures) {
@@ -898,6 +921,10 @@ internal fun IslandBody(
     }
     // Оттягивание вниз пальцем
     val pull = remember { Animatable(0f) }
+    // Every touch is liquid: pressing squishes the island, dragging stretches it toward the finger and
+    // letting go wobbles it back.
+    val press = remember { Animatable(0f) }
+    val stretch = remember { Animatable(0f) }
 
     // Liquid Glass: при смене содержимого по стеклу пробегает блик, при наклоне телефона блики сдвигаются
     val tilt = IslandBus.glassTilt.collectAsState()
@@ -960,9 +987,11 @@ internal fun IslandBody(
                 // Пасхалка: остров подпрыгивает в такт песни; оплата прошла — на миг подрастает
                 val kick = if (flinchOn) beat.floatValue else 0f
                 val bump = (if (preview) 1f else Egg.bump() * PayFx.pop.floatValue) * (1f + 0.012f * kick)
-                scaleX = if (s.notch) 1f else jellyX.value * (1f + 0.03f * pull.value) * bump
-                scaleY = if (s.notch) 1f else jellyY.value * (1f + 0.08f * pull.value) * bump
-                translationX = shake.value.dp.toPx()
+                val squish = if (s.notch || s.reduceEffects) 0f else press.value
+                val tug = if (s.notch || s.reduceEffects) 0f else stretch.value
+                scaleX = if (s.notch) 1f else jellyX.value * (1f + 0.03f * pull.value + 0.022f * squish + 0.05f * abs(tug)) * bump
+                scaleY = if (s.notch) 1f else jellyY.value * (1f + 0.08f * pull.value - 0.07f * squish - 0.03f * abs(tug)) * bump
+                translationX = shake.value.dp.toPx() + tug * 9.dp.toPx()
                 translationY = 0.6.dp.toPx() * kick // the little downward "flinch" on a hit
                 transformOrigin = TransformOrigin(0.5f, 0f)
             }
@@ -1055,7 +1084,12 @@ internal fun IslandBody(
                     }
                 }
                 detectTapGestures(
-                    onPress = { haptic() },
+                    onPress = {
+                        haptic()
+                        scope.launch { press.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = 900f)) }
+                        tryAwaitRelease()
+                        scope.launch { press.animateTo(0f, spring(dampingRatio = 0.35f, stiffness = 420f)) }
+                    },
                     onTap = { onTap(context, current, isExpanded, settings) },
                     onDoubleTap = onDouble,
                     onLongPress = onLong,
@@ -1073,6 +1107,13 @@ internal fun IslandBody(
                     },
                     onDragEnd = {
                         scope.launch { pull.animateTo(0f, spring(dampingRatio = 0.45f)) }
+                        scope.launch { stretch.animateTo(0f, spring(dampingRatio = 0.32f, stiffness = 380f)) }
+                        // A bubble pulled out of the pill is settled first and swallows the gesture.
+                        if (BubbleMotion.pullingFromBody) {
+                            haptic()
+                            BubbleMotion.endPull(null)
+                            return@detectDragGestures
+                        }
                         val vertical = abs(dy) > abs(dx)
                         val act = current
                         when {
@@ -1117,11 +1158,30 @@ internal fun IslandBody(
                             }
                         }
                     },
-                    onDragCancel = { scope.launch { pull.animateTo(0f) } },
+                    onDragCancel = {
+                        scope.launch { pull.animateTo(0f) }
+                        scope.launch { stretch.animateTo(0f, spring(dampingRatio = 0.32f, stiffness = 380f)) }
+                        if (BubbleMotion.pullingFromBody) BubbleMotion.endPull(null)
+                    },
                     onDrag = { change, amount ->
                         change.consume()
                         dx += amount.x
                         dy += amount.y
+                        // A merged bubble is pulled out of the pill by dragging toward its side.
+                        if (!isExpanded && BubbleMotion.merged.value != null) {
+                            val outward = if (BubbleMotion.bubbleOnLeft) -dx else dx
+                            if (!BubbleMotion.pulling.value && outward > 8.dp.toPx() && abs(dx) > abs(dy)) {
+                                haptic()
+                                BubbleMotion.startPull(fromBody = true, startDp = 0f)
+                            }
+                            if (BubbleMotion.pullingFromBody) {
+                                BubbleMotion.updatePull(outward / density)
+                                return@detectDragGestures
+                            }
+                        }
+                        if (!isExpanded && abs(dx) > abs(dy)) {
+                            scope.launch { stretch.snapTo((dx / 140.dp.toPx()).coerceIn(-1f, 1f)) }
+                        }
                         if (!isExpanded && settings.swipeExpand) {
                             scope.launch { pull.snapTo((dy / (threshold * 3)).coerceIn(0f, 1f)) }
                         }
@@ -1433,43 +1493,88 @@ private fun BubbleContent(act: Act, s: IslandSettings, h: Dp) {
     val isLeft by rememberUpdatedState(s.bubbleSide == BubbleSide.LEFT)
     val gestures = s.bubbleGestures && !LocalIslandPreview.current
     val wave = (act as? Act.ChargingA)?.waveStartedAt?.let { chargingWave(s, it) } ?: Modifier
+    val scope = rememberCoroutineScope()
+    // Pressing squashes the bubble and letting go wobbles it back, like a drop of liquid.
+    val squash = remember { Animatable(0f) }
+    var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val openLabel = tr("Открыть", "Open")
     Box(
         Modifier
             .size(h)
+            .graphicsLayer {
+                val q = if (s.reduceEffects) 0f else squash.value
+                scaleX = 1f + 0.10f * q
+                scaleY = 1f - 0.14f * q
+            }
             .islandSurface(s, false, CircleShape, act.surfaceAccent(), tilt = { previewTilt ?: tilt.value })
             .then(wave)
+            .onGloballyPositioned { coords = it }
             .then(if (gestures) Modifier.pointerInput(Unit) {
-                val down = 36.dp.toPx()
-                val inward = 18.dp.toPx()
-                var dx = 0f
-                var dy = 0f
+                // Drag the bubble into the pill and it merges; the neck follows the finger. Positions are
+                // read in window coordinates because the bubble itself moves while it is dragged.
+                var startX = 0f
+                var startY = 0f
+                var dxRoot = 0f
+                var dyRoot = 0f
+                fun root(p: Offset) = coords?.localToRoot(p) ?: p
                 detectDragGestures(
-                    onDragStart = { dx = 0f; dy = 0f },
+                    onDragStart = { p ->
+                        val r = root(p); startX = r.x; startY = r.y; dxRoot = 0f; dyRoot = 0f
+                    },
                     onDragEnd = {
                         val target = currentAct
-                        val towardCenter = if (isLeft) dx else -dx
-                        when {
-                            abs(dx) >= abs(dy) && towardCenter > inward &&
-                                !target.transient && target !is Act.AlarmA && target.expansionTarget == target.id -> {
-                                haptic()
-                                IslandBus.pinnedActivity.value = target.id
-                                if (!IslandBus.expanded.value) IslandBus.focus.value = null
-                            }
-                            dy > down && dy > abs(dx) -> {
-                                haptic()
-                                Controls.expand(target.expansionTarget)
-                            }
+                        if (BubbleMotion.pulling.value) {
+                            haptic()
+                            BubbleMotion.endPull(target.id)
+                        } else if (dyRoot > 36.dp.toPx() && dyRoot > abs(dxRoot)) {
+                            haptic()
+                            Controls.expand(target.expansionTarget)
                         }
+                        scope.launch { squash.animateTo(0f, spring(dampingRatio = 0.35f, stiffness = 420f)) }
                     },
-                ) { change, amount ->
+                    onDragCancel = {
+                        BubbleMotion.endPull(currentAct.id)
+                        scope.launch { squash.animateTo(0f, spring(dampingRatio = 0.35f, stiffness = 420f)) }
+                    },
+                ) { change, _ ->
                     change.consume()
-                    dx += amount.x
-                    dy += amount.y
+                    val r = root(change.position)
+                    dxRoot = r.x - startX
+                    dyRoot = r.y - startY
+                    val inward = if (isLeft) dxRoot else -dxRoot
+                    val target = BubbleMotion.targetDp.value
+                    if (!BubbleMotion.pulling.value && inward > 6.dp.toPx() && abs(dxRoot) > abs(dyRoot)) {
+                        haptic()
+                        BubbleMotion.startPull(fromBody = false, startDp = target)
+                    }
+                    if (BubbleMotion.pulling.value) BubbleMotion.updatePull(target - inward / density)
                 }
             } else Modifier)
-            .clickable {
-                haptic()
-                Controls.expand(act.expansionTarget)
+            .pointerInput(act.id) {
+                detectTapGestures(
+                    onPress = {
+                        scope.launch { squash.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = 900f)) }
+                        tryAwaitRelease()
+                        scope.launch { squash.animateTo(0f, spring(dampingRatio = 0.35f, stiffness = 420f)) }
+                    },
+                    onTap = {
+                        haptic()
+                        Controls.expand(currentAct.expansionTarget)
+                    },
+                    // Hold the bubble to swap it with the main activity.
+                    onLongPress = {
+                        val target = currentAct
+                        if (gestures && !target.transient && target !is Act.AlarmA && target.expansionTarget == target.id) {
+                            haptic()
+                            IslandBus.pinnedActivity.value = target.id
+                            if (!IslandBus.expanded.value) IslandBus.focus.value = null
+                        }
+                    },
+                )
+            }
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                onClick(openLabel) { Controls.expand(currentAct.expansionTarget); true }
             },
         contentAlignment = Alignment.Center,
     ) {
