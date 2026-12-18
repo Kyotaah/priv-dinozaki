@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,6 +35,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -138,6 +138,8 @@ private fun DinoDashGame() {
     val jumpHeight = remember { mutableFloatStateOf(0f) }
     val jumpVelocity = remember { mutableFloatStateOf(0f) }
     val obstacleX = remember { mutableFloatStateOf(1.12f) }
+    val arenaWidthDp = remember { mutableFloatStateOf(300f) }
+    val density = LocalDensity.current
 
     val onArenaTap by rememberUpdatedState(newValue = {
         when {
@@ -154,7 +156,7 @@ private fun DinoDashGame() {
         }
     })
 
-    LaunchedEffect(running) {
+    LaunchedEffect(running, arenaWidthDp.floatValue) {
         if (!running) return@LaunchedEffect
         var previousFrame = 0L
         while (true) {
@@ -180,7 +182,7 @@ private fun DinoDashGame() {
                     obstacleX.floatValue = nextObstacle
                 }
 
-                val hitZone = 54f / 300f
+                val hitZone = 54f / arenaWidthDp.floatValue.coerceAtLeast(180f)
                 if (obstacleX.floatValue in (hitZone - 0.025f)..(hitZone + 0.065f) && jumpHeight.floatValue < 25f) {
                     best = max(best, score)
                     gameOver = true
@@ -197,16 +199,15 @@ private fun DinoDashGame() {
             Text(trf("СЧЁТ  {0}", "SCORE  {0}", score), color = GameText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             Text(trf("РЕКОРД  {0}", "BEST  {0}", best), color = GameMuted, fontSize = 11.sp)
         }
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val arenaWidthDp = maxWidth.value.coerceAtLeast(180f)
-            Canvas(
-                Modifier
-                    .fillMaxWidth()
-                    .height(108.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(GamePanel)
-                    .pointerInput(Unit) { detectTapGestures { onArenaTap() } },
-            ) {
+        Canvas(
+            Modifier
+                .fillMaxWidth()
+                .height(108.dp)
+                .onSizeChanged { arenaWidthDp.floatValue = with(density) { it.width.toDp().value } }
+                .clip(RoundedCornerShape(16.dp))
+                .background(GamePanel)
+                .pointerInput(Unit) { detectTapGestures { onArenaTap() } },
+        ) {
                 val floor = size.height - 15.dp.toPx()
                 val dinoX = 25.dp.toPx()
                 val dinoWidth = 25.dp.toPx()
@@ -271,7 +272,6 @@ private fun DinoDashGame() {
                     // The arena stays static until the player starts it, keeping idle rendering cheap.
                     drawCircle(Color.White.copy(alpha = 0.12f), radius = 3.dp.toPx(), center = Offset(size.width - 18.dp.toPx(), floor - 11.dp.toPx()))
                 }
-            }
         }
         Text(
             when {
