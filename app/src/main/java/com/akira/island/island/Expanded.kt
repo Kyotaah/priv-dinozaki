@@ -614,6 +614,7 @@ private fun SeekBar(
     waveTime: State<Long>? = null,
 ) {
     var drag by remember { mutableStateOf<Float?>(null) }
+    val beat = LocalMusicBeat.current
     val seek by rememberUpdatedState(onSeek)
     val dragging by remember { derivedStateOf { drag != null } }
     val baseHeight = when (style) {
@@ -679,10 +680,11 @@ private fun SeekBar(
                     when (style) {
                         SeekBarStyle.GLOW -> {
                             val head = Offset(filledWidth, size.height / 2f)
-                            val glowRadius = size.height * 2.8f
+                            val lift = beat?.value ?: 0f
+                            val glowRadius = size.height * (2.8f + 2.2f * lift)
                             drawCircle(
                                 brush = Brush.radialGradient(
-                                    colors = listOf(activeColor.copy(alpha = 0.52f), Color.Transparent),
+                                    colors = listOf(activeColor.copy(alpha = 0.52f + 0.3f * lift), Color.Transparent),
                                     center = head,
                                     radius = glowRadius,
                                 ),

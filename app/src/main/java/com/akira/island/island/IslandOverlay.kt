@@ -852,6 +852,8 @@ internal fun IslandBody(
     }
     // The island itself flinches only on real beat markers, never on the fallback swell.
     val flinchOn = boosterActive && boosterTiming != null && !s.reduceEffects
+    // Expanded music card: the glow also lights the inside of the card, rising from its bottom edge.
+    val innerGlowOn = boosterActive && expanded && !s.notch && (primary as? Act.MediaA)?.m?.key.let { it != null && it == playingMedia?.key }
     val ambientOn = glowOn && s.glowAmbient && !s.glowCustomColor
     val ambient = if (ambientOn) remember { AmbientGlow() } else null
     val ambientBitmap = playingMedia?.art
@@ -1017,6 +1019,9 @@ internal fun IslandBody(
                     Modifier
                 },
             )
+            .then(
+                if (innerGlowOn) Modifier.musicInnerGlow(beat, glowTint.value, corner) else Modifier,
+            )
             .then(if (playerLightActive) Modifier.trackPlayerLight(playerTouch) else Modifier)
             .then(if (preview) Modifier else Modifier
             // Любое касание — раскрытый остров не свернётся сам из-под пальца
@@ -1170,16 +1175,20 @@ internal fun IslandBody(
                         left = if (rotation < 0) inset else 0.dp,
                         right = if (rotation > 0) inset else 0.dp,
                     ).verticalScroll(scroll, enabled = scroll.maxValue > 0)) {
-                        ExpandedContent(
-                            act, s, lyrics, battery, expandedWidth,
-                            sideCamera = true, playbackPosition = playbackTimelinePosition,
-                        )
+                        CompositionLocalProvider(LocalMusicBeat provides beat) {
+                            ExpandedContent(
+                                act, s, lyrics, battery, expandedWidth,
+                                sideCamera = true, playbackPosition = playbackTimelinePosition,
+                            )
+                        }
                     }
                 } else if (frame.expanded) {
-                    ExpandedContent(
-                        act, s, lyrics, battery, expandedWidth,
-                        sideCamera = belowStatusBar, playbackPosition = playbackTimelinePosition,
-                    )
+                    CompositionLocalProvider(LocalMusicBeat provides beat) {
+                        ExpandedContent(
+                            act, s, lyrics, battery, expandedWidth,
+                            sideCamera = belowStatusBar, playbackPosition = playbackTimelinePosition,
+                        )
+                    }
                 } else {
                     // Keep the compact capsule's measured width and height unchanged in landscape.
                     // Do not apply the side-card rotation to the pill itself.
