@@ -822,8 +822,11 @@ internal fun IslandBody(
     val waveArtwork = (primary as? Act.MediaA)?.m?.art?.takeIf {
         expanded && !calibrating && s.playerStyle == PlayerStyle.WAVES
     }
-    val playerBackdrop = wavesArtworkBackdrop(waveArtwork, animate = !s.reduceEffects, rotation = cardRotation)
-        .then(playerGradient(gradientMedia, s.usesBackdropBlur(large), animated = !s.reduceEffects, rotation = cardRotation))
+    // Keep artwork visible but pause its moving backdrop while the card is resizing.
+    // The album-art and controls remain; only decorative motion waits until the new size settles.
+    val backdropMotion = !s.reduceEffects && !resizingNow.value
+    val playerBackdrop = wavesArtworkBackdrop(waveArtwork, animate = backdropMotion, rotation = cardRotation)
+        .then(playerGradient(gradientMedia, s.usesBackdropBlur(large), animated = backdropMotion, rotation = cardRotation))
     val playerHighlight = if (gradientMedia != null)
         Modifier.playerTouchHighlight(gradientMedia, playerTouch, s.reduceEffects) else Modifier
 
@@ -886,7 +889,7 @@ internal fun IslandBody(
         }
     }
     // The island itself flinches only on real beat markers, never on the fallback swell.
-    val flinchOn = boosterActive && boosterTiming != null && !s.reduceEffects
+    val flinchOn = boosterActive && boosterTiming != null && !s.reduceEffects && !resizingNow.value
     // Expanded music card: the glow also lights the inside of the card, rising from its bottom edge.
     val innerGlowOn = boosterActive && expanded && !s.notch && (primary as? Act.MediaA)?.m?.key.let { it != null && it == playingMedia?.key }
     val ambientOn = glowOn && s.glowAmbient && !s.glowCustomColor
