@@ -811,6 +811,8 @@ internal fun IslandBody(
     val accent = primary.surfaceAccent()
     val scene = primary.motionFrame(expanded)
     val frames = updateTransition(scene, label = "island")
+    // True while the island is changing size. Read in draw lambdas only, so it never recomposes anything.
+    val resizingNow = remember(frames) { derivedStateOf { frames.currentState != frames.targetState } }
     val gradientMedia = (primary as? Act.MediaA)?.m?.takeIf { expanded && s.playerGradient && !calibrating }
     val playerLightActive = gradientMedia != null
     val playerTouch = remember(playerLightActive) { mutableStateOf(PlayerLightTouch()) }
@@ -1020,7 +1022,9 @@ internal fun IslandBody(
                 val pulseGain = if (booster) 0.8f + 0.2f * beatPulse else 1f
                 val combinedAlpha = alpha * pulseGain
                 // The halo breathes outward with each beat instead of only getting brighter.
-                val combinedSpread = if (booster) (s.glowSpread + 5 + (5f * beatPulse).toInt()).coerceAtMost(36) else s.glowSpread
+                val fullSpread = if (booster) (s.glowSpread + 5 + (5f * beatPulse).toInt()).coerceAtMost(36) else s.glowSpread
+                // While resizing, a thinner halo is enough: the edge is moving too fast to read the detail.
+                val combinedSpread = if (resizingNow.value) (fullSpread * 0.6f).toInt().coerceAtLeast(1) else fullSpread
                 val combinedSoftness = if (booster) (s.glowSoftness + 6).coerceAtMost(100) else s.glowSoftness
                 if (ambientOn && ambient?.ready == true) {
                     ambientIslandGlow(
@@ -1033,7 +1037,7 @@ internal fun IslandBody(
                         s.glowStrength, combinedSpread, combinedSoftness,
                     )
                     // Bloom: a wider, fainter halo that only exists on the hit of a beat.
-                    if (booster && beatPulse > 0.04f) {
+                    if (booster && beatPulse > 0.04f && !resizingNow.value) {
                         islandGlow(
                             glowTint.value, combinedAlpha * 0.4f * beatPulse * beatPulse, radiusPx, s.notch,
                             s.glowStrength, (combinedSpread * 1.7f).toInt().coerceAtMost(60), combinedSoftness,
@@ -1059,7 +1063,7 @@ internal fun IslandBody(
             )
             .privacyDot(privacyUse.takeIf { !calibrating && !preview }, large, animate = !s.reduceEffects)
             .then(
-                if (innerGlowOn) Modifier.musicInnerGlow(beat, innerTintA, innerTintB, corner) else Modifier,
+                if (innerGlowOn) Modifier.musicInnerGlow(beat, innerTintA, innerTintB, corner, suppressed = resizingNow) else Modifier,
             )
             .then(if (playerLightActive) Modifier.trackPlayerLight(playerTouch) else Modifier)
             .then(if (preview) Modifier else Modifier

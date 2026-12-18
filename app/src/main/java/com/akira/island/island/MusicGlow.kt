@@ -24,7 +24,9 @@ internal fun Modifier.musicInnerGlow(
     secondary: State<Color>,
     corner: State<Dp>,
     strength: Float = 1f,
+    suppressed: State<Boolean>? = null,
 ): Modifier = drawBehind {
+    if (suppressed?.value == true) return@drawBehind
     val b = beat.value.coerceIn(0f, 1f)
     val h = size.height
     if (h <= 0f || strength <= 0f) return@drawBehind
