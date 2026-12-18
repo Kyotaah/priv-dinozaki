@@ -216,7 +216,6 @@ fun IslandOverlay(
     }
     SideEffect { IslandBus.gameModeActive.value = gameForeground }
     val media by IslandBus.media.collectAsState()
-    val privacyUse by IslandBus.privacy.collectAsState()
     val lyrics by IslandBus.lyrics.collectAsState()
     val progress by IslandBus.progress.collectAsState()
     val chrono by IslandBus.chrono.collectAsState()
@@ -750,6 +749,7 @@ internal fun IslandBody(
     val preview = LocalIslandPreview.current
     val context = LocalContext.current
     val mediaForGlow by IslandBus.media.collectAsState()
+    val privacyUse by IslandBus.privacy.collectAsState()
     val catalogBeats by TrackRhythm.beats.collectAsState()
     val haptic = rememberHaptic()
     val activities by rememberUpdatedState(LocalActivities.current)
