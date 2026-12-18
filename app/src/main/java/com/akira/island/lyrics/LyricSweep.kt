@@ -175,3 +175,26 @@ internal fun lyricLineSweepEnd(startMs: Long, endMs: Long, textLength: Int): Lon
 internal fun compactLyricSpacing(text: String): String = lyricWhitespace.replace(text.replace('\u00A0', ' '), " ").trim()
 
 private val lyricWhitespace = Regex("[\\s\\u00A0]+")
+
+
+/** Scripts written without spaces between words: never insert one inside them. */
+private fun isUnspacedScript(c: Char): Boolean = when (Character.UnicodeScript.of(c.code)) {
+    Character.UnicodeScript.HAN, Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA,
+    Character.UnicodeScript.HANGUL, Character.UnicodeScript.THAI, Character.UnicodeScript.LAO,
+    Character.UnicodeScript.KHMER, Character.UnicodeScript.MYANMAR -> true
+    else -> false
+}
+
+/**
+ * Some providers send each word as bare text with its own clock, so gluing them gives "Dizemque".
+ * True when a space belongs between a word ending in [previous] and one starting with [next];
+ * false for existing whitespace, spaceless scripts, and punctuation that hugs a neighbour.
+ */
+internal fun needsLyricSpace(previous: Char?, next: Char?): Boolean {
+    if (previous == null || next == null) return false
+    if (previous.isWhitespace() || next.isWhitespace()) return false
+    if (isUnspacedScript(previous) || isUnspacedScript(next)) return false
+    if (next in ",.!?;:)]}\u2019'\u201D\u2026%") return false
+    if (previous in "([{\u2018\u201C\u00BF\u00A1-/") return false
+    return true
+}

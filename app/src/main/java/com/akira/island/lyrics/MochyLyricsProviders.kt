@@ -157,10 +157,20 @@ internal object MochyLyricsProviders {
             append(lrcTime(lineTime))
             val syllables = item.optJSONArray("syllabus") ?: item.optJSONArray("syllables")
             if (syllables != null && syllables.length() > 0) {
+                // Syllables normally carry their own spaces. If a whole line has none, the entries are
+                // bare words, so keep them apart (the same rule as the other providers).
+                val texts = (0 until syllables.length()).mapNotNull { syllables.optJSONObject(it)?.optString("text") }
+                val needsSpacing = texts.size >= 2 && texts.none { t -> t.any(Char::isWhitespace) }
+                var previousEnd: Char? = null
                 for (wordIndex in 0 until syllables.length()) {
                     val word = syllables.optJSONObject(wordIndex) ?: continue
+                    val text = word.optString("text")
+                    if (text.isEmpty()) continue
+                    val continues = word.optBoolean("isPartOfWord", false) || word.optBoolean("part", false)
+                    if (needsSpacing && !continues && needsLyricSpace(previousEnd, text.first())) append(' ')
                     append(wordTime(word.optLong("time", lineTime)))
-                    append(word.optString("text"))
+                    append(text)
+                    previousEnd = text.last()
                 }
             } else {
                 append(item.optString("text"))
@@ -209,10 +219,16 @@ internal object MochyLyricsProviders {
             val fragments = line.optJSONArray("text") ?: continue
             if (at < 0L) continue
             append(lrcTime(at))
+            var previousEnd: Char? = null
             for (fragmentIndex in 0 until fragments.length()) {
                 val fragment = fragments.optJSONObject(fragmentIndex) ?: continue
+                val text = fragment.optString("text")
+                if (text.isEmpty()) continue
+                // "part" marks a syllable that continues the previous word; otherwise it starts a new word.
+                if (!fragment.optBoolean("part", false) && needsLyricSpace(previousEnd, text.first())) append(' ')
                 append(wordTime(fragment.optLong("timestamp", at)))
-                append(fragment.optString("text"))
+                append(text)
+                previousEnd = text.last()
             }
             append('\n')
         }
@@ -334,10 +350,16 @@ internal object MochyLyricsProviders {
                         val line = wordLines.optJSONObject(lineIndex) ?: continue
                         val words = line.optJSONArray("words") ?: continue
                         append(lrcTime(line.optLong("start")))
+                        var previousEnd: Char? = null
                         for (wordIndex in 0 until words.length()) {
                             val word = words.optJSONObject(wordIndex) ?: continue
+                            val text = word.optString("word")
+                            if (text.isEmpty()) continue
+                            // Deezer sends bare words; keep them apart.
+                            if (needsLyricSpace(previousEnd, text.first())) append(' ')
                             append(wordTime(word.optLong("start")))
-                            append(word.optString("word"))
+                            append(text)
+                            previousEnd = text.last()
                         }
                         append('\n')
                     }

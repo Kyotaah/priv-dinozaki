@@ -833,14 +833,19 @@ internal fun IslandBody(
             return@LaunchedEffect
         }
         var smoothed = 0f
+        var lastNanos = 0L
         while (true) {
-            withFrameNanos {
+            withFrameNanos { nanos ->
                 val media = latestPlaying.value
                 val now = SystemClock.elapsedRealtime()
                 val raw = if (media == null) 0f else boosterTiming?.pulseAt(media.positionAt(now) + BEAT_LEAD_MS)
                     // No beat map: a full, slow swell instead of tracking.
                     ?: ((glowBreath(now) - 0.7f) / 0.3f).coerceIn(0f, 1f)
-                smoothed = if (raw >= smoothed) raw else smoothed + (raw - smoothed) * 0.14f
+                // Time-based, so it feels the same at 60 and 120 Hz: it eases into a beat and melts out of it.
+                val dt = if (lastNanos == 0L) 16f else ((nanos - lastNanos) / 1_000_000f).coerceIn(1f, 50f)
+                lastNanos = nanos
+                val tau = if (raw >= smoothed) BEAT_ATTACK_MS else BEAT_RELEASE_MS
+                smoothed += (raw - smoothed) * (1f - kotlin.math.exp(-dt / tau))
                 beat.floatValue = smoothed
             }
         }
@@ -947,11 +952,11 @@ internal fun IslandBody(
             .graphicsLayer {
                 // Пасхалка: остров подпрыгивает в такт песни; оплата прошла — на миг подрастает
                 val kick = if (flinchOn) beat.floatValue else 0f
-                val bump = (if (preview) 1f else Egg.bump() * PayFx.pop.floatValue) * (1f + 0.02f * kick)
+                val bump = (if (preview) 1f else Egg.bump() * PayFx.pop.floatValue) * (1f + 0.012f * kick)
                 scaleX = if (s.notch) 1f else jellyX.value * (1f + 0.03f * pull.value) * bump
                 scaleY = if (s.notch) 1f else jellyY.value * (1f + 0.08f * pull.value) * bump
                 translationX = shake.value.dp.toPx()
-                translationY = 0.9.dp.toPx() * kick // the little downward "flinch" on a hit
+                translationY = 0.6.dp.toPx() * kick // the little downward "flinch" on a hit
                 transformOrigin = TransformOrigin(0.5f, 0f)
             }
             .onGloballyPositioned { backdropCoordinates[0] = it; reportBackdrop() }
@@ -972,10 +977,10 @@ internal fun IslandBody(
                 // Read the animation clock in the draw phase. Reading it while composing IslandBody
                 // invalidates the entire Compose subtree on every 60-fps pulse.
                 val beatPulse = if (booster && playingMedia != null) beat.floatValue else 0f
-                val pulseGain = if (booster) 0.72f + 0.28f * beatPulse else 1f
+                val pulseGain = if (booster) 0.8f + 0.2f * beatPulse else 1f
                 val combinedAlpha = alpha * pulseGain
                 // The halo breathes outward with each beat instead of only getting brighter.
-                val combinedSpread = if (booster) (s.glowSpread + 5 + (6f * beatPulse).toInt()).coerceAtMost(36) else s.glowSpread
+                val combinedSpread = if (booster) (s.glowSpread + 5 + (5f * beatPulse).toInt()).coerceAtMost(36) else s.glowSpread
                 val combinedSoftness = if (booster) (s.glowSoftness + 6).coerceAtMost(100) else s.glowSoftness
                 if (ambientOn && ambient?.ready == true) {
                     ambientIslandGlow(
@@ -988,9 +993,9 @@ internal fun IslandBody(
                         s.glowStrength, combinedSpread, combinedSoftness,
                     )
                     // Bloom: a wider, fainter halo that only exists on the hit of a beat.
-                    if (booster && beatPulse > 0.08f) {
+                    if (booster && beatPulse > 0.04f) {
                         islandGlow(
-                            glowTint.value, combinedAlpha * 0.5f * beatPulse, radiusPx, s.notch,
+                            glowTint.value, combinedAlpha * 0.4f * beatPulse * beatPulse, radiusPx, s.notch,
                             s.glowStrength, (combinedSpread * 1.7f).toInt().coerceAtMost(60), combinedSoftness,
                         )
                     }
@@ -1397,6 +1402,8 @@ private fun Act.surfaceAccent(): Color? = when (this) {
 }
 
 private const val BEAT_LEAD_MS = 45L
+private const val BEAT_ATTACK_MS = 55f
+private const val BEAT_RELEASE_MS = 240f
 
 private fun glowBreath(timeMs: Long): Float =
     0.85f + 0.15f * kotlin.math.sin(2 * Math.PI * (timeMs % 3_200L) / 3_200.0).toFloat()
