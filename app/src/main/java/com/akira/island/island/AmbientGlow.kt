@@ -166,6 +166,39 @@ internal fun DrawScope.ambientIslandGlow(
     fun target(k: Int) = if (k > rings) 0f else peak * (1f - (k - 1f) / rings).pow(falloff)
     val brush = glow.brush(size, reach)
     val path = glow.scratchPath
+    if (!notch) {
+        // Up to 32 full-size filled rings overdraw the whole card 32 times a frame, which is what made
+        // opening the music card stutter. Draw one fill plus thin bands carrying what the rings above
+        // them composite to: the same picture with only the edge repainted.
+        val ringAlpha = FloatArray(rings) { i ->
+            val k = i + 1
+            (1f - (1f - target(k)) / (1f - target(k + 1))).coerceAtLeast(0f)
+        }
+        val cumulative = FloatArray(rings)
+        var rest = 1f
+        for (i in rings - 1 downTo 0) {
+            rest *= 1f - ringAlpha[i]
+            cumulative[i] = 1f - rest
+        }
+        val band = reach / rings
+        for (i in rings - 1 downTo 1) {
+            if (cumulative[i] <= 0.001f) continue
+            val d = band * (i + 1)
+            val mid = d - band / 2f
+            val w = size.width + 2 * mid
+            val h = size.height + 2 * mid
+            val r = (corner + mid).coerceIn(0f, minOf(w, h) * 0.5f)
+            drawRoundRect(brush, topLeft = Offset(-mid, -mid), size = Size(w, h), cornerRadius = CornerRadius(r, r),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(band + 0.75f), alpha = cumulative[i])
+        }
+        if (cumulative[0] > 0.001f) {
+            val w = size.width + 2 * band
+            val h = size.height + 2 * band
+            val r = (corner + band).coerceIn(0f, minOf(w, h) * 0.5f)
+            drawRoundRect(brush, topLeft = Offset(-band, -band), size = Size(w, h), cornerRadius = CornerRadius(r, r), alpha = cumulative[0])
+        }
+        return
+    }
     for (k in 1..rings) {
         val ring = 1f - (1f - target(k)) / (1f - target(k + 1))
         if (ring <= 0.001f) continue
