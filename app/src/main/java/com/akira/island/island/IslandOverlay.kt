@@ -1022,7 +1022,7 @@ internal fun IslandBody(
             )
             .privacyDot(privacyUse.takeIf { !calibrating && !preview }, large, animate = !s.reduceEffects)
             .then(
-                if (innerGlowOn) Modifier.musicInnerGlow(beat, glowTint.value, corner) else Modifier,
+                if (innerGlowOn) Modifier.musicInnerGlow(beat, playingMedia?.accent ?: glowTint.value, playingMedia?.artworkSecondaryAccent, corner) else Modifier,
             )
             .then(if (playerLightActive) Modifier.trackPlayerLight(playerTouch) else Modifier)
             .then(if (preview) Modifier else Modifier
