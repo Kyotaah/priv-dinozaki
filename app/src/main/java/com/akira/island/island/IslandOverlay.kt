@@ -12,6 +12,7 @@ import android.content.Context
 import android.os.Build
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
@@ -1217,35 +1218,21 @@ internal fun IslandBody(
     ) {
         // Keep live updates such as track position in the same scene.
         val widths = remember { HashMap<Frame, Int>() }
-        frames.AnimatedContent(
-            contentAlignment = Alignment.TopCenter,
-            transitionSpec = {
-                val resizing = initialState.expanded != targetState.expanded
-                val softCard = s.softExpansion && (initialState.expanded || targetState.expanded)
-                val change = when {
-                    s.expandStyle == ExpandStyle.INSTANT -> EnterTransition.None togetherWith ExitTransition.None
-                    softCard -> softContentChange(s, resizing, targetState.expanded)
-                    initialState.expanded && targetState.expanded -> switchExpandedActivity(s)
-                    s.notch || s.expandStyle == ExpandStyle.HYPEROS -> fadeIn(tween(165)) togetherWith fadeOut(tween(110))
-                    s.liquidExpand -> EnterTransition.None togetherWith ExitTransition.None
-                    else -> classicChange(s)
-                }
-                change.using(SizeTransform(clip = true) { _, _ ->
-                    // A new compact activity can replace the target before the island has finished closing.
-                    // Settle without a bounce so the shape cannot shrink through the compact capsule.
-                    if (softCard) softExpansionSpec(s, resizing) else islandSpec(s, settle = !targetState.expanded)
-                })
-            },
-        ) { frame ->
+        // One live content tree during expansion/collapse. AnimatedContent previously kept
+        // both the compact and expanded trees measured and clipped for the entire size animation.
+        // The outer size animator now owns geometry; crossfades are reserved for same-size activity swaps.
+        val resizing = frames.currentState.expanded != frames.targetState.expanded
+        val frameContent: @Composable (Frame, AnimatedVisibilityScope?) -> Unit = { frame, visibilityScope ->
             val act = sceneActivity(frame, scene, primary).withoutChargingWave(expanded)
             val reportWidth = if (frame == scene && !frame.expanded && onCompactWidth != null)
                 Modifier.onSizeChanged { onCompactWidth(it.width) } else Modifier
             val contentMotion = when {
+                resizing -> Modifier
                 frames.currentState.expanded && frames.targetState.expanded -> Modifier
                 s.softExpansion && (frames.currentState.expanded || frames.targetState.expanded) -> Modifier
                 s.notch || s.expandStyle == ExpandStyle.INSTANT || s.expandStyle == ExpandStyle.HYPEROS -> Modifier
-                s.liquidExpand -> liquidFlow(frame, frames, widths, s)
-                else -> classicFlow(s)
+                s.liquidExpand -> visibilityScope?.liquidFlow(frame, frames, widths, s) ?: Modifier
+                else -> visibilityScope?.classicFlow(s) ?: Modifier
             }
             val fitAtCamera = if (frame.expanded && s.expandStyle == ExpandStyle.SOFT) Modifier.layout { measurable, constraints ->
                 val width = if (constraints.hasBoundedWidth) {
@@ -1259,9 +1246,6 @@ internal fun IslandBody(
             Box(reportWidth.then(contentMotion).then(fitAtCamera)) {
                 if (frame.expanded && rotation != 0) {
                     val scroll = rememberScrollState()
-                    // Preserve the original side-card behavior: the card shell follows the camera edge,
-                    // while its controls are laid out in the landscape screen axes instead of remaining
-                    // in portrait coordinates. Keep the camera notch inset on the inward side.
                     val inset = cameraInset(s)
                     Box(Modifier.uprightSideCard(rotation).absolutePadding(
                         left = if (rotation < 0) inset else 0.dp,
@@ -1282,9 +1266,37 @@ internal fun IslandBody(
                         )
                     }
                 } else {
-                    // Keep the compact capsule's measured width and height unchanged in landscape.
-                    // Do not apply the side-card rotation to the pill itself.
                     CompactContent(act, s, expandedWidth, belowStatusBar, contentRotation = rotation)
+                }
+            }
+        }
+        Box(
+            Modifier.animateContentSize(animationSpec = islandSpec(s, settle = true)),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            if (resizing) {
+                // Render only the destination; animateContentSize smoothly moves the card bounds
+                // without composing the outgoing full-screen activity a second time.
+                frameContent(frames.targetState, null)
+            } else {
+                frames.AnimatedContent(
+                    contentAlignment = Alignment.TopCenter,
+                    transitionSpec = {
+                        val softCard = s.softExpansion && (initialState.expanded || targetState.expanded)
+                        val change = when {
+                            s.expandStyle == ExpandStyle.INSTANT -> EnterTransition.None togetherWith ExitTransition.None
+                            softCard -> softContentChange(s, false, targetState.expanded)
+                            initialState.expanded && targetState.expanded -> switchExpandedActivity(s)
+                            s.notch || s.expandStyle == ExpandStyle.HYPEROS -> fadeIn(tween(165)) togetherWith fadeOut(tween(110))
+                            s.liquidExpand -> EnterTransition.None togetherWith ExitTransition.None
+                            else -> classicChange(s)
+                        }
+                        // The parent size animator handles card geometry. Avoid a second size animation
+                        // and avoid clipping the entire card while its activity content crossfades.
+                        change.using(SizeTransform(clip = false) { _, _ -> snap() })
+                    },
+                ) { frame ->
+                    frameContent(frame, this)
                 }
             }
         }
