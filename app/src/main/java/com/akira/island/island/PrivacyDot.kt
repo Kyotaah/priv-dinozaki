@@ -21,19 +21,28 @@ import com.akira.island.service.PrivacyUse
  */
 @Composable
 internal fun Modifier.privacyDot(use: PrivacyUse?, card: Boolean, animate: Boolean): Modifier {
-    if (use == null || !use.active) return this
+    // Keep the last use while the dot fades out, so it shrinks away instead of vanishing.
+    val shown = androidx.compose.runtime.remember { arrayOf<PrivacyUse?>(null) }
+    if (use != null && use.active) shown[0] = use
+    val presence = androidx.compose.animation.core.animateFloatAsState(
+        if (use != null && use.active) 1f else 0f,
+        androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 380f), label = "privacyPresence",
+    )
+    val last = shown[0] ?: return this
+    if (presence.value <= 0.001f && (use == null || !use.active)) return this
     val pulse = if (animate) {
         rememberInfiniteTransition(label = "privacy").animateFloat(
             0f, 1f, infiniteRepeatable(tween(1600, easing = LinearEasing), RepeatMode.Reverse), label = "dot",
         ).value
     } else 0.5f
-    val tint = use.tint
+    val tint = last.tint
     return drawWithContent {
         drawContent()
-        val r = 3.5.dp.toPx()
+        val p = presence.value.coerceAtLeast(0f)
+        val r = 3.5.dp.toPx() * p
         val center = if (card) Offset(size.width - 16.dp.toPx(), 16.dp.toPx())
         else Offset(size.width + 8.dp.toPx(), size.height / 2f)
-        val halo = r * (2.4f + 1.2f * pulse)
+        val halo = (r * (2.4f + 1.2f * pulse)).coerceAtLeast(0.01f)
         drawCircle(
             Brush.radialGradient(listOf(tint.copy(alpha = 0.5f), Color.Transparent), center, halo),
             radius = halo, center = center,

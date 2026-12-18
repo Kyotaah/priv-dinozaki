@@ -72,18 +72,31 @@ class PrivacyMonitor(private val context: Context) {
     fun stop() {
         runCatching { camera?.unregisterAvailabilityCallback(cameraCallback) }
         runCatching { audio?.unregisterAudioRecordingCallback(micCallback) }
+        main.removeCallbacks(clear)
         IslandBus.privacy.value = null
+    }
+
+    private val clear = Runnable {
+        IslandBus.privacy.value = null
+        lastNotified = null
     }
 
     private fun publish() {
         val s = SettingsRepo.current
         // The flashlight holds the camera too, and that is us: it is not another app watching.
         val cameraBusy = cameras.isNotEmpty() && !IslandBus.torch.value.on
-        if (!s.enabled || !s.privacyIndicators || (!cameraBusy && !mic)) {
+        if (!s.enabled || !s.privacyIndicators) {
+            main.removeCallbacks(clear)
             IslandBus.privacy.value = null
             lastNotified = null
             return
         }
+        if (!cameraBusy && !mic) {
+            // Cameras flap while an app switches lenses: hold the dot briefly so it never flickers.
+            if (IslandBus.privacy.value != null) main.postDelayed(clear, 1_500L)
+            return
+        }
+        main.removeCallbacks(clear)
         val previous = IslandBus.privacy.value
         val use = PrivacyUse(cameraBusy, mic, previous?.app ?: appLabel(IslandBus.foregroundPackage.value))
         IslandBus.privacy.value = use
