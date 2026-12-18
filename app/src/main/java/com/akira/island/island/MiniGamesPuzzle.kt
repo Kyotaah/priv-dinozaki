@@ -197,7 +197,7 @@ internal fun SnakeGame() {
         ) {
             Canvas(Modifier.fillMaxSize()) {
                 tick
-                val d = density
+                val d = this.density
                 val c = cell * d
                 val ox = (size.width - world.cols * c) / 2f
                 for (gx in 0 until world.cols) for (gy in 0 until world.rows) {
@@ -372,7 +372,7 @@ internal fun StackGame() {
         ) {
             Canvas(Modifier.fillMaxSize()) {
                 tick
-                val d = density
+                val d = this.density
                 for (i in 0 until 12) {
                     val sx = (i * 67f + 20f) % widthDp
                     val sy = ((i * 41f + 7f - world.camera * 0.2f) % 150f + 150f) % 150f
@@ -547,7 +547,7 @@ internal fun BubblePopGame() {
         ) {
             Canvas(Modifier.fillMaxSize()) {
                 tick
-                val d = density
+                val d = this.density
                 for (b in world.bubbles) {
                     val scale = min(1f, b.age * 8f)
                     val remaining = 1f - b.age / b.life

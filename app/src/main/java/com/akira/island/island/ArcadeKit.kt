@@ -70,20 +70,20 @@ internal fun GameLoop(active: Boolean, onFrame: (Float) -> Unit) {
     }
 }
 
-internal class Spark(
+internal class ArcadeSpark(
     var x: Float, var y: Float, var vx: Float, var vy: Float,
     var life: Float, val maxLife: Float, val color: Color, val size: Float,
 )
 
 /** Cheap confetti shared by every game. Positions are in dp. */
 internal class Sparks {
-    private val list = ArrayList<Spark>()
+    private val list = ArrayList<ArcadeSpark>()
 
     fun burst(x: Float, y: Float, count: Int, color: Color, speed: Float = 140f, size: Float = 2.4f, life: Float = 0.6f) {
         repeat(count) {
             val angle = Random.nextFloat() * 6.2831855f
             val v = speed * (0.35f + Random.nextFloat() * 0.65f)
-            list += Spark(x, y, kotlin.math.cos(angle) * v, kotlin.math.sin(angle) * v, 0f,
+            list += ArcadeSpark(x, y, kotlin.math.cos(angle) * v, kotlin.math.sin(angle) * v, 0f,
                 life * (0.7f + Random.nextFloat() * 0.6f), color, size * (0.6f + Random.nextFloat() * 0.8f))
         }
         if (list.size > 220) list.subList(0, list.size - 220).clear()
