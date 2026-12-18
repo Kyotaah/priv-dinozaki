@@ -182,8 +182,8 @@ private fun DinoDashGame() {
                     obstacleX.floatValue = nextObstacle
                 }
 
-                val hitZone = 54f / arenaWidthDp.floatValue.coerceAtLeast(180f)
-                if (obstacleX.floatValue in (hitZone - 0.025f)..(hitZone + 0.065f) && jumpHeight.floatValue < 25f) {
+                val hitZone = 50f / arenaWidthDp.floatValue.coerceAtLeast(180f)
+                if (obstacleX.floatValue in (hitZone - 0.06f)..hitZone && jumpHeight.floatValue < 27f) {
                     best = max(best, score)
                     gameOver = true
                     running = false
