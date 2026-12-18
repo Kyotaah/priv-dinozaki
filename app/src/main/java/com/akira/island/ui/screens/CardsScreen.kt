@@ -26,6 +26,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
 import com.akira.island.R
+import com.akira.island.core.tr
 import com.akira.island.island.ALARM_LEAD_MS
 import com.akira.island.island.NetworkRateExample
 import com.akira.island.data.IslandSettings
@@ -139,6 +140,11 @@ fun CardsScreen(onBack: () -> Unit, onInstruction: () -> Unit) {
                     null, s.liveBanner, color = Tile.Teal) { set { copy(liveBanner = it) } }
             }
         }
+
+        SectionHeader(tr("Развлечения", "Play"))
+        GroupToggle(Pos.Single, Icons.Rounded.AutoAwesome, tr("Мини-игры", "Mini games"),
+            tr("Офлайн-игры внутри раскрытой карточки острова", "Offline games inside the expanded island card"),
+            s.cardMiniGames, color = Tile.Purple) { set { copy(cardMiniGames = it) } }
 
         SectionHeader(strings.getString(R.string.cards_surprises))
         GroupToggle(Pos.Single, Icons.Rounded.AutoAwesome, strings.getString(R.string.cards_easter_eggs),
