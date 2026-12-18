@@ -937,9 +937,9 @@ internal fun IslandBody(
     val tilt = IslandBus.glassTilt.collectAsState()
     val previewTilt = LocalGlassTilt.current
     val sheen = remember { Animatable(-1f) }
-    LaunchedEffect(primary.id, expanded, s.liquidGlass, s.reduceEffects) {
+    LaunchedEffect(primary.id, expanded, s.liquidGlass, s.reduceEffects, resizingNow.value) {
         sheen.snapTo(-1f)
-        if (!s.liquidGlass || s.reduceEffects) return@LaunchedEffect
+        if (!s.liquidGlass || s.reduceEffects || resizingNow.value) return@LaunchedEffect
         sheen.snapTo(0f)
         sheen.animateTo(1f, tween(850, easing = FastOutSlowInEasing))
         sheen.snapTo(-1f)
@@ -968,6 +968,17 @@ internal fun IslandBody(
     val backdropDensity = LocalDensity.current
     fun reportBackdrop() {
         if (s.usesBackdropBlur(large) && !preview && onBackdropShape != null) {
+            // Resizing the Compose card every frame also used to resize a native blur dialog
+            // every frame. That WindowManager work competes with SizeTransform on the UI thread.
+            // Hide the native backdrop once at the start, then restore its final geometry at settle.
+            if (resizingNow.value) {
+                if (reportedBackdrop[0]?.usable != false || reportedBackdrop[0]?.area != Rect.Zero) {
+                    val suppressed = BackdropGeometry(Rect.Zero, 0f, 0f, usable = false, card = large)
+                    reportedBackdrop[0] = suppressed
+                    onBackdropShape(suppressed)
+                }
+                return
+            }
             val c = backdropCoordinates[0]?.takeIf { it.isAttached && it.size.width > 0 && it.size.height > 0 } ?: return
             val origin = c.localToWindow(Offset.Zero)
             val x = c.localToWindow(Offset(c.size.width.toFloat(), 0f))
@@ -1008,6 +1019,9 @@ internal fun IslandBody(
                 drawContent()
             } else Modifier)
             .then(if (s.fxGlow && !s.reduceEffects && !calibrating) Modifier.drawBehind {
+                // Glow is decorative; skip its halo passes while the card is resizing.
+                // This avoids expensive repeated overdraw on top of the size/shape animation.
+                if (resizingNow.value) return@drawBehind
                 val opacity = glowAlpha.value
                 if (opacity <= 0f) return@drawBehind
                 val radiusPx = corner.value.coerceAtLeast(0.dp).toPx()
@@ -1352,7 +1366,11 @@ private fun AnimatedVisibilityScope.liquidFlow(key: Frame, frames: Transition<Fr
     val fade = transition.animateFloat({ fadeSpec(s) }, label = "fade") { if (it == EnterExitState.Visible) 1f else 0f }
     DisposableEffect(key) { onDispose { widths.remove(key) } }
     val zoom = !s.reduceEffects
-    val blurDp = if (s.reduceEffects || !s.fxBlur) 0f else 8f
+    // Blur render effects are disproportionately expensive while SizeTransform is already
+    // resizing and clipping the full card. Keep the liquid scale/fade motion, then restore blur
+    // for ordinary content switches once the card has settled.
+    val resizing = frames.currentState != frames.targetState
+    val blurDp = if (s.reduceEffects || !s.fxBlur || resizing) 0f else 8f
     return Modifier.layout { measurable, constraints ->
         val content = measurable.measure(constraints)
         widths[key] = content.width
