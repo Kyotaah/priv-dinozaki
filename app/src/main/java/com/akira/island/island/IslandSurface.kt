@@ -23,6 +23,7 @@ fun Modifier.islandSurface(
     artworkBackdrop: Modifier = Modifier,
     touchHighlight: Modifier = Modifier,
     rotation: Int = 0,
+    transient: Boolean = false,
 ): Modifier {
     val outline = s.resolveOutline(card)
     val base = Color(if (card && s.expandedColorEnabled) s.expandedColor else s.color)
@@ -40,7 +41,9 @@ fun Modifier.islandSurface(
         else -> 0
     }
     fun widthAt(edge: Int) = outline.edges[(edge + edgeShift) % 4].dp
-    val shadow = if ((s.shadow || usesGlass) && !s.reduceEffects) {
+    // During card resizing, avoid the multi-pass shadow and full optical shader. The frosted fallback
+    // keeps a translucent glass surface while the bounds are changing, then the full material returns.
+    val shadow = if (!transient && (s.shadow || usesGlass) && !s.reduceEffects) {
         val elevation = if (usesGlass) 6.dp else 10.dp
         val alpha = if (usesGlass) base.alpha * glassBodyDensity(glassOpacity) else fill.alpha
         if (alpha < 1f) Modifier.outsideSurfaceShadow(shape, elevation)
@@ -50,7 +53,9 @@ fun Modifier.islandSurface(
         .then(shadow)
         .clip(shape)
         .then(when (material) {
-            com.akira.island.data.IslandMaterial.GLASS -> Modifier.glassSurface(shape, base, glassOpacity,
+            com.akira.island.data.IslandMaterial.GLASS -> if (transient) {
+                Modifier.frostedSurface(shape, base, glassOpacity)
+            } else Modifier.glassSurface(shape, base, glassOpacity,
                 tilt = { if (s.reduceEffects) GlassTilt.Zero else tilt() },
                 sheen = { if (s.reduceEffects) -1f else sheen() })
             com.akira.island.data.IslandMaterial.FROSTED -> Modifier.frostedSurface(shape, base, glassOpacity)
