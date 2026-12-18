@@ -2,7 +2,7 @@ package com.akira.island.island
 
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -22,8 +22,19 @@ internal val SoftExpansionEasing = CubicBezierEasing(0.18f, 0f, 0.22f, 1f)
 internal fun softExpansionDurationMs(s: IslandSettings, resizing: Boolean): Int =
     if (resizing) animDurationMs(s) else animDurationMs(s) * 3 / 4
 
+/**
+ * A critically damped spring that settles in about [durationMs]: no overshoot, so a collapse can never
+ * shrink through the capsule, and unlike a tween it keeps the velocity it had when it was interrupted,
+ * so tapping again mid-animation carries on smoothly instead of restarting with a jolt.
+ */
+internal fun <T> interruptibleSpec(durationMs: Int): FiniteAnimationSpec<T> {
+    // x(t) = 1 - (1 + wt)e^(-wt) is within 1% at wt ~ 6.64.
+    val omega = 6.64f / (durationMs.coerceAtLeast(60) / 1000f)
+    return spring(dampingRatio = 1f, stiffness = omega * omega)
+}
+
 internal fun <T> softExpansionSpec(s: IslandSettings, resizing: Boolean = true): FiniteAnimationSpec<T> =
-    tween(softExpansionDurationMs(s, resizing), easing = SoftExpansionEasing)
+    interruptibleSpec(softExpansionDurationMs(s, resizing))
 
 /** Leave room around the calibrated camera. Near an edge, allow the card to grow away from it. */
 internal fun softExpansionWidth(available: Int, offset: Int, minimum: Int): Int {

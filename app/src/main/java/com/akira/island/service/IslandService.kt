@@ -109,6 +109,7 @@ class IslandService : AccessibilityService() {
     private var events: SystemEvents? = null
     private var faceUnlock: com.akira.island.face.FaceUnlockController? = null
     private var torch: TorchController? = null
+    private var privacy: PrivacyMonitor? = null
     private var alarm: TimerAlarm? = null
     private var calls: CallMonitor? = null
     private var navReader: NavScreenReader? = null
@@ -267,6 +268,7 @@ class IslandService : AccessibilityService() {
         events = SystemEvents(this).also { runCatching { it.start() } }
         keyguardShown = keyguard?.isKeyguardLocked == true
         torch = TorchController(this).also { runCatching { it.start() } }
+        privacy = PrivacyMonitor(this).also { runCatching { it.start() } }
         alarm = TimerAlarm(this, scope).also { runCatching { it.start() } }
         calls = CallMonitor(this, scope).also { runCatching { it.start() } }
         navReader = NavScreenReader(this, scope)
@@ -1070,6 +1072,7 @@ class IslandService : AccessibilityService() {
         IslandTile.refresh(this)
         events?.stop()
         torch?.stop()
+        privacy?.stop()
         alarm?.stop()
         calls?.stop()
         navReader?.stop()

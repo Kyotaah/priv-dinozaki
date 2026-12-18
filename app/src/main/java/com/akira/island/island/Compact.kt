@@ -84,6 +84,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.Density
@@ -190,6 +191,8 @@ private fun CompactContentBody(act: Act, s: IslandSettings, wideWidth: Dp, below
     val gap = compactGap(s)
     val side = sideMax(s)
     val icon = h * 0.5f
+    // Every glyph turns about its own centre in landscape, so icons stay upright while the pill is turned.
+    val up = Modifier.uprightGlyph(contentRotation)
     when (act) {
         // Пустая капсула: при желании часы слева от камеры, актуальный заряд справа.
         is Act.Idle -> {
@@ -210,7 +213,7 @@ private fun CompactContentBody(act: Act, s: IslandSettings, wideWidth: Dp, below
                     left = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (s.evLock && keyguard) {
-                                Icon(Ios.lock, null, tint = Color.White, modifier = Modifier.size(12.dp))
+                                Icon(Ios.lock, null, tint = Color.White, modifier = up.size(12.dp))
                                 Spacer(Modifier.width(4.dp))
                             }
                             Text(DateFormat.getTimeFormat(context).format(Date(now)), color = Color.White, fontSize = 13.sp, style = Digits)
@@ -221,20 +224,20 @@ private fun CompactContentBody(act: Act, s: IslandSettings, wideWidth: Dp, below
                             Text("${battery.level}%", color = if (battery.level <= 15) Tints.Red else Color.White, fontSize = 12.sp, style = Digits)
                             if (!s.batteryPercentOnly) {
                                 Spacer(Modifier.width(4.dp))
-                                BatteryGlyph(battery.level, if (battery.charging) Tints.Green else Color.White, Modifier.size(22.dp, 11.dp))
+                                BatteryGlyph(battery.level, if (battery.charging) Tints.Green else Color.White, up.size(22.dp, 11.dp))
                             }
                         }
                     },
                 )
             } else Box(Modifier.size(s.widthDp.dp, h), contentAlignment = Alignment.CenterStart) {
                 AnimatedVisibility(s.evLock && keyguard, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
-                    Icon(Ios.lock, null, tint = Color.White, modifier = Modifier.padding(start = s.heightDp.dp * 0.38f).size(s.heightDp.dp * 0.46f))
+                    Icon(Ios.lock, null, tint = Color.White, modifier = Modifier.padding(start = s.heightDp.dp * 0.38f).then(up).size(s.heightDp.dp * 0.46f))
                 }
             }
         }
 
         is Act.HotspotA -> CompactRow(h, gap, side,
-            left = { Icon(Icons.Rounded.WifiTethering, tr("Точка доступа", "Hotspot"), tint = Tints.Blue, modifier = Modifier.size(icon)) },
+            left = { Icon(Icons.Rounded.WifiTethering, tr("Точка доступа", "Hotspot"), tint = Tints.Blue, modifier = up.size(icon)) },
             right = { Text(act.status.clients?.toString() ?: tr("Вкл", "On"), color = Color.White,
                 fontSize = 17.sp, style = Digits) },
         )
@@ -249,7 +252,7 @@ private fun CompactContentBody(act: Act, s: IslandSettings, wideWidth: Dp, below
                 else wobble.animateFloat(-18f, 18f, infiniteRepeatable(tween(120), RepeatMode.Reverse), label = "a")
                 CompactRow(h, gap, side * 1.4f,
                     left = {
-                        Icon(act.t.statusIcon, tr("Время вышло", "Time's up"), tint = Tints.Orange, modifier = Modifier.size(icon).graphicsLayer {
+                        Icon(act.t.statusIcon, tr("Время вышло", "Time's up"), tint = Tints.Orange, modifier = up.size(icon).graphicsLayer {
                             rotationZ = angle?.value ?: 0f
                             transformOrigin = TransformOrigin(0.5f, 0.1f)
                         })
@@ -260,7 +263,7 @@ private fun CompactContentBody(act: Act, s: IslandSettings, wideWidth: Dp, below
                 val left = act.t.left(now)
                 val color = if (left <= 10_000 && !act.t.paused) Tints.Red else Tints.Orange
                 CompactRow(h, gap, side * 1.4f,
-                    left = { Icon(act.t.statusIcon, if (act.t.paused) tr("Пауза", "Paused") else tr("Таймер", "Timer"), tint = color, modifier = Modifier.size(icon)) },
+                    left = { Icon(act.t.statusIcon, if (act.t.paused) tr("Пауза", "Paused") else tr("Таймер", "Timer"), tint = color, modifier = up.size(icon)) },
                     right = { TimeText(formatDuration(left + 999), color, 18, FontWeight.Bold.island) },
                 )
             }
@@ -269,7 +272,7 @@ private fun CompactContentBody(act: Act, s: IslandSettings, wideWidth: Dp, below
         is Act.StopwatchA -> {
             val now = rememberNow(250, active = act.w.running)
             CompactRow(h, gap, side * 1.4f,
-                left = { Icon(act.w.statusIcon, if (act.w.running) tr("Секундомер", "Stopwatch") else tr("Пауза", "Paused"), tint = Tints.Orange, modifier = Modifier.size(icon)) },
+                left = { Icon(act.w.statusIcon, if (act.w.running) tr("Секундомер", "Stopwatch") else tr("Пауза", "Paused"), tint = Tints.Orange, modifier = up.size(icon)) },
                 right = { TimeText(formatDuration(act.w.elapsed(now)), Tints.Orange, 18, FontWeight.Bold.island) },
             )
         }
@@ -282,11 +285,11 @@ private fun CompactContentBody(act: Act, s: IslandSettings, wideWidth: Dp, below
             CompactRow(h, gap, side * 1.4f,
                 left = {
                     when {
-                        act.c.pausedMs != null -> Icon(Ios.pause, tr("Пауза", "Paused"), tint = tint, modifier = Modifier.size(icon))
+                        act.c.pausedMs != null -> Icon(Ios.pause, tr("Пауза", "Paused"), tint = tint, modifier = up.size(icon))
                         act.c.recordingKind == RecordingKind.VOICE -> Equalizer(tint, act.c.pausedMs == null, s.liveEqualizer,
-                            Modifier.size(h * 0.62f, h * 0.42f).semantics { contentDescription = RecordingKind.VOICE.title }, bars = 5)
-                        recording -> Icon(act.c.recordingKind!!.icon, act.c.recordingKind.title, tint = tint, modifier = Modifier.size(icon))
-                        else -> AppIcon(act.c.icon, h * 0.56f, Ios.timer, tint)
+                            up.size(h * 0.62f, h * 0.42f).semantics { contentDescription = RecordingKind.VOICE.title }, bars = 5)
+                        recording -> Icon(act.c.recordingKind!!.icon, act.c.recordingKind.title, tint = tint, modifier = up.size(icon))
+                        else -> Box(up) { AppIcon(act.c.icon, h * 0.56f, Ios.timer, tint) }
                     }
                 },
                 right = { TimeText(formatDuration(act.c.elapsed(now)), tint, 18, FontWeight.Bold.island) },
@@ -300,29 +303,29 @@ private fun CompactContentBody(act: Act, s: IslandSettings, wideWidth: Dp, below
             CompactRow(h, gap, side * 2f,
                 left = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Ios.call, null, tint = Tints.Green, modifier = Modifier.size(h * 0.42f))
+                        Icon(Ios.call, null, tint = Tints.Green, modifier = up.size(h * 0.42f))
                         Spacer(Modifier.width(6.dp))
                         TimeText(formatDuration(now - act.c.base), Tints.Green, 15)
                     }
                 },
-                right = { Equalizer(Tints.Green, true, s.liveEqualizer, Modifier.size(h * 0.7f, h * 0.42f), bars = 6) },
+                right = { Equalizer(Tints.Green, true, s.liveEqualizer, up.size(h * 0.7f, h * 0.42f), bars = 6) },
             )
         }
 
         is Act.TorchA -> CompactRow(h, gap, side,
-            left = { Icon(Ios.flashlight, null, tint = Tints.Yellow, modifier = Modifier.size(icon)) },
+            left = { Icon(Ios.flashlight, null, tint = Tints.Yellow, modifier = up.size(icon)) },
             right = { GlowDot(Tints.Yellow, h * 0.26f, !s.reduceEffects) },
         )
 
         is Act.ProgressA -> CompactRow(h, gap, side,
-            left = { AppIcon(act.p.icon, h * 0.56f, act.p.transferIcon, Tints.Blue) },
+            left = { Box(up) { AppIcon(act.p.icon, h * 0.56f, act.p.transferIcon, Tints.Blue) } },
             right = {
                 if (act.p.indeterminate) {
-                    ProgressRing(null, Tints.Blue, Modifier.size(h * 0.52f), stroke = 2.5.dp, animate = !s.reduceEffects)
+                    ProgressRing(null, Tints.Blue, up.size(h * 0.52f), stroke = 2.5.dp, animate = !s.reduceEffects)
                 } else {
                     // Кольцо доезжает до нового процента, а не прыгает
                     val fraction by animateFloatAsState(act.p.fraction, tween(450, easing = FastOutSlowInEasing), label = "progress")
-                    ProgressRing(fraction, Tints.Blue, Modifier.size(h * 0.52f), stroke = 3.dp)
+                    ProgressRing(fraction, Tints.Blue, up.size(h * 0.52f), stroke = 3.dp)
                 }
             },
         )
@@ -331,14 +334,14 @@ private fun CompactContentBody(act: Act, s: IslandSettings, wideWidth: Dp, below
             val wave = act.waveStartedAt?.let { chargingWave(s, it) } ?: Modifier
             Box(wave.testTag("compact-charging")) {
                 CompactRow(h, gap, side * 1.6f,
-                    left = { Icon(Ios.flash, null, tint = Tints.Green, modifier = Modifier.size(icon)) },
+                    left = { Icon(Ios.flash, null, tint = Tints.Green, modifier = up.size(icon)) },
                     right = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (act.b.level in 0..100) {
                                 TimeText("${act.b.level}%", Tints.Green, 15)
                                 if (!s.batteryPercentOnly) {
                                     Spacer(Modifier.width(5.dp))
-                                    BatteryGlyph(act.b.level, Tints.Green, Modifier.size(h * 0.6f, h * 0.3f))
+                                    BatteryGlyph(act.b.level, Tints.Green, up.size(h * 0.6f, h * 0.3f))
                                 }
                             } else TimeText(tr("Зарядка", "Charging"), Tints.Green, 13)
                         }
@@ -357,7 +360,7 @@ private fun CompactContentBody(act: Act, s: IslandSettings, wideWidth: Dp, below
 
         // «История уведомлений»: значки приложений, от которых что-то ждёт, и сколько всего
         is Act.InboxA -> CompactRow(h, gap, side * 1.4f,
-            left = { AppStack(act.items, h * 0.56f, islandFill(s)) },
+            left = { Box(up) { AppStack(act.items, h * 0.56f, islandFill(s)) } },
             right = { TimeText("${act.items.size}", Tints.Blue, 16) },
         )
 
@@ -436,6 +439,23 @@ fun CompactRow(
 
 /** Decorations inside the upright compact pill counter-rotate against the landscape content transform. */
 internal fun compactMediaDecorationRotation(contentRotation: Int): Float = -contentRotation.toFloat()
+
+/**
+ * Turns one glyph about its own centre against the landscape content transform. A quarter turn swaps the
+ * measured width and height first, so the glyph keeps its visible footprint and is never clipped by the row.
+ */
+internal fun Modifier.uprightGlyph(contentRotation: Int): Modifier =
+    if (contentRotation == 0) this else layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        val quarter = contentRotation == 90 || contentRotation == -90
+        val w = if (quarter) placeable.height else placeable.width
+        val h = if (quarter) placeable.width else placeable.height
+        layout(w, h) {
+            placeable.placeWithLayer((w - placeable.width) / 2, (h - placeable.height) / 2) {
+                rotationZ = compactMediaDecorationRotation(contentRotation)
+            }
+        }
+    }
 
 @Composable
 private fun MediaCompact(m: MediaInfo, s: IslandSettings, contentRotation: Int) {

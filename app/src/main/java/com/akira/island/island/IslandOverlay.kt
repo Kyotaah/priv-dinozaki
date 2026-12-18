@@ -216,6 +216,7 @@ fun IslandOverlay(
     }
     SideEffect { IslandBus.gameModeActive.value = gameForeground }
     val media by IslandBus.media.collectAsState()
+    val privacyUse by IslandBus.privacy.collectAsState()
     val lyrics by IslandBus.lyrics.collectAsState()
     val progress by IslandBus.progress.collectAsState()
     val chrono by IslandBus.chrono.collectAsState()
@@ -1019,6 +1020,7 @@ internal fun IslandBody(
                     Modifier
                 },
             )
+            .privacyDot(privacyUse.takeIf { !calibrating && !preview }, large, animate = !s.reduceEffects)
             .then(
                 if (innerGlowOn) Modifier.musicInnerGlow(beat, glowTint.value, corner) else Modifier,
             )

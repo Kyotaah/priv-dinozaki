@@ -20,6 +20,7 @@ import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material.icons.rounded.*
+import com.akira.island.core.tr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -148,8 +149,11 @@ fun EventsScreen(onBack: () -> Unit) {
                 s.evUsb, color = Tile.Connection, newFeature = NewFeature.USB_EVENT) { set { copy(evUsb = it) } }
             GroupToggle(Pos.Middle, Icons.Rounded.VpnKey, strings.getString(R.string.events_vpn), strings.getString(R.string.events_vpn_hint),
                 s.evVpn, color = Tile.Connection) { on -> set { copy(evVpn = on) } }
-            GroupToggle(Pos.Last, Icons.Rounded.WifiTethering, strings.getString(R.string.events_hotspot), strings.getString(R.string.events_hotspot_hint),
+            GroupToggle(Pos.Middle, Icons.Rounded.WifiTethering, strings.getString(R.string.events_hotspot), strings.getString(R.string.events_hotspot_hint),
                 s.evHotspot, color = Tile.Connection) { on -> set { copy(evHotspot = on) } }
+            GroupToggle(Pos.Last, Icons.Rounded.Videocam, tr("Индикаторы приватности", "Privacy indicators"),
+                tr("Точка и название приложения, когда камера или микрофон используются", "A dot and the app's name while the camera or microphone is in use"),
+                s.privacyIndicators, color = Tile.Connection) { on -> set { copy(privacyIndicators = on) } }
         }
         HeadsetBatteryExamples(selectExample)
         if (!readings.observing) SettingsHint(strings.getString(R.string.events_inactive))

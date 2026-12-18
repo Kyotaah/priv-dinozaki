@@ -563,6 +563,8 @@ data class IslandSettings(
     val hideWhileRecording: Boolean = false,
     val evVpn: Boolean = false,
     val evHotspot: Boolean = false,
+    /** A dot beside the island, plus the app's name, while another app uses the camera or the microphone. */
+    val privacyIndicators: Boolean = true,
     val evDebugging: Boolean = false,
     /** -1 preserves the automatic capsule/card radius. */
     val cornerRadius: Int = -1,

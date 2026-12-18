@@ -109,7 +109,7 @@ fun <T> islandSpec(s: IslandSettings, settle: Boolean = false): FiniteAnimationS
     return when (s.expandStyle) {
         ExpandStyle.INSTANT -> snap()
         ExpandStyle.SOFT -> softExpansionSpec(s)
-        ExpandStyle.HYPEROS -> tween(animDurationMs(s).coerceIn(160, 380), easing = ExpoOut)
+        ExpandStyle.HYPEROS -> interruptibleSpec(animDurationMs(s).coerceIn(160, 380))
         ExpandStyle.SPRING -> spring(dampingRatio = (damping + 0.1f).coerceAtMost(1f), stiffness = animStiffness(s))
         ExpandStyle.FRUIT -> spring(dampingRatio = damping, stiffness = animStiffness(s))
     }

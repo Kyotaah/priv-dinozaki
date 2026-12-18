@@ -75,6 +75,8 @@ object IslandBus {
     val ringer = MutableStateFlow(2)
     val dnd = MutableStateFlow(false)
     val foregroundPackage = MutableStateFlow<String?>(null)
+    /** Another app is using the camera or the microphone right now; null when nothing is. */
+    val privacy = MutableStateFlow<com.akira.island.service.PrivacyUse?>(null)
     /** True only while the enabled Game Mode is detecting a foreground Android game. */
     val gameModeActive = MutableStateFlow(false)
     /** Expanded notification shade/quick settings detected by the accessibility service. */
