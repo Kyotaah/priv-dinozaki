@@ -1068,7 +1068,8 @@ internal fun IslandBody(
                 if (calibrating) Modifier.clip(shape).background(CalibrationRed).border(2.dp, Color.White, shape)
                 else Modifier.islandSurface(s, large, shape, accent,
                     tilt = { previewTilt ?: tilt.value }, sheen = { sheen.value },
-                    artworkBackdrop = playerBackdrop, touchHighlight = playerHighlight, rotation = cardRotation),
+                    artworkBackdrop = playerBackdrop, touchHighlight = playerHighlight,
+                    rotation = cardRotation, transient = resizingNow.value),
             )
             .then(
                 if (egg && !calibrating) {
