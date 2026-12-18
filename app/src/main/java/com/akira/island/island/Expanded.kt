@@ -95,6 +95,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -1091,7 +1092,13 @@ private fun IdleExpanded(s: IslandSettings, battery: BatteryInfo) {
     val alarm by IslandBus.nextAlarm.collectAsState()
     val weatherInMenu = !extras.briefEnabled && extras.weatherEnabled && extras.weatherCity.isNotBlank() && !locked
     val scroll = rememberScrollState()
+    var miniGamesOpen by rememberSaveable { mutableStateOf(false) }
+    val miniGamesAvailable = s.cardMiniGames && !locked
     Column(Modifier.verticalScroll(scroll, enabled = scroll.maxValue > 0).testTag("expanded-idle-menu")) {
+        if (miniGamesOpen) {
+            MiniGamesPanel(onBack = { miniGamesOpen = false })
+            return@Column
+        }
         if (extras.briefEnabled) {
             BriefPanel(s, extras, battery, now, time, date, alarm)
         } else Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1140,10 +1147,14 @@ private fun IdleExpanded(s: IslandSettings, battery: BatteryInfo) {
         IdleExtras(s)
         val actions = if (extras.briefEnabled && locked) emptyList() else s.quickActions
         val alarmCreator = s.showAlarmCreator && !locked
-        if (actions.isEmpty() && !alarmCreator) return@Column
+        if (actions.isEmpty() && !alarmCreator && !miniGamesAvailable) return@Column
         Spacer(Modifier.height(if (weatherInMenu) 8.dp else 16.dp))
         val spacing = if (weatherInMenu) 6.dp else 10.dp
         Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
+            if (miniGamesAvailable) PillButton(Ios.play, tr("Мини-игры", "Mini games"),
+                modifier = Modifier.fillMaxWidth(), bg = Color(0xFF294C4A), fg = Color.White) {
+                miniGamesOpen = true
+            }
             if (alarmCreator) PillButton(Ios.alarm, tr("Новый будильник", "New alarm"),
                 bg = Tints.Orange.copy(alpha = 0.2f), fg = Tints.Orange, modifier = Modifier.fillMaxWidth(), compact = weatherInMenu) {
                 val intent = android.content.Intent(context, com.akira.island.ui.SystemAlarmActivity::class.java)
