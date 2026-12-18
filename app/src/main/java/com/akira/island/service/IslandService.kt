@@ -154,6 +154,8 @@ class IslandService : AccessibilityService() {
         touchPending = false
         updateTouchWindow()
     }
+    /** Fires once the island has stopped changing size and trims the touch window back to its exact bounds. */
+    private val touchSettle = Runnable { updateTouchWindow(exact = true) }
     /** Скриншот без острова: снимок — когда окно уже прозрачное, остров возвращается после */
     private val shoot = Runnable {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT)
@@ -719,7 +721,7 @@ class IslandService : AccessibilityService() {
         else handler.post(touchUpdate)
     }
 
-    private fun updateTouchWindow() {
+    private fun updateTouchWindow(exact: Boolean = false) {
         val view = touch ?: return
         val area = when {
             body.isEmpty -> bubble
@@ -736,10 +738,31 @@ class IslandService : AccessibilityService() {
         val bottom = origin[1] + ceil(area.bottom).toInt()
         val top = maxOf(origin[1] + floor(area.top).toInt(), if (IslandBus.contentRotation.value == 0) dp(STATUS_BAR_SWIPE_DP) else 0)
         val usable = visible && IslandBus.screenOn.value && !area.isEmpty && bottom > top && right > left
-        val x = if (usable) left else -10
-        val y = if (usable) top else -10
-        val w = if (usable) right - left else 1
-        val h = if (usable) bottom - top else 1
+        var x = if (usable) left else -10
+        var y = if (usable) top else -10
+        var w = if (usable) right - left else 1
+        var h = if (usable) bottom - top else 1
+        if (usable && !exact && touchParams.width > 1) {
+            // While the island changes size, resizing this window every frame is an IPC and a relayout per frame.
+            // Grow it ahead of the animation in big steps and trim it once things settle.
+            val curRight = touchParams.x + touchParams.width
+            val curBottom = touchParams.y + touchParams.height
+            val grew = x < touchParams.x || y < touchParams.y || x + w > curRight || y + h > curBottom
+            if (grew) {
+                val pad = dp(96)
+                val screenW = resources.displayMetrics.widthPixels
+                val nx = maxOf(0, minOf(x, touchParams.x) - pad)
+                val nr = minOf(screenW, maxOf(x + w, curRight) + pad)
+                val nb = maxOf(y + h, curBottom) + pad
+                x = nx; w = nr - nx; h = nb - y
+            } else {
+                handler.removeCallbacks(touchSettle)
+                handler.postDelayed(touchSettle, 160)
+                return
+            }
+            handler.removeCallbacks(touchSettle)
+            handler.postDelayed(touchSettle, 160)
+        }
         val flags = if (usable) touchParams.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
         else touchParams.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         if (touchParams.x == x && touchParams.y == y && touchParams.width == w && touchParams.height == h &&
@@ -1062,6 +1085,7 @@ class IslandService : AccessibilityService() {
         handler.removeCallbacks(shoot)
         handler.removeCallbacks(showAgain)
         display?.removeCallbacks(touchUpdate)
+        handler.removeCallbacks(touchSettle)
         handler.removeCallbacks(touchUpdate)
         runCatching { displays?.unregisterDisplayListener(displayListener) }
         IslandBus.egg.value = false
