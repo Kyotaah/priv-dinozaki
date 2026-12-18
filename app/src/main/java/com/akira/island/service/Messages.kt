@@ -41,6 +41,7 @@ import com.akira.island.island.Ios
  */
 object Messages {
     private val deduplicator = MessageDeduplicator()
+    private const val STALE_MESSAGE_MS = 5 * 60_000L
 
     private val skipCategories = setOf(
         Notification.CATEGORY_TRANSPORT,
@@ -55,7 +56,8 @@ object Messages {
         "location_sharing",
     )
 
-    fun maybeShow(service: NotificationListenerService, sbn: StatusBarNotification, appName: String) {
+    /** [prime]: the notification was already posted before we connected; remember it without showing it. */
+    fun maybeShow(service: NotificationListenerService, sbn: StatusBarNotification, appName: String, prime: Boolean = false) {
         val s = SettingsRepo.current
         if (!s.cardMessages || !s.enabled) return
         val n = sbn.notification ?: return
@@ -124,9 +126,16 @@ object Messages {
             last?.getLong("time", 0L)?.takeIf { it > 0 } ?: n.`when`.takeIf { it > 0 } ?: sbn.postTime,
             messages?.size ?: n.number,
         )
+        // Apps re-post old notifications (a ranking change, a group update, a reconnect): the message
+        // itself is hours old, so it is not news. Remember it so the same text never shows later either.
+        if (identity.timestamp > 0 && System.currentTimeMillis() - identity.timestamp > STALE_MESSAGE_MS) {
+            deduplicator.shouldShow(sbn.key, pkg, identity, false, SystemClock.elapsedRealtime())
+            return NotifDebug.add(pkg, tr("Старое уведомление", "Old notification"))
+        }
         if (!deduplicator.shouldShow(sbn.key, pkg, identity, s.msgDedupe, SystemClock.elapsedRealtime())) {
             return NotifDebug.add(pkg, tr("Повтор", "Repeat"))
         }
+        if (prime) return
 
         val avatar = runCatching {
             n.getLargeIcon()?.loadDrawable(service)?.toBitmap(128, 128)?.asImageBitmap()

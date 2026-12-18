@@ -322,9 +322,10 @@ object NotificationParser {
         }
 
         val service = context as? NotificationListenerService
-        if (!initial && service != null && !isMedia && call == null && !chrono && !hasProgress && live == null) {
+        if (service != null && !isMedia && call == null && !chrono && !hasProgress && live == null) {
             // Уведомление об оплате из банка — «Оплачено» с галочкой, а не карточка сообщения
-            if (!PayMonitor.onNotification(context, sbn)) Messages.maybeShow(service, sbn, appLabel(context, sbn.packageName))
+            if (initial) Messages.maybeShow(service, sbn, appLabel(context, sbn.packageName), prime = true)
+            else if (!PayMonitor.onNotification(context, sbn)) Messages.maybeShow(service, sbn, appLabel(context, sbn.packageName))
         }
         return true
     }

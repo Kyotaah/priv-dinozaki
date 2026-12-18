@@ -512,15 +512,10 @@ private fun MediaCompact(m: MediaInfo, s: IslandSettings, contentRotation: Int) 
 private fun CompactMediaIndicator(m: MediaInfo, s: IslandSettings, height: Dp, accent: Color, rotation: Int) {
     val width = height * 0.6f
     val barHeight = height * 0.42f
-    val quarterTurn = rotation == 90 || rotation == -90
-    val rotatedWidth = if (quarterTurn) barHeight else width
-    val rotatedHeight = if (quarterTurn) width else barHeight
-    Box(Modifier.size(width, barHeight), contentAlignment = Alignment.Center) {
-        PlayerIndicator(
-            m, s,
-            Modifier.requiredSize(rotatedWidth, rotatedHeight).graphicsLayer { rotationZ = rotation.toFloat() },
-            accent,
-        )
+    // The bars keep their own size and turn about their own centre; uprightGlyph swaps the footprint
+    // for a quarter turn, so the box in the pill is as tall as the bars are wide and nothing is clipped.
+    Box(Modifier.uprightGlyph(rotation).size(width, barHeight), contentAlignment = Alignment.Center) {
+        PlayerIndicator(m, s, Modifier.fillMaxSize(), accent)
     }
 }
 

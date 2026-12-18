@@ -20,8 +20,8 @@ internal val LocalMusicBeat = staticCompositionLocalOf<State<Float>?> { null }
  */
 internal fun Modifier.musicInnerGlow(
     beat: State<Float>,
-    tint: Color,
-    secondary: Color? = null,
+    tint: State<Color>,
+    secondary: State<Color>,
     corner: State<Dp>,
     strength: Float = 1f,
 ): Modifier = drawBehind {
@@ -31,7 +31,7 @@ internal fun Modifier.musicInnerGlow(
     // Resting level is a calm ember; a hit lifts the wash higher and brightens it.
     val rise = h * (0.30f + 0.26f * b)
     // The wash moves between the artwork's two colours as the beat hits.
-    val base = if (secondary != null) lerp(tint, secondary, 0.2f + 0.6f * b) else tint
+    val base = lerp(tint.value, secondary.value, 0.2f + 0.6f * b)
     val glow = lerp(base, Color.White, 0.10f)
     val top = h - rise
     drawRoundRect(

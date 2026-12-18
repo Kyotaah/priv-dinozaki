@@ -815,7 +815,11 @@ internal fun IslandBody(
     if (playingMedia != null) lastArt[0] = playingMedia.accent
     val glowOn = s.fxGlow && !s.reduceEffects && !calibrating && playingMedia != null
     val glowAlpha = animateFloatAsState(if (glowOn) 1f else 0f, tween(500), label = "glowAlpha")
-    val glowTint = animateColorAsState(if (s.glowCustomColor) Color(s.glowColor) else lastArt[0], tween(500), label = "glowTint")
+    val glowTint = animateColorAsState(if (s.glowCustomColor) Color(s.glowColor) else lastArt[0], tween(700), label = "glowTint")
+    // Both artwork colours of the inner glow cross-fade on a track change, read only while drawing.
+    val artA = playingMedia?.accent ?: lastArt[0]
+    val innerTintA = animateColorAsState(artA, tween(700), label = "innerA")
+    val innerTintB = animateColorAsState(playingMedia?.artworkSecondaryAccent ?: artA, tween(700), label = "innerB")
     val glowClock = rememberFxClock(glowOn && (s.glowPulse || s.glowBooster))
     val matchedBeats = catalogBeats?.takeIf {
         s.glowBooster && s.trackRhythmEqualizer && it.trackKey == playingMedia?.key
@@ -1022,7 +1026,7 @@ internal fun IslandBody(
             )
             .privacyDot(privacyUse.takeIf { !calibrating && !preview }, large, animate = !s.reduceEffects)
             .then(
-                if (innerGlowOn) Modifier.musicInnerGlow(beat, playingMedia?.accent ?: glowTint.value, playingMedia?.artworkSecondaryAccent, corner) else Modifier,
+                if (innerGlowOn) Modifier.musicInnerGlow(beat, innerTintA, innerTintB, corner) else Modifier,
             )
             .then(if (playerLightActive) Modifier.trackPlayerLight(playerTouch) else Modifier)
             .then(if (preview) Modifier else Modifier
