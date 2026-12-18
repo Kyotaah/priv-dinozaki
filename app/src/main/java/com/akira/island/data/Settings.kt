@@ -310,6 +310,8 @@ data class IslandSettings(
     val msgActions: Boolean = true,
     /** Навигация, такси и доставка — «живые активности» из постоянных уведомлений */
     val cardLive: Boolean = true,
+    /** Launch an offline mini-game collection from the expanded idle card. */
+    val cardMiniGames: Boolean = false,
     /** Будильник: за 12 часов до него — время подъёма и сколько осталось спать */
     val cardAlarm: Boolean = true,
     /** Кнопки острова для таймера «Часов» нажимают кнопки самих «Часов» (без уведомлений — открывая их на миг) */
