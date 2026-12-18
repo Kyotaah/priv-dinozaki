@@ -91,6 +91,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -502,7 +504,13 @@ fun IslandOverlay(
             onBodyBounds(if (hiddenNow.value) { if (timedHiddenNow.value) wakeBounds.value else Rect.Zero } else r)
         }
     }
-    val onBubble = remember(onBubbleBounds) { { r: Rect -> onBubbleBounds(if (hiddenNow.value) Rect.Zero else r) } }
+    val bubbleRect = remember { mutableStateOf(Rect.Zero) }
+    val onBubble = remember(onBubbleBounds) {
+        { r: Rect ->
+            bubbleRect.value = if (hiddenNow.value) Rect.Zero else r
+            onBubbleBounds(bubbleRect.value)
+        }
+    }
     val eggOn = egg && !calibrating && !faceOnlyLockScreen
 
     // Остров меряется по своему размеру, а не по окну, и стоит сверху по центру окна
@@ -511,6 +519,12 @@ fun IslandOverlay(
         if (!calibrating && !faceOnlyLockScreen) PayEffects(primary, { body.value }, s)
         // Пасхалка: свечение за островом, вспышки и звёзды поверх
         if (eggOn) EggGlow { body.value }
+        // Gooey merge: while the second activity slides out of (or back into) the island, a neck of the
+        // same colour stretches between them and pinches off, like blobs of liquid.
+        if (!calibrating && !s.notch && !s.reduceEffects && s.expandStyle != ExpandStyle.INSTANT && s.bubble) {
+            val bubbleTarget = compactCapsuleHeight(primary, s).value + 6f // dp, same unit as the animated slot
+            GooBridge({ body.value }, { bubbleRect.value }, { if (bubbleTarget > 0f) slot.value.value / bubbleTarget else 1f }, islandFill(s))
+        }
         // «Скрывать пустой остров»: он не пропадает рывком, а уходит в камеру и выходит из неё
         val top = TransformOrigin(0.5f, 0f)
         AnimatedVisibility(
@@ -538,6 +552,33 @@ fun IslandOverlay(
         }
         com.akira.island.face.FaceUnlockLayer(s, allowed = !calibrating && !shadeOpen &&
             (faceOnlyLockScreen || !showExpanded && !eggOn))
+    }
+}
+
+/** Draws the liquid neck between the island and its bubble while they separate or rejoin. */
+@Composable
+private fun GooBridge(body: () -> Rect, bubble: () -> Rect, progress: () -> Float, color: Color) {
+    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+        val p = progress()
+        // The neck lives only while they move: full at the start, gone before they settle.
+        val t = ((p - 0.55f) / 0.4f).coerceIn(0f, 1f)
+        val gate = 1f - t * t * (3f - 2f * t)
+        if (p <= 0.01f || gate <= 0f) return@Canvas
+        val b = body()
+        val u = bubble()
+        if (b.isEmpty || u.isEmpty) return@Canvas
+        val horizontal = abs(u.center.x - b.center.x) >= abs(u.center.y - b.center.y)
+        val r1 = minOf(b.width, b.height) / 2f
+        val c1 = if (horizontal) Offset(if (u.center.x > b.center.x) b.right - r1 else b.left + r1, b.center.y)
+        else Offset(b.center.x, if (u.center.y > b.center.y) b.bottom - r1 else b.top + r1)
+        val r2 = minOf(u.width, u.height) / 2f
+        val n = metaballBridge(c1.x, c1.y, r1, u.center.x, u.center.y, r2, maxDistance = (r1 + r2) * (1f + 0.6f * gate))
+            ?: return@Canvas
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(n[0], n[1]); cubicTo(n[2], n[3], n[4], n[5], n[6], n[7])
+            lineTo(n[8], n[9]); cubicTo(n[10], n[11], n[12], n[13], n[14], n[15]); close()
+        }
+        drawPath(path, color, alpha = gate)
     }
 }
 
@@ -775,14 +816,37 @@ internal fun IslandBody(
     val glowAlpha = animateFloatAsState(if (glowOn) 1f else 0f, tween(500), label = "glowAlpha")
     val glowTint = animateColorAsState(if (s.glowCustomColor) Color(s.glowColor) else lastArt[0], tween(500), label = "glowTint")
     val glowClock = rememberFxClock(glowOn && (s.glowPulse || s.glowBooster))
-    // Fast attack, slow release: marker jitter never makes the halo flicker.
-    val boosterEnv = remember { FloatArray(1) }
     val matchedBeats = catalogBeats?.takeIf {
         s.glowBooster && s.trackRhythmEqualizer && it.trackKey == playingMedia?.key
     }
     val boosterTiming = remember(matchedBeats?.trackKey, matchedBeats?.positionsMs) {
         matchedBeats?.let { EqualizerTiming(it.positionsMs) }
     }
+    // One beat value per frame, shared by the halo and the island's flinch. Fast attack, slow release,
+    // so marker jitter never flickers; it leads the audio slightly because drawing trails the player.
+    val beat = remember { mutableFloatStateOf(0f) }
+    val boosterActive = glowOn && s.glowBooster && playingMedia != null
+    val latestPlaying = rememberUpdatedState(playingMedia)
+    LaunchedEffect(boosterActive, boosterTiming) {
+        if (!boosterActive) {
+            beat.floatValue = 0f
+            return@LaunchedEffect
+        }
+        var smoothed = 0f
+        while (true) {
+            withFrameNanos {
+                val media = latestPlaying.value
+                val now = SystemClock.elapsedRealtime()
+                val raw = if (media == null) 0f else boosterTiming?.pulseAt(media.positionAt(now) + BEAT_LEAD_MS)
+                    // No beat map: a full, slow swell instead of tracking.
+                    ?: ((glowBreath(now) - 0.7f) / 0.3f).coerceIn(0f, 1f)
+                smoothed = if (raw >= smoothed) raw else smoothed + (raw - smoothed) * 0.14f
+                beat.floatValue = smoothed
+            }
+        }
+    }
+    // The island itself flinches only on real beat markers, never on the fallback swell.
+    val flinchOn = boosterActive && boosterTiming != null && !s.reduceEffects
     val ambientOn = glowOn && s.glowAmbient && !s.glowCustomColor
     val ambient = if (ambientOn) remember { AmbientGlow() } else null
     val ambientBitmap = playingMedia?.art
@@ -882,10 +946,12 @@ internal fun IslandBody(
             .onGloballyPositioned { onBounds(it.boundsInWindow()) }
             .graphicsLayer {
                 // Пасхалка: остров подпрыгивает в такт песни; оплата прошла — на миг подрастает
-                val bump = if (preview) 1f else Egg.bump() * PayFx.pop.floatValue
+                val kick = if (flinchOn) beat.floatValue else 0f
+                val bump = (if (preview) 1f else Egg.bump() * PayFx.pop.floatValue) * (1f + 0.02f * kick)
                 scaleX = if (s.notch) 1f else jellyX.value * (1f + 0.03f * pull.value) * bump
                 scaleY = if (s.notch) 1f else jellyY.value * (1f + 0.08f * pull.value) * bump
                 translationX = shake.value.dp.toPx()
+                translationY = 0.9.dp.toPx() * kick // the little downward "flinch" on a hit
                 transformOrigin = TransformOrigin(0.5f, 0f)
             }
             .onGloballyPositioned { backdropCoordinates[0] = it; reportBackdrop() }
@@ -905,20 +971,7 @@ internal fun IslandBody(
                 val booster = s.glowBooster
                 // Read the animation clock in the draw phase. Reading it while composing IslandBody
                 // invalidates the entire Compose subtree on every 60-fps pulse.
-                val beatPulse = if (booster && playingMedia != null) {
-                    val frameElapsedRealtime = glowClock.value +
-                        (SystemClock.elapsedRealtime() - SystemClock.uptimeMillis())
-                    val raw = boosterTiming?.pulseAt(playingMedia.positionAt(frameElapsedRealtime))
-                        // No beat map: a full, slow swell instead of the old half-wave that sat at zero.
-                        ?: ((glowBreath(glowClock.value) - 0.7f) / 0.3f).coerceIn(0f, 1f)
-                    val previous = boosterEnv[0]
-                    val smoothed = if (raw >= previous) raw else previous + (raw - previous) * 0.14f
-                    boosterEnv[0] = smoothed
-                    smoothed
-                } else {
-                    boosterEnv[0] = 0f
-                    0f
-                }
+                val beatPulse = if (booster && playingMedia != null) beat.floatValue else 0f
                 val pulseGain = if (booster) 0.72f + 0.28f * beatPulse else 1f
                 val combinedAlpha = alpha * pulseGain
                 // The halo breathes outward with each beat instead of only getting brighter.
@@ -1342,6 +1395,8 @@ private fun Act.surfaceAccent(): Color? = when (this) {
     is Act.LiveA -> liveTint(l.kind)
     else -> null
 }
+
+private const val BEAT_LEAD_MS = 45L
 
 private fun glowBreath(timeMs: Long): Float =
     0.85f + 0.15f * kotlin.math.sin(2 * Math.PI * (timeMs % 3_200L) / 3_200.0).toFloat()
