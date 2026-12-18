@@ -867,7 +867,9 @@ internal fun IslandBody(
             withFrameNanos { nanos ->
                 val media = latestPlaying.value
                 val now = SystemClock.elapsedRealtime()
-                val raw = if (media == null) 0f else boosterTiming?.pulseAt(media.positionAt(now) + BEAT_LEAD_MS)
+                // The card is resizing: leave the beat out so every frame goes to the animation.
+                val resizing = frames.currentState != frames.targetState
+                val raw = if (media == null || resizing) 0f else boosterTiming?.pulseAt(media.positionAt(now) + BEAT_LEAD_MS)
                     // No beat map: a full, slow swell instead of tracking.
                     ?: ((glowBreath(now) - 0.7f) / 0.3f).coerceIn(0f, 1f)
                 // Time-based, so it feels the same at 60 and 120 Hz: it eases into a beat and melts out of it.
@@ -875,7 +877,8 @@ internal fun IslandBody(
                 lastNanos = nanos
                 val tau = if (raw >= smoothed) BEAT_ATTACK_MS else BEAT_RELEASE_MS
                 smoothed += (raw - smoothed) * (1f - kotlin.math.exp(-dt / tau))
-                beat.floatValue = smoothed
+                // Only half strength: the glow should lift with the music, not flash.
+                beat.floatValue = smoothed * BEAT_STRENGTH
             }
         }
     }
@@ -1477,6 +1480,7 @@ private fun Act.surfaceAccent(): Color? = when (this) {
     else -> null
 }
 
+private const val BEAT_STRENGTH = 0.5f
 private const val BEAT_LEAD_MS = 45L
 private const val BEAT_ATTACK_MS = 55f
 private const val BEAT_RELEASE_MS = 240f
