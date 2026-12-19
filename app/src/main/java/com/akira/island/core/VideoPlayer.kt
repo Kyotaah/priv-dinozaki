@@ -49,7 +49,19 @@ object VideoPlayer {
             }
         }
         override fun onPlayerError(error: PlaybackException) {
-            mutable.value = mutable.value?.copy(error = error.errorCodeName, playing = false)
+            val message = when (error.errorCode) {
+                PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+                PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED ->
+                    tr("Это веб-страница, а не видеофайл. Нужна прямая ссылка на .mp4, .m3u8 или .mpd",
+                        "This is a web page, not a video file. Use a direct link to an .mp4, .m3u8 or .mpd")
+                PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ->
+                    tr("Сервер не отдал видео (ошибка доступа или ссылка устарела)", "The server refused the video (access error or expired link)")
+                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
+                    tr("Нет соединения с сервером", "Can't reach the server")
+                else -> tr("Не удалось воспроизвести", "Can't play this video") + " · " + error.errorCodeName
+            }
+            mutable.value = mutable.value?.copy(error = message, playing = false)
         }
     }
 

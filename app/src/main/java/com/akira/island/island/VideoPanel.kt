@@ -87,8 +87,8 @@ internal fun VideoExpanded(ui: VideoPlayer.Ui) {
                 }
             }
             if (ui.error != null) {
-                Text(tr("Не удалось воспроизвести", "Can't play this video") + " · " + ui.error,
-                    color = Color.White, fontSize = 12.sp, modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp))
+                Text(ui.error, color = Color.White, fontSize = 12.sp, lineHeight = 15.sp,
+                    modifier = Modifier.align(Alignment.BottomCenter).background(Color.Black.copy(alpha = 0.6f)).fillMaxWidth().padding(8.dp))
             }
         }
         Spacer(Modifier.height(8.dp))
