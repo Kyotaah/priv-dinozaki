@@ -36,6 +36,7 @@ object VideoPlayer {
         val canOpenAsPage: Boolean = false,
         /** Loading or error text for a web page. */
         val webStatus: String? = null,
+        val desktop: Boolean = false,
     )
 
     private val mutable = MutableStateFlow<Ui?>(null)
@@ -121,6 +122,24 @@ object VideoPlayer {
      * animated, blurred layers), which the service places over this rectangle once the card holds still.
      */
     val webAnchor = MutableStateFlow<androidx.compose.ui.geometry.Rect?>(null)
+
+    /** The page's window may take keyboard focus (typing); off by default so it never steals focus from the app below. */
+    val webTyping = MutableStateFlow(false)
+
+    private const val DESKTOP_AGENT =
+        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+
+    /** Ask sites for their desktop version (many keep the full player and search there). */
+    fun toggleDesktop(context: Context) {
+        val view = webView ?: return
+        val state = mutable.value ?: return
+        val on = !state.desktop
+        view.settings.userAgentString = if (on) DESKTOP_AGENT else android.webkit.WebSettings.getDefaultUserAgent(context.applicationContext)
+        view.settings.useWideViewPort = on
+        view.settings.loadWithOverviewMode = on
+        mutable.value = state.copy(desktop = on)
+        view.reload()
+    }
 
     /** One long-lived browser view, so a page keeps playing while the card is collapsed. */
     @android.annotation.SuppressLint("SetJavaScriptEnabled")
@@ -237,6 +256,7 @@ object VideoPlayer {
 
     /** Stop and forget the video. */
     fun close() {
+        webTyping.value = false
         release()
         destroyWebView()
         mutable.value = null

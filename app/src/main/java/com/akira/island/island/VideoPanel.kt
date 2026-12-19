@@ -22,6 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.DesktopWindows
+import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Forward10
@@ -34,6 +36,7 @@ import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
@@ -159,8 +162,8 @@ private fun speedLabel(speed: Float): String =
     (if (speed == speed.toInt().toFloat()) speed.toInt().toString() else speed.toString()) + "×"
 
 @Composable
-private fun VideoButton(icon: ImageVector, big: Boolean = false, lit: Boolean = false, onClick: () -> Unit) {
-    val size = if (big) 46.dp else 38.dp
+private fun VideoButton(icon: ImageVector, big: Boolean = false, lit: Boolean = false, compact: Boolean = false, onClick: () -> Unit) {
+    val size = if (big) 46.dp else if (compact) 34.dp else 38.dp
     Box(
         Modifier.size(size).clip(CircleShape)
             .background(if (big) Color.White else if (lit) Color(0xFF78AFFF).copy(alpha = 0.3f) else Color.White.copy(alpha = 0.14f))
@@ -195,20 +198,24 @@ internal fun WebExpanded(ui: VideoPlayer.Ui) {
         Spacer(Modifier.height(8.dp))
         Text(ui.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(6.dp))
+        val typing by VideoPlayer.webTyping.collectAsState()
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             // The reliable fallback for YouTube and other sites: hand the link to the real app or browser.
-            VideoButton(Icons.AutoMirrored.Rounded.OpenInNew) {
+            VideoButton(Icons.AutoMirrored.Rounded.OpenInNew, compact = true) {
                 runCatching {
                     context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(ui.uri))
                         .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                 }
             }
-            VideoButton(Icons.AutoMirrored.Rounded.ArrowBack) { VideoPlayer.webView?.let { if (it.canGoBack()) it.goBack() } }
-            VideoButton(Icons.Rounded.Refresh) { VideoPlayer.webView?.reload() }
-            VideoButton(if (ui.outsideHide) Icons.Rounded.LockOpen else Icons.Rounded.Lock, lit = !ui.outsideHide) {
+            VideoButton(Icons.AutoMirrored.Rounded.ArrowBack, compact = true) { VideoPlayer.webView?.let { if (it.canGoBack()) it.goBack() } }
+            VideoButton(Icons.Rounded.Refresh, compact = true) { VideoPlayer.webView?.reload() }
+            // Typing: lets the page take keyboard focus; Back or a second tap turns it off again.
+            VideoButton(Icons.Rounded.Keyboard, lit = typing, compact = true) { VideoPlayer.webTyping.value = !typing }
+            VideoButton(Icons.Rounded.DesktopWindows, lit = ui.desktop, compact = true) { VideoPlayer.toggleDesktop(context) }
+            VideoButton(if (ui.outsideHide) Icons.Rounded.LockOpen else Icons.Rounded.Lock, lit = !ui.outsideHide, compact = true) {
                 VideoPlayer.toggleOutsideHide()
             }
-            VideoButton(Icons.Rounded.Close) { VideoPlayer.close() }
+            VideoButton(Icons.Rounded.Close, compact = true) { VideoPlayer.close() }
         }
         Spacer(Modifier.height(6.dp))
         Text(

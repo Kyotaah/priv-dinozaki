@@ -194,6 +194,7 @@ class IslandService : AccessibilityService() {
 
     // The video card's web page lives in its own window: a WebView draws blank inside the card's layers.
     private var webHost: FrameLayout? = null
+    private var webParams: WindowManager.LayoutParams? = null
     private var webRect: android.graphics.Rect? = null
     private var webWanted: androidx.compose.ui.geometry.Rect? = null
     private val webApply = Runnable { applyWebWindow() }
@@ -215,7 +216,16 @@ class IslandService : AccessibilityService() {
         val page = com.akira.island.core.VideoPlayer.ensureWebView(this)
         hideWebWindow()
         val corner = dp(16).toFloat()
-        val host = FrameLayout(this).apply {
+        val host = object : FrameLayout(this) {
+            // While typing, the window has focus and Back arrives here: end typing instead of swallowing the gesture.
+            override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                if (event.keyCode == KeyEvent.KEYCODE_BACK && com.akira.island.core.VideoPlayer.webTyping.value) {
+                    if (event.action == KeyEvent.ACTION_UP) com.akira.island.core.VideoPlayer.webTyping.value = false
+                    return true
+                }
+                return super.dispatchKeyEvent(event)
+            }
+        }.apply {
             setBackgroundColor(android.graphics.Color.BLACK)
             clipToOutline = true
             outlineProvider = object : android.view.ViewOutlineProvider() {
@@ -232,6 +242,7 @@ class IslandService : AccessibilityService() {
             a.width.toInt(), a.height.toInt(),
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
                 WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
@@ -239,13 +250,34 @@ class IslandService : AccessibilityService() {
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             x = left; y = top
+            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
             title = "DynamicIslandVideoPage"
             cutoutAlways()
         }
         runCatching { manager.addView(host, params) }.onSuccess {
             webHost = host
+            webParams = params
             webRect = android.graphics.Rect(left, top, left + params.width, top + params.height)
+            setWebFocus(com.akira.island.core.VideoPlayer.webTyping.value)
         }
+    }
+
+    /** Let the page's window take keyboard focus (typing) or give it back. */
+    private fun setWebFocus(on: Boolean) {
+        val host = webHost ?: return
+        val params = webParams ?: return
+        val flag = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        val flags = if (on) params.flags and flag.inv() else params.flags or flag
+        if (flags != params.flags) {
+            params.flags = flags
+            runCatching { wm?.updateViewLayout(host, params) }
+        }
+        val input = getSystemService(InputMethodManager::class.java)
+        val page = com.akira.island.core.VideoPlayer.webView
+        if (on) host.post {
+            page?.requestFocus()
+            if (page != null) input?.showSoftInput(page, InputMethodManager.SHOW_IMPLICIT)
+        } else input?.hideSoftInputFromWindow(host.windowToken, 0)
     }
 
     private fun hideWebWindow() {
@@ -254,7 +286,9 @@ class IslandService : AccessibilityService() {
             runCatching { wm?.removeView(host) }
         }
         webHost = null
+        webParams = null
         webRect = null
+        com.akira.island.core.VideoPlayer.webTyping.value = false
     }
 
     private var constellation: FrameLayout? = null
@@ -550,6 +584,7 @@ class IslandService : AccessibilityService() {
 
         scope.launch { SettingsRepo.state.collect { setConstellation(it.lyricsConstellation) } }
         scope.launch { com.akira.island.core.VideoPlayer.webAnchor.collect { onWebAnchor(it) } }
+        scope.launch { com.akira.island.core.VideoPlayer.webTyping.collect { setWebFocus(it) } }
 
         val touchRoot = TouchRoot(this, { display }, { x, y -> onOutsideTouch(x, y) })
         runCatching { wm?.addView(touchRoot, touchParams) }.onSuccess { touch = touchRoot }
