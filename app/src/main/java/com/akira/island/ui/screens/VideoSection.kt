@@ -76,8 +76,7 @@ internal fun VideoSection() {
         Button(
             enabled = url.trim().startsWith("https://"),
             onClick = {
-                val uri = Uri.parse(url.trim())
-                VideoPlayer.open(context, uri, uri.lastPathSegment ?: uri.host ?: "Video")
+                VideoPlayer.openLink(context, url.trim())
             },
         ) { Text(tr("Играть", "Play")) }
     }
@@ -106,4 +105,5 @@ internal fun VideoSection() {
         sources.drop(2).forEach { (label, link) -> Button(onClick = { VideoPlayer.openWeb(context, link) }) { Text(label, fontSize = 12.sp) } }
     }
     ArchiveSearch()
+    CommonsSearch()
 }

@@ -95,6 +95,18 @@ private suspend fun archivePlayableUrl(id: String): String? = withContext(Dispat
 }
 
 @Composable
+private fun RemoteThumb(url: String?) {
+    val bitmap by produceState<ImageBitmap?>(null, url) {
+        value = if (url == null) null else withContext(Dispatchers.IO) {
+            runCatching { URL(url).openStream().use { BitmapFactory.decodeStream(it) }?.asImageBitmap() }.getOrNull()
+        }
+    }
+    Box(Modifier.size(72.dp, 54.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x22888888))) {
+        bitmap?.let { Image(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+    }
+}
+
+@Composable
 private fun ArchiveThumb(id: String) {
     val bitmap by produceState<ImageBitmap?>(null, id) {
         value = withContext(Dispatchers.IO) {
@@ -155,6 +167,69 @@ internal fun ArchiveSearch() {
                     Text(item.title, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     if (item.year.isNotBlank()) Text(item.year, fontSize = 12.sp, color = Color.Gray)
                 }
+            }
+        }
+    }
+}
+
+private data class CommonsItem(val title: String, val url: String, val thumb: String?)
+
+private suspend fun commonsSearch(query: String): List<CommonsItem> = withContext(Dispatchers.IO) {
+    val url = "https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrlimit=24" +
+        "&gsrsearch=${enc("filetype:video $query")}&prop=imageinfo&iiprop=url%7Cmime&iiurlwidth=160&format=json"
+    val pages = JSONObject(httpGet(url)).optJSONObject("query")?.optJSONObject("pages") ?: return@withContext emptyList()
+    buildList {
+        for (key in pages.keys()) {
+            val page = pages.getJSONObject(key)
+            val info = page.optJSONArray("imageinfo")?.optJSONObject(0) ?: continue
+            val mime = info.optString("mime")
+            // ExoPlayer plays WebM and MP4; Ogg Theora is skipped.
+            if (mime != "video/webm" && mime != "video/mp4") continue
+            add(CommonsItem(page.optString("title").removePrefix("File:").substringBeforeLast('.'),
+                info.getString("url"), info.optString("thumburl").ifBlank { null }))
+        }
+    }
+}
+
+/** Freely licensed videos from Wikimedia Commons: documentaries, animation, educational media. */
+@Composable
+internal fun CommonsSearch() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var query by rememberSaveable { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<CommonsItem>>(emptyList()) }
+    var status by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+
+    Spacer(Modifier.height(14.dp))
+    Text(tr("Свободные видео (Wikimedia Commons)", "Free videos (Wikimedia Commons)"), fontSize = 14.sp,
+        modifier = Modifier.padding(horizontal = 4.dp))
+    Text(tr("Документальные, анимация и обучающие ролики со свободной лицензией", "Freely licensed documentaries, animation and educational clips"),
+        fontSize = 12.sp, color = Color.Gray, modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp))
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(value = query, onValueChange = { query = it }, singleLine = true,
+            label = { Text(tr("Поиск", "Search")) }, modifier = Modifier.weight(1f))
+        Button(enabled = query.isNotBlank() && !busy, onClick = {
+            busy = true; status = null
+            scope.launch {
+                runCatching { commonsSearch(query.trim()) }
+                    .onSuccess { results = it; status = if (it.isEmpty()) tr("Ничего не найдено", "Nothing found") else null }
+                    .onFailure { status = tr("Не удалось выполнить поиск", "Search failed") }
+                busy = false
+            }
+        }) { Text(tr("Найти", "Search")) }
+    }
+    status?.let { Text(it, fontSize = 12.sp, color = Color.Gray, modifier = Modifier.padding(horizontal = 4.dp)) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 4.dp)) {
+        for (item in results) {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                    .clickable { VideoPlayer.open(context, Uri.parse(item.url), item.title) }.padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RemoteThumb(item.thumb)
+                Text(item.title, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             }
         }
     }

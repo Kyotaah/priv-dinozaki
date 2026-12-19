@@ -42,6 +42,20 @@ object VideoPlayer {
     var player: ExoPlayer? = null
         private set
 
+    private var appContext: Context? = null
+    private fun resumePrefs() = appContext?.getSharedPreferences("video_resume", Context.MODE_PRIVATE)
+    private fun resumeKey(uri: String) = uri.hashCode().toString()
+
+    private fun saveProgress(p: ExoPlayer, uri: String) {
+        val prefs = resumePrefs() ?: return
+        val duration = p.duration
+        when {
+            p.playbackState == Player.STATE_ENDED -> prefs.edit().remove(resumeKey(uri)).apply()
+            p.currentPosition > 5_000L && (duration <= 0L || p.currentPosition < duration - 10_000L) ->
+                prefs.edit().putLong(resumeKey(uri), p.currentPosition).apply()
+        }
+    }
+
     private val speeds = floatArrayOf(1f, 1.25f, 1.5f, 2f, 0.75f)
 
     private val listener = object : Player.Listener {
@@ -76,6 +90,8 @@ object VideoPlayer {
     fun open(context: Context, uri: Uri, title: String) {
         release()
         destroyWebView()
+        appContext = context.applicationContext
+        val resumeAt = resumePrefs()?.getLong(resumeKey(uri.toString()), 0L) ?: 0L
         val p = ExoPlayer.Builder(context.applicationContext).build().apply {
             setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
@@ -83,7 +99,7 @@ object VideoPlayer {
             )
             setHandleAudioBecomingNoisy(true)
             addListener(listener)
-            setMediaItem(MediaItem.fromUri(uri))
+            setMediaItem(MediaItem.fromUri(uri), resumeAt)
             prepare()
             playWhenReady = true
         }
@@ -113,6 +129,34 @@ object VideoPlayer {
             }
             webView = view
         }
+
+    /** A link typed or pasted by the user: YouTube goes to its official embedded player, other links to the media player. */
+    fun openLink(context: Context, link: String) {
+        val uri = Uri.parse(link)
+        val host = uri.host?.lowercase().orEmpty()
+        if (host == "youtu.be" || host == "youtube.com" || host.endsWith(".youtube.com")) {
+            val video = if (host == "youtu.be") uri.lastPathSegment else uri.getQueryParameter("v")
+            val list = uri.getQueryParameter("list")
+            val embed = when {
+                !video.isNullOrBlank() -> "https://www.youtube.com/embed/$video?autoplay=1&playsinline=1" + (if (list != null) "&list=$list" else "")
+                !list.isNullOrBlank() -> "https://www.youtube.com/embed/videoseries?list=$list&autoplay=1&playsinline=1"
+                else -> null
+            }
+            if (embed != null) openEmbed(context, embed, link) else openWeb(context, link)
+        } else open(context, uri, uri.lastPathSegment ?: host.ifBlank { "Video" })
+    }
+
+    /** YouTube's supported embedded player. The base URL gives it a proper origin; no stream is extracted. */
+    private fun openEmbed(context: Context, embedUrl: String, original: String) {
+        release()
+        destroyWebView()
+        val view = ensureWebView(context)
+        val html = "<html><body style=\"margin:0;background:#000\"><iframe style=\"position:absolute;inset:0;width:100%;height:100%;border:0\" " +
+            "src=\"$embedUrl\" allow=\"autoplay; encrypted-media; picture-in-picture\" allowfullscreen></iframe></body></html>"
+        view.loadDataWithBaseURL("https://com.akira.island/", html, "text/html", "utf-8", null)
+        mutable.value = Ui(original, "YouTube", web = true)
+        IslandBus.expanded.value = true
+    }
 
     /** Show a web page (with the site's own player) in the card. */
     fun openWeb(context: Context, url: String) {
@@ -175,6 +219,7 @@ object VideoPlayer {
     }
 
     private fun release() {
+        player?.let { p -> mutable.value?.let { if (!it.web) saveProgress(p, it.uri) } }
         player?.let { runCatching { it.removeListener(listener); it.release() } }
         player = null
     }
@@ -182,6 +227,8 @@ object VideoPlayer {
     private fun sync() {
         val p = player ?: return
         val state = mutable.value ?: return
+        val nowPlaying = p.playWhenReady && (p.playbackState == Player.STATE_READY || p.playbackState == Player.STATE_BUFFERING)
+        if (!nowPlaying) saveProgress(p, state.uri)
         mutable.value = state.copy(
             playing = p.playWhenReady && (p.playbackState == Player.STATE_READY || p.playbackState == Player.STATE_BUFFERING),
             durationMs = p.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0L,
