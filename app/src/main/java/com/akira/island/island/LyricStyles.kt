@@ -14,7 +14,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -25,45 +29,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/**
- * Word-level lyric styles. [head] is the karaoke head as a character offset into [text]; it is read
- * inside derived state so the line recomposes only when the lit word changes, not every frame.
- */
+/** One big word at a time that pops in; the sweep fill runs through the word as it is sung. */
 @Composable
-internal fun LitWordsLine(text: String, head: () -> Float, glow: Boolean, accent: Color) {
-    val lit by remember(text) {
-        derivedStateOf {
-            val h = head()
-            if (h <= 0f || text.isEmpty()) 0
-            else {
-                val i = h.toInt().coerceAtMost(text.length - 1)
-                val space = text.indexOf(' ', i)
-                if (space < 0) text.length else space
-            }
-        }
-    }
-    val shadow = if (glow) Shadow(accent.copy(alpha = 0.95f), Offset.Zero, 26f) else null
-    val annotated = remember(text, lit, glow, accent) {
-        buildAnnotatedString {
-            append(text)
-            if (lit > 0) addStyle(SpanStyle(color = Color.White, shadow = shadow), 0, lit)
-            if (lit < text.length) addStyle(SpanStyle(color = Color.White.copy(alpha = 0.32f)), lit, text.length)
-        }
-    }
-    Text(
-        annotated,
-        fontSize = 14.5.sp,
-        lineHeight = 18.sp,
-        fontWeight = FontWeight.SemiBold,
-        maxLines = 5,
-        overflow = TextOverflow.Clip,
-        modifier = Modifier.fillMaxWidth(),
-    )
-}
-
-/** One big word at a time that pops in as it is sung. */
-@Composable
-internal fun PopWordLine(text: String, head: () -> Float, accent: Color) {
+internal fun PopWordLine(text: String, head: () -> Float, accent: Color, wave: Boolean) {
     val words = remember(text) { Regex("\\S+").findAll(text).map { it.value to it.range.first }.toList() }
     val index by remember(text) {
         derivedStateOf {
@@ -72,6 +40,8 @@ internal fun PopWordLine(text: String, head: () -> Float, accent: Color) {
         }
     }
     val word = words.getOrNull(index)?.first ?: text
+    val wordStart = words.getOrNull(index)?.second ?: 0
+    val mask = remember { LyricSweepMask() }
     val pop = remember { Animatable(1f) }
     LaunchedEffect(index, text) {
         pop.snapTo(0.78f)
@@ -88,35 +58,21 @@ internal fun PopWordLine(text: String, head: () -> Float, accent: Color) {
             fontWeight = FontWeight.ExtraBold,
             color = Color.White,
             style = TextStyle(shadow = Shadow(accent.copy(alpha = 0.8f), Offset.Zero, 24f)),
-            modifier = Modifier.graphicsLayer {
-                scaleX = pop.value
-                scaleY = pop.value
-            },
+            onTextLayout = { mask.layout = it },
+            modifier = Modifier
+                .graphicsLayer {
+                    scaleX = pop.value
+                    scaleY = pop.value
+                    if (wave) compositingStrategy = CompositingStrategy.Offscreen
+                }
+                .then(if (!wave) Modifier else Modifier.drawWithContent {
+                    drawContent()
+                    val local = (head() - wordStart).coerceAtLeast(0f)
+                    if (local < word.length) {
+                        drawIntoCanvas { mask.draw(it.nativeCanvas, local, 6.dp.toPx(), 2.dp.toPx()) }
+                    }
+                }),
         )
     }
 }
 
-/** Characters appear as they are sung; the next one is tinted like a cursor. Unsung text keeps its space. */
-@Composable
-internal fun TypewriterLine(text: String, head: () -> Float, accent: Color) {
-    val typed by remember(text) { derivedStateOf { head().toInt().coerceIn(0, text.length) } }
-    val annotated = remember(text, typed, accent) {
-        buildAnnotatedString {
-            append(text)
-            if (typed > 0) addStyle(SpanStyle(color = Color.White), 0, typed)
-            if (typed < text.length) {
-                addStyle(SpanStyle(color = accent, fontWeight = FontWeight.ExtraBold), typed, typed + 1)
-                if (typed + 1 < text.length) addStyle(SpanStyle(color = Color.Transparent), typed + 1, text.length)
-            }
-        }
-    }
-    Text(
-        annotated,
-        fontSize = 14.5.sp,
-        lineHeight = 18.sp,
-        fontWeight = FontWeight.SemiBold,
-        maxLines = 5,
-        overflow = TextOverflow.Clip,
-        modifier = Modifier.fillMaxWidth(),
-    )
-}

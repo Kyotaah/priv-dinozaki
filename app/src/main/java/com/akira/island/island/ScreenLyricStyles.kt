@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -274,4 +275,73 @@ internal fun DrawScope.drawMarqueeLyrics(
             drawLine(Color.White.copy(alpha = a), Offset(x - w / 2f, y + 6f * dp), Offset(x - w / 2f + w * prog, y + 6f * dp), strokeWidth = 2f * dp)
         }
     }
+}
+
+/**
+ * The whole line as big centred text on the screen: unsung words dim, and a white sweep fill runs
+ * through them at the real word clocks. Rows wrap to the area width.
+ */
+internal fun DrawScope.drawKaraokeLyrics(
+    stars: List<Star>, pos: Long, nextMs: Long, area: ConstellationArea,
+    tint: Color, strength: Float, paint: Paint, dp: Float,
+) {
+    val alpha = lineAlpha(stars, pos, nextMs, strength)
+    if (alpha <= 0.01f) return
+    val originalSize = paint.textSize
+    val originalAlign = paint.textAlign
+    paint.textSize = 22f * dp
+    paint.textAlign = Paint.Align.LEFT
+    val space = paint.measureText(" ")
+    val widths = stars.map { paint.measureText(it.text) }
+    val maxW = (area.width - 16f * dp).coerceAtLeast(1f)
+    val rows = ArrayList<List<Int>>()
+    var current = ArrayList<Int>()
+    var rowW = 0f
+    for (i in stars.indices) {
+        val add = widths[i] + if (current.isEmpty()) 0f else space
+        if (current.isNotEmpty() && rowW + add > maxW) {
+            rows += current
+            current = ArrayList()
+            rowW = 0f
+        }
+        rowW += widths[i] + if (current.isEmpty()) 0f else space
+        current += i
+    }
+    if (current.isNotEmpty()) rows += current
+
+    val started = stars.indexOfLast { it.timeMs <= pos }
+    val frac = if (started >= 0) {
+        val span = (stars[started].endMs - stars[started].timeMs).coerceAtLeast(1L).toFloat()
+        ((pos - stars[started].timeMs) / span).coerceIn(0f, 1f)
+    } else 0f
+    val lineH = paint.textSize * 1.38f
+    val rise = (1f - easeOut(((pos - stars.first().timeMs) / 450f).coerceIn(0f, 1f))) * 14f * dp
+    var baseline = area.top + (area.height - rows.size * lineH) / 2f + paint.textSize + rise
+
+    for (row in rows) {
+        val joined = row.joinToString(" ") { stars[it].text }
+        val total = row.sumOf { widths[it].toDouble() }.toFloat() + space * (row.size - 1)
+        val x0 = area.left + (area.width - total) / 2f
+        paint.clearShadowLayer()
+        paint.color = tint.copy(alpha = alpha * 0.32f).toArgb()
+        drawIntoCanvas { it.nativeCanvas.drawText(joined, x0, baseline, paint) }
+
+        var lit = 0f
+        for ((n, idx) in row.withIndex()) {
+            val gap = if (n < row.size - 1) space else 0f
+            if (idx < started) lit += widths[idx] + gap
+            else if (idx == started) { lit += widths[idx] * frac; break } else break
+        }
+        if (lit > 0f) {
+            paint.color = Color.White.copy(alpha = alpha).toArgb()
+            paint.setShadowLayer(10f * dp, 0f, 0f, tint.copy(alpha = alpha * 0.8f).toArgb())
+            clipRect(x0 - 6f * dp, baseline - paint.textSize * 1.1f, x0 + lit, baseline + paint.textSize * 0.4f) {
+                drawIntoCanvas { it.nativeCanvas.drawText(joined, x0, baseline, paint) }
+            }
+        }
+        baseline += lineH
+    }
+    paint.clearShadowLayer()
+    paint.textSize = originalSize
+    paint.textAlign = originalAlign
 }

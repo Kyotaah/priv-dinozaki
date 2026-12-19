@@ -61,7 +61,15 @@ internal fun SmoothKaraokeText(
     val displayText = remember(text) { compactLyricSpacing(text) }
     val hasWordClocks = words.isNotEmpty() &&
         compactLyricSpacing(words.joinToString("") { it.text }) == displayText
-    val mask = remember { LyricSweepMask() }
+    // Every style keeps the sweep fill; the style only changes how the unsung part and glyphs look.
+    val style = settings.lyricsStyle
+    val tail = when (style) {
+        LyricsStyle.FOCUS, LyricsStyle.FOCUS_STACK -> 0x2A
+        LyricsStyle.TYPEWRITER -> 0x00
+        else -> 0x52
+    }
+    val glowing = style == LyricsStyle.GLOW || style == LyricsStyle.GLOW_STACK
+    val mask = remember(tail) { LyricSweepMask(tail) }
     val wordTrack = remember(displayText, words, startMs, endMs) {
         LyricWordSweepTrack(displayText, words, startMs, endMs)
     }
@@ -81,12 +89,9 @@ internal fun SmoothKaraokeText(
     val sweep = { (head() / displayText.length.coerceAtLeast(1)).coerceIn(0f, 1f) }
     val wave = !settings.reduceEffects && (hasWordClocks || endMs > startMs)
 
-    when (settings.lyricsStyle) {
-        LyricsStyle.FOCUS, LyricsStyle.FOCUS_STACK -> { LitWordsLine(displayText, head, glow = false, accent = accent); return }
-        LyricsStyle.GLOW, LyricsStyle.GLOW_STACK -> { LitWordsLine(displayText, head, glow = true, accent = accent); return }
-        LyricsStyle.TYPEWRITER -> { TypewriterLine(displayText, head, accent); return }
-        LyricsStyle.POP -> { PopWordLine(displayText, head, accent); return }
-        else -> Unit
+    if (style == LyricsStyle.POP) {
+        PopWordLine(displayText, head, accent, wave)
+        return
     }
 
     if (settings.lyricsScroll) {
@@ -99,7 +104,10 @@ internal fun SmoothKaraokeText(
         color = Color.White,
         fontSize = 14.5.sp,
         lineHeight = 18.sp,
-        fontWeight = FontWeight.SemiBold.island,
+        fontWeight = (if (style == LyricsStyle.FOCUS || style == LyricsStyle.FOCUS_STACK) FontWeight.Bold else FontWeight.SemiBold).island,
+        style = if (glowing) androidx.compose.ui.text.TextStyle(
+            shadow = androidx.compose.ui.graphics.Shadow(accent.copy(alpha = 0.95f), androidx.compose.ui.geometry.Offset.Zero, 26f),
+        ) else androidx.compose.ui.text.TextStyle.Default,
         maxLines = 5,
         softWrap = true,
         overflow = TextOverflow.Clip,
@@ -195,12 +203,13 @@ private fun ScrollingKaraokeLine(
 private const val FOLLOW_ANCHOR = 0.42f
 
 /** Reuse shader, paint and matrix. The soft front moves in pixels, never UTF-16 characters. */
-private class LyricSweepMask {
+internal class LyricSweepMask(tailAlpha: Int = 0x52) {
+    private val tailColor = (tailAlpha shl 24) or 0x00FFFFFF
     var layout: TextLayoutResult? = null
     private val gradient = LinearGradient(
         0f, 0f, 1f, 0f,
         android.graphics.Color.WHITE,
-        0x52FFFFFF,
+        tailColor,
         Shader.TileMode.CLAMP,
     )
     private val transform = Matrix()
@@ -225,7 +234,7 @@ private class LyricSweepMask {
 
         // Lines after the active line remain dim; earlier lines stay fully sung.
         paint.shader = null
-        paint.color = 0x52FFFFFF
+        paint.color = tailColor
         for (line in (headLine + 1) until text.lineCount) {
             canvas.drawRect(
                 text.getLineLeft(line),

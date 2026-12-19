@@ -104,6 +104,7 @@ internal fun ConstellationOverlay() {
                     ScreenLyricStyle.DRIFT -> drawDriftLyrics(stars, pos, nextMs, area, tint, strength, textPaint, dp)
                     ScreenLyricStyle.RIPPLE -> drawRippleLyrics(stars, pos, nextMs, area, tint, strength, textPaint, dp)
                     ScreenLyricStyle.ORBIT -> drawOrbitLyrics(stars, pos, nextMs, area, tint, strength, textPaint, dp)
+                    ScreenLyricStyle.KARAOKE -> drawKaraokeLyrics(stars, pos, nextMs, area, tint, strength, textPaint, dp)
                     ScreenLyricStyle.GALAXY -> drawGalaxyLyrics(stars, pos, nextMs, area, tint, strength, textPaint, dp)
                     ScreenLyricStyle.CASCADE -> drawCascadeLyrics(stars, pos, nextMs, area, tint, strength, textPaint, dp)
                     ScreenLyricStyle.MARQUEE -> drawMarqueeLyrics(stars, pos, nextMs, area, tint, strength, textPaint, dp)

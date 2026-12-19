@@ -70,6 +70,7 @@ enum class ScreenLyricStyle(private val ru: String, private val en: String) {
     GALAXY("Галактика", "Galaxy"),
     CASCADE("Падающие слова", "Cascade"),
     MARQUEE("Бегущая строка", "Marquee"),
+    KARAOKE("Караоке", "Karaoke"),
     ;
 
     val title: String get() = tr(ru, en)
