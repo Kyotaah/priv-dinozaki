@@ -232,9 +232,9 @@ fun IslandOverlay(
     val stopwatch by IslandBus.stopwatch.collectAsState()
     val notice by IslandBus.notice.collectAsState()
     val videoUi by com.akira.island.core.VideoPlayer.state.collectAsState()
-    LaunchedEffect(expanded) { if (!expanded) com.akira.island.core.VideoPlayer.pauseForCollapse() }
     val battery by IslandBus.battery.collectAsState()
     val expanded by IslandBus.expanded.collectAsState()
+    LaunchedEffect(expanded) { if (!expanded) com.akira.island.core.VideoPlayer.pauseForCollapse() }
     val focus by IslandBus.focus.collectAsState()
     val pinned by IslandBus.pinnedActivity.collectAsState()
     val calibrating by IslandBus.calibrating.collectAsState()

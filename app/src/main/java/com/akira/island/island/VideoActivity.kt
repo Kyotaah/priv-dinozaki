@@ -44,6 +44,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.akira.island.core.Notice
 import com.akira.island.core.Tints
+import com.akira.island.core.tr
+import androidx.compose.runtime.getValue
 import com.akira.island.data.IslandSettings
 
 /** A soft dot that breathes: blue while a video plays, amber while it waits, paused, behind the put-away card. */
