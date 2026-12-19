@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.akira.island.core.VideoPlayer
 import com.akira.island.core.tr
 import com.akira.island.ui.Group
@@ -85,6 +86,24 @@ internal fun VideoSection() {
             enabled = url.trim().startsWith("https://"),
             onClick = { VideoPlayer.openWeb(context, url.trim()) },
         ) { Text(tr("Открыть как веб-страницу", "Open as a web page")) }
+    }
+    Spacer(Modifier.height(14.dp))
+    Text(tr("Аниме: официальные бесплатные источники", "Anime: official free sources"), fontSize = 14.sp,
+        modifier = Modifier.padding(horizontal = 4.dp))
+    Text(tr("Открываются в веб-режиме со своим плеером. Каталог зависит от региона и идёт с рекламой",
+        "Open in web mode with their own player. The catalog depends on your region and comes with ads"),
+        fontSize = 12.sp, color = androidx.compose.ui.graphics.Color.Gray, modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp))
+    val sources = listOf(
+        "Tubi · Anime" to "https://tubitv.com/category/anime",
+        "YouTube · Ani-One Asia" to "https://m.youtube.com/results?search_query=ani-one+asia+full+episode",
+        "YouTube · Muse Asia" to "https://m.youtube.com/results?search_query=muse+asia+full+episode",
+        "Pluto TV" to "https://pluto.tv/",
+    )
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        sources.take(2).forEach { (label, link) -> Button(onClick = { VideoPlayer.openWeb(context, link) }) { Text(label, fontSize = 12.sp) } }
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        sources.drop(2).forEach { (label, link) -> Button(onClick = { VideoPlayer.openWeb(context, link) }) { Text(label, fontSize = 12.sp) } }
     }
     ArchiveSearch()
 }
