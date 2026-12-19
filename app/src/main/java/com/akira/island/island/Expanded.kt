@@ -602,18 +602,20 @@ private fun KaraokeLine(lyrics: Lyrics, position: State<Long>, s: IslandSettings
     val startMs = activeLine?.timeMs ?: 0L
     val endMs = lyrics.lines.getOrNull(index + 1)?.timeMs ?: durationMs
     if (s.lyricsStyle == LyricsStyle.STACK) {
-        val dimLine = { line: String? ->
-            Text(line.orEmpty().ifBlank { " " }, color = Color.White.copy(alpha = 0.3f), fontSize = 12.sp, maxLines = 1,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp))
-        }
         Column(Modifier.fillMaxWidth()) {
-            dimLine(lyrics.lines.getOrNull(index - 1)?.text)
+            DimLyric(lyrics.lines.getOrNull(index - 1)?.text)
             SmoothKaraokeText(text, position, startMs, endMs, settings = s, words = activeLine?.words.orEmpty(), accent = accent)
-            dimLine(lyrics.lines.getOrNull(index + 1)?.text)
+            DimLyric(lyrics.lines.getOrNull(index + 1)?.text)
         }
         return
     }
     SmoothKaraokeText(text, position, startMs, endMs, settings = s, words = activeLine?.words.orEmpty(), accent = accent)
+}
+
+@Composable
+private fun DimLyric(line: String?) {
+    Text(line.orEmpty().ifBlank { " " }, color = Color.White.copy(alpha = 0.3f), fontSize = 12.sp, maxLines = 1,
+        overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp))
 }
 
 @Composable
