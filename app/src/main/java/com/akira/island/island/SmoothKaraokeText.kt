@@ -82,8 +82,9 @@ internal fun SmoothKaraokeText(
     val wave = !settings.reduceEffects && (hasWordClocks || endMs > startMs)
 
     when (settings.lyricsStyle) {
-        LyricsStyle.FOCUS -> { LitWordsLine(displayText, head, glow = false, accent = accent); return }
-        LyricsStyle.GLOW -> { LitWordsLine(displayText, head, glow = true, accent = accent); return }
+        LyricsStyle.FOCUS, LyricsStyle.FOCUS_STACK -> { LitWordsLine(displayText, head, glow = false, accent = accent); return }
+        LyricsStyle.GLOW, LyricsStyle.GLOW_STACK -> { LitWordsLine(displayText, head, glow = true, accent = accent); return }
+        LyricsStyle.TYPEWRITER -> { TypewriterLine(displayText, head, accent); return }
         LyricsStyle.POP -> { PopWordLine(displayText, head, accent); return }
         else -> Unit
     }

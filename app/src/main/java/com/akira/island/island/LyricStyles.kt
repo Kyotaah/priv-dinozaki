@@ -95,3 +95,28 @@ internal fun PopWordLine(text: String, head: () -> Float, accent: Color) {
         )
     }
 }
+
+/** Characters appear as they are sung; the next one is tinted like a cursor. Unsung text keeps its space. */
+@Composable
+internal fun TypewriterLine(text: String, head: () -> Float, accent: Color) {
+    val typed by remember(text) { derivedStateOf { head().toInt().coerceIn(0, text.length) } }
+    val annotated = remember(text, typed, accent) {
+        buildAnnotatedString {
+            append(text)
+            if (typed > 0) addStyle(SpanStyle(color = Color.White), 0, typed)
+            if (typed < text.length) {
+                addStyle(SpanStyle(color = accent, fontWeight = FontWeight.ExtraBold), typed, typed + 1)
+                if (typed + 1 < text.length) addStyle(SpanStyle(color = Color.Transparent), typed + 1, text.length)
+            }
+        }
+    }
+    Text(
+        annotated,
+        fontSize = 14.5.sp,
+        lineHeight = 18.sp,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 5,
+        overflow = TextOverflow.Clip,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}

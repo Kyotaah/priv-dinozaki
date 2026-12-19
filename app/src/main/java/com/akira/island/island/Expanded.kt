@@ -601,11 +601,13 @@ private fun KaraokeLine(lyrics: Lyrics, position: State<Long>, s: IslandSettings
     val text = activeLine?.text?.ifBlank { null } ?: "• • •"
     val startMs = activeLine?.timeMs ?: 0L
     val endMs = lyrics.lines.getOrNull(index + 1)?.timeMs ?: durationMs
-    if (s.lyricsStyle == LyricsStyle.STACK) {
+    val before = s.lyricsStyle.before
+    val after = s.lyricsStyle.after
+    if (before + after > 0) {
         Column(Modifier.fillMaxWidth()) {
-            DimLyric(lyrics.lines.getOrNull(index - 1)?.text)
+            for (d in before downTo 1) DimLyric(lyrics.lines.getOrNull(index - d)?.text, d)
             SmoothKaraokeText(text, position, startMs, endMs, settings = s, words = activeLine?.words.orEmpty(), accent = accent)
-            DimLyric(lyrics.lines.getOrNull(index + 1)?.text)
+            for (d in 1..after) DimLyric(lyrics.lines.getOrNull(index + d)?.text, d)
         }
         return
     }
@@ -613,8 +615,9 @@ private fun KaraokeLine(lyrics: Lyrics, position: State<Long>, s: IslandSettings
 }
 
 @Composable
-private fun DimLyric(line: String?) {
-    Text(line.orEmpty().ifBlank { " " }, color = Color.White.copy(alpha = 0.3f), fontSize = 12.sp, maxLines = 1,
+private fun DimLyric(line: String?, distance: Int = 1) {
+    Text(line.orEmpty().ifBlank { " " }, color = Color.White.copy(alpha = if (distance <= 1) 0.34f else 0.16f),
+        fontSize = if (distance <= 1) 12.sp else 11.sp, maxLines = 1,
         overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp))
 }
 

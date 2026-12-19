@@ -23,7 +23,7 @@ private fun lerpF(a: Float, b: Float, t: Float) = a + (b - a) * t
 
 /** Centred, width-fitted word with a soft glow. [scale] resizes it around [at]. */
 private fun DrawScope.drawWord(text: String, at: Offset, alpha: Float, scale: Float, area: ConstellationArea,
-    paint: Paint, tint: Color, glowRadius: Float) {
+    paint: Paint, tint: Color, glowRadius: Float, clamp: Boolean = true) {
     if (alpha <= 0.02f) return
     val originalSize = paint.textSize
     paint.textSize = originalSize * scale
@@ -34,7 +34,7 @@ private fun DrawScope.drawWord(text: String, at: Offset, alpha: Float, scale: Fl
     val originalScaleX = paint.textScaleX
     paint.textScaleX = originalScaleX * fit
     val half = measured * fit / 2f
-    val x = at.x.coerceIn(area.left + half, (area.left + area.width - half).coerceAtLeast(area.left + half))
+    val x = if (clamp) at.x.coerceIn(area.left + half, (area.left + area.width - half).coerceAtLeast(area.left + half)) else at.x
     drawIntoCanvas { it.nativeCanvas.drawText(text, x, at.y, paint) }
     paint.textScaleX = originalScaleX
     paint.textSize = originalSize
@@ -167,5 +167,111 @@ internal fun DrawScope.drawRibbonLyrics(
         val drop = (1f - easeOut((age / 520f).coerceIn(0f, 1f))) * 16f * dp
         val at = Offset(xs[i], ribbonY(xs[i]) - 16f * dp - drop)
         drawWord(stars[i].text, at, alpha * (age / 200f).coerceIn(0f, 1f), 1.05f, area, paint, tint, 9f * dp)
+    }
+}
+
+/** Words settle on a slowly turning spiral arm, with stardust between them and a faint core. */
+internal fun DrawScope.drawGalaxyLyrics(
+    stars: List<Star>, pos: Long, nextMs: Long, area: ConstellationArea,
+    tint: Color, strength: Float, paint: Paint, dp: Float,
+) {
+    val alpha = lineAlpha(stars, pos, nextMs, strength)
+    if (alpha <= 0.01f) return
+    val cx = area.left + area.width / 2f
+    val cy = area.top + area.height / 2f
+    val rmax = minOf(area.width * 0.42f, 160f * dp)
+    val n = stars.size
+    val spin = pos / 6500f
+    fun at(u: Float): Offset {
+        val a = u * 0.95f + spin
+        val r = rmax * (0.22f + 0.78f * u / (n - 1).coerceAtLeast(1))
+        return Offset(cx + cos(a) * r, cy + sin(a) * r * 0.52f)
+    }
+    val started = stars.indexOfLast { it.timeMs <= pos }
+    if (started < 0) return
+    drawCircle(tint.copy(alpha = alpha * 0.12f), 26f * dp, Offset(cx, cy))
+    for (i in 0 until started) for (k in 1..4) {
+        val p = at(i + k / 5f)
+        drawCircle(tint.copy(alpha = alpha * 0.3f), 1.1f * dp, p)
+    }
+    val from = Offset(area.originX, area.originY)
+    for (i in 0..started) {
+        val age = (pos - stars[i].timeMs).toFloat()
+        val target = at(i.toFloat())
+        val e = easeOut((age / FLIGHT_MS).coerceIn(0f, 1f))
+        val p = Offset(lerpF(from.x, target.x, e), lerpF(from.y, target.y, e))
+        drawCircle(Color.White.copy(alpha = alpha), 2.4f * dp, p)
+        drawWord(stars[i].text, Offset(p.x, p.y - 9f * dp), alpha * (age / 220f).coerceIn(0f, 1f), 1.0f, area, paint, tint, 8f * dp)
+    }
+}
+
+/** Words drop in with gravity, squash and bounce onto a loose floor, leaving a short streak behind. */
+internal fun DrawScope.drawCascadeLyrics(
+    stars: List<Star>, pos: Long, nextMs: Long, area: ConstellationArea,
+    tint: Color, strength: Float, paint: Paint, dp: Float,
+) {
+    val alpha = lineAlpha(stars, pos, nextMs, strength)
+    if (alpha <= 0.01f) return
+    val fall = 620f
+    for (i in stars.indices) {
+        val age = (pos - stars[i].timeMs).toFloat()
+        if (age < 0f) break
+        val x = area.left + stars[i].x * area.width
+        val floorY = area.top + area.height * (0.6f + 0.35f * stars[i].y)
+        val startY = area.top
+        if (age < fall) {
+            val t = age / fall
+            val y = startY + (floorY - startY) * t * t
+            for (k in 1..5) drawCircle(tint.copy(alpha = alpha * (0.4f - k * 0.07f).coerceAtLeast(0f)), 2.4f * dp,
+                Offset(x, y - k * 7f * dp * (0.4f + t)))
+            drawWord(stars[i].text, Offset(x, y), alpha * (age / 120f).coerceIn(0f, 1f), 0.95f, area, paint, tint, 8f * dp)
+        } else {
+            val b = age - fall
+            val lift = 20f * dp * kotlin.math.exp(-b / 260f) * kotlin.math.abs(sin(b / 95f))
+            val squash = 1f + 0.22f * kotlin.math.exp(-b / 140f) * (if (lift < 2f * dp) 1f else 0f)
+            drawLine(tint.copy(alpha = alpha * 0.25f), Offset(x - 22f * dp, floorY + 5f * dp), Offset(x + 22f * dp, floorY + 5f * dp), strokeWidth = 1.2f * dp)
+            drawWord(stars[i].text, Offset(x, floorY - lift), alpha, 1.05f * squash, area, paint, tint, 10f * dp)
+        }
+    }
+}
+
+/** The line runs as a ticker through the middle: the word being sung is large and bright, the rest fade out to the edges. */
+internal fun DrawScope.drawMarqueeLyrics(
+    stars: List<Star>, pos: Long, nextMs: Long, area: ConstellationArea,
+    tint: Color, strength: Float, paint: Paint, dp: Float,
+) {
+    val alpha = lineAlpha(stars, pos, nextMs, strength)
+    if (alpha <= 0.01f) return
+    val started = stars.indexOfLast { it.timeMs <= pos }
+    if (started < 0) return
+    val gap = 16f * dp
+    val widths = stars.map { paint.measureText(it.text) }
+    val centers = FloatArray(stars.size)
+    var run = 0f
+    for (i in stars.indices) { centers[i] = run + widths[i] / 2f; run += widths[i] + gap }
+    val frac = if (started + 1 < stars.size) {
+        val span = (stars[started + 1].timeMs - stars[started].timeMs).coerceAtLeast(1L).toFloat()
+        easeOut(((pos - stars[started].timeMs) / span * 1.6f).coerceIn(0f, 1f))
+    } else 0f
+    val focus = if (started + 1 < stars.size) lerpF(centers[started], centers[started + 1], frac) else centers[started]
+    val cx = area.left + area.width / 2f
+    val y = area.top + area.height / 2f
+    val fadeZone = 56f * dp
+    for (i in stars.indices) {
+        val x = cx + centers[i] - focus
+        val dist = kotlin.math.abs(x - cx)
+        if (x + widths[i] / 2f < area.left || x - widths[i] / 2f > area.left + area.width) continue
+        val edge = (minOf(x - area.left, area.left + area.width - x) / fadeZone).coerceIn(0f, 1f)
+        val near = (1f - dist / (area.width * 0.45f)).coerceIn(0f, 1f)
+        val current = i == started
+        val a = alpha * edge * (if (current) 1f else 0.25f + 0.35f * near)
+        val scale = if (current) 1.3f else 0.95f
+        drawWord(stars[i].text, Offset(x, y), a, scale, area, paint, tint, if (current) 12f * dp else 4f * dp, clamp = false)
+        if (current) {
+            val sung = (stars[i].endMs - stars[i].timeMs).coerceAtLeast(1L)
+            val prog = ((pos - stars[i].timeMs).toFloat() / sung).coerceIn(0f, 1f)
+            val w = widths[i] * scale
+            drawLine(Color.White.copy(alpha = a), Offset(x - w / 2f, y + 6f * dp), Offset(x - w / 2f + w * prog, y + 6f * dp), strokeWidth = 2f * dp)
+        }
     }
 }

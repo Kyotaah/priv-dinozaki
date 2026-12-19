@@ -36,7 +36,7 @@ fun LyricsScreen(onBack: () -> Unit) {
             if (s.lyricsEnabled) GroupItem(Pos.Middle, Icons.Rounded.LibraryMusic,
                 tr("Стиль текста", "Lyrics style"), s.lyricsStyle.title, color = Tile.Pink,
                 onClick = { pickStyle = true }) { Arrow() }
-            if (s.lyricsEnabled && (s.lyricsStyle == LyricsStyle.SWEEP || s.lyricsStyle == LyricsStyle.STACK)) GroupToggle(Pos.Middle, Icons.Rounded.LibraryMusic,
+            if (s.lyricsEnabled && s.lyricsStyle.usesSweep) GroupToggle(Pos.Middle, Icons.Rounded.LibraryMusic,
                 tr("Прокрутка длинных строк", "Scroll long lines"),
                 tr("Длинные строки караоке идут в одну строку", "Keep long karaoke lyrics on one scrolling line"),
                 s.lyricsScroll, color = Tile.Pink) { value -> SettingsRepo.update { copy(lyricsScroll = value) } }

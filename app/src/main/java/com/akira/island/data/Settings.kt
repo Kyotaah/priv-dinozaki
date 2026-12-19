@@ -67,6 +67,9 @@ enum class ScreenLyricStyle(private val ru: String, private val en: String) {
     RIPPLE("Волны", "Ripples"),
     ORBIT("Орбита", "Orbit"),
     RIBBON("Лента", "Ribbon"),
+    GALAXY("Галактика", "Galaxy"),
+    CASCADE("Падающие слова", "Cascade"),
+    MARQUEE("Бегущая строка", "Marquee"),
     ;
 
     val title: String get() = tr(ru, en)
@@ -74,13 +77,21 @@ enum class ScreenLyricStyle(private val ru: String, private val en: String) {
 
 /** How the current lyric line is drawn inside the expanded player. */
 @Serializable
-enum class LyricsStyle(private val ru: String, private val en: String) {
+enum class LyricsStyle(private val ru: String, private val en: String, val before: Int = 0, val after: Int = 0) {
     SWEEP("Заливка", "Sweep fill"),
     FOCUS("По словам", "Word focus"),
     GLOW("Светящиеся слова", "Glowing words"),
     POP("Слово за словом", "Word pop"),
-    STACK("Три строки", "Three lines"),
+    TYPEWRITER("Печатная машинка", "Typewriter"),
+    STACK("Три строки", "Three lines", 1, 1),
+    STACK5("Пять строк", "Five lines", 2, 2),
+    NEXT("Строка и следующая", "Line and next", 0, 1),
+    FOCUS_STACK("Три строки · по словам", "Three lines · word focus", 1, 1),
+    GLOW_STACK("Три строки · свечение", "Three lines · glow", 1, 1),
     ;
+
+    /** Whether the plain sweep fill (and its scroll option) draws the current line. */
+    val usesSweep: Boolean get() = this == SWEEP || this == STACK || this == STACK5 || this == NEXT
 
     val title: String get() = tr(ru, en)
 }
