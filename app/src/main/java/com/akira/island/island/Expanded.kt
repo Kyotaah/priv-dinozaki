@@ -176,6 +176,7 @@ private fun ExpandedContentBody(
     sideCamera: Boolean,
     playbackPosition: State<Long>?,
 ) {
+    val video by com.akira.island.core.VideoPlayer.state.collectAsState()
     // Фонарик, как в iOS 18, — не широкая плашка, а высокая карточка с лучом
     if (act is Act.TorchA) {
         TorchCard(act.t, s)
@@ -186,6 +187,12 @@ private fun ExpandedContentBody(
     Box(Modifier.width(width).heightIn(max = s.expandedMaxHeight.dp)
         .padding(start = 22.dp, end = 22.dp, top = if (sideCamera) 16.dp else cameraInset(s), bottom = 20.dp)) {
         Scaled(s.contentScale) {
+            val loadedVideo = video
+            // A loaded video owns the card; calls, alarms and timers still take it over.
+            if (loadedVideo != null && act !is Act.CallA && act !is Act.AlarmA && act !is Act.TimerA) {
+                VideoExpanded(loadedVideo)
+                return@Scaled
+            }
             when (act) {
                 is Act.HotspotA -> HotspotDetails(act.status)
                 is Act.MediaA -> MediaExpanded(act.m, s, lyrics, battery, playbackPosition)
@@ -622,7 +629,7 @@ private fun DimLyric(line: String?, distance: Int = 1) {
 }
 
 @Composable
-private fun SeekBar(
+internal fun SeekBar(
     fraction: () -> Float,
     accessibleFraction: Float,
     color: Color,

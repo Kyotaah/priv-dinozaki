@@ -503,8 +503,11 @@ class IslandService : AccessibilityService() {
      */
     private fun onOutsideTouch() {
         val replyOpen = IslandBus.reply.value != null
+        // A playing video pins the card open until the player's lock button allows hiding it again.
+        val video = com.akira.island.core.VideoPlayer.state.value
+        val videoPinned = video != null && video.playing && !video.outsideHide
         when (com.akira.island.core.outsideTouchDecision(IslandBus.expanded.value, IslandBus.messageDetail.value,
-            replyOpen, replyOpen && keyboardShown(), SettingsRepo.current.keepExpandedOnOutsideTouch)) {
+            replyOpen, replyOpen && keyboardShown(), SettingsRepo.current.keepExpandedOnOutsideTouch || videoPinned)) {
             com.akira.island.core.OutsideTouchDecision.KEEP -> Unit
             com.akira.island.core.OutsideTouchDecision.CLOSE_REPLY -> IslandBus.reply.value = null
             com.akira.island.core.OutsideTouchDecision.COLLAPSE -> {

@@ -76,4 +76,7 @@ dependencies {
 
     implementation(libs.coroutines.android)
     implementation(libs.serialization.json)
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.hls)
+    implementation(libs.media3.dash)
 }

@@ -146,6 +146,9 @@ fun CardsScreen(onBack: () -> Unit, onInstruction: () -> Unit) {
             tr("Офлайн-игры внутри раскрытой карточки острова", "Offline games inside the expanded island card"),
             s.cardMiniGames, color = Tile.Purple) { set { copy(cardMiniGames = it) } }
 
+        SectionHeader(tr("Видео", "Video"))
+        VideoSection()
+
         SectionHeader(strings.getString(R.string.cards_surprises))
         GroupToggle(Pos.Single, Icons.Rounded.AutoAwesome, strings.getString(R.string.cards_easter_eggs),
             strings.getString(R.string.cards_easter_eggs_hint),

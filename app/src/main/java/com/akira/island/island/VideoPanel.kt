@@ -1,0 +1,159 @@
+package com.akira.island.island
+
+import android.view.TextureView
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.Replay10
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.akira.island.core.VideoPlayer
+import com.akira.island.core.formatDuration
+import com.akira.island.core.tr
+import com.akira.island.data.SeekBarStyle
+import kotlinx.coroutines.delay
+
+private val VideoDim = Color.White.copy(alpha = 0.55f)
+
+/**
+ * The video card: picture, seekbar and controls. The lock button decides whether a tap outside the
+ * card may hide it while the video plays; a paused video can always be hidden and waits inside.
+ */
+@Composable
+internal fun VideoExpanded(ui: VideoPlayer.Ui) {
+    var position by remember { mutableLongStateOf(VideoPlayer.positionMs()) }
+    LaunchedEffect(ui.playing, ui.ended) {
+        while (true) {
+            position = VideoPlayer.positionMs()
+            delay(if (ui.playing) 200L else 600L)
+        }
+    }
+    val duration = ui.durationMs
+    Column(Modifier.fillMaxWidth()) {
+        Box(
+            Modifier.fillMaxWidth()
+                .aspectRatio(ui.aspect.coerceIn(0.6f, 2.4f))
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color.Black)
+                .clickable { VideoPlayer.toggle() },
+            contentAlignment = Alignment.Center,
+        ) {
+            // TextureView, not SurfaceView: it follows the card's clip, rounding and expand animation.
+            AndroidView(
+                factory = { context -> TextureView(context) },
+                update = { view -> VideoPlayer.player?.setVideoTextureView(view) },
+                onRelease = { view -> VideoPlayer.player?.clearVideoTextureView(view) },
+                modifier = Modifier.fillMaxSize(),
+            )
+            if (!ui.playing || ui.error != null) {
+                Box(Modifier.size(46.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
+                    Icon(if (ui.ended) Icons.Rounded.Replay else Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(28.dp))
+                }
+            }
+            if (ui.error != null) {
+                Text(tr("Не удалось воспроизвести", "Can't play this video") + " · " + ui.error,
+                    color = Color.White, fontSize = 12.sp, modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp))
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(ui.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(formatDuration(position), color = VideoDim, fontSize = 11.sp, maxLines = 1, softWrap = false, modifier = Modifier.width(36.dp))
+            SeekBar(
+                fraction = { if (duration > 0) position.toFloat() / duration else 0f },
+                accessibleFraction = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f,
+                color = Color.White,
+                enabled = duration > 0,
+                style = SeekBarStyle.CLASSIC,
+                onSeek = { f ->
+                    val target = (f * duration).toLong()
+                    position = target
+                    VideoPlayer.seekTo(target)
+                },
+                modifier = Modifier.weight(1f),
+            )
+            Text(if (duration > 0) "−" + formatDuration((duration - position).coerceAtLeast(0L)) else "--:--",
+                color = VideoDim, fontSize = 11.sp, maxLines = 1, softWrap = false, modifier = Modifier.width(40.dp))
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            VideoButton(Icons.Rounded.Replay10) { VideoPlayer.skip(-10_000L) }
+            VideoButton(if (ui.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, big = true) { VideoPlayer.toggle() }
+            VideoButton(Icons.Rounded.Forward10) { VideoPlayer.skip(10_000L) }
+            Box(
+                Modifier.height(38.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f))
+                    .clickable { VideoPlayer.cycleSpeed() }.padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(speedLabel(ui.speed), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }
+            // Lit while the card is pinned open (outside taps ignored); tap to allow hiding again.
+            VideoButton(if (ui.outsideHide) Icons.Rounded.LockOpen else Icons.Rounded.Lock, lit = !ui.outsideHide) {
+                VideoPlayer.toggleOutsideHide()
+            }
+            VideoButton(Icons.Rounded.Close) { VideoPlayer.close() }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            when {
+                ui.outsideHide -> tr("Касание мимо скрывает карточку, видео остаётся внутри", "Tapping outside hides the card; the video stays inside")
+                ui.playing -> tr("Карточка закреплена, пока идёт видео. Замок включает скрытие касанием мимо", "Card stays open while the video plays. The lock turns on hiding by tapping outside")
+                else -> tr("На паузе карточку можно скрыть касанием мимо, видео останется внутри", "Paused: tap outside to hide the card; the video stays inside")
+            },
+            color = VideoDim, fontSize = 11.sp, lineHeight = 14.sp,
+        )
+    }
+}
+
+private fun speedLabel(speed: Float): String =
+    (if (speed == speed.toInt().toFloat()) speed.toInt().toString() else speed.toString()) + "×"
+
+@Composable
+private fun VideoButton(icon: ImageVector, big: Boolean = false, lit: Boolean = false, onClick: () -> Unit) {
+    val size = if (big) 46.dp else 38.dp
+    Box(
+        Modifier.size(size).clip(CircleShape)
+            .background(if (big) Color.White else if (lit) Color(0xFF78AFFF).copy(alpha = 0.3f) else Color.White.copy(alpha = 0.14f))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, null, tint = if (big) Color.Black else if (lit) Color(0xFFB8D8FF) else Color.White, modifier = Modifier.size(if (big) 26.dp else 21.dp))
+    }
+}
