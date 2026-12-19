@@ -164,7 +164,7 @@ private fun speedLabel(speed: Float): String =
 
 @Composable
 private fun VideoButton(icon: ImageVector, big: Boolean = false, lit: Boolean = false, compact: Boolean = false, onClick: () -> Unit) {
-    val size = if (big) 46.dp else if (compact) 32.dp else 38.dp
+    val size = if (big) 46.dp else if (compact) 40.dp else 38.dp
     Box(
         Modifier.size(size).clip(CircleShape)
             .background(if (big) Color.White else if (lit) Color(0xFF78AFFF).copy(alpha = 0.3f) else Color.White.copy(alpha = 0.14f))
@@ -211,6 +211,9 @@ internal fun WebExpanded(ui: VideoPlayer.Ui) {
             VideoButton(Icons.Rounded.Fullscreen, compact = true) { VideoPlayer.webExpanded.value = true }
             VideoButton(Icons.AutoMirrored.Rounded.ArrowBack, compact = true) { VideoPlayer.webView?.let { if (it.canGoBack()) it.goBack() } }
             VideoButton(Icons.Rounded.Refresh, compact = true) { VideoPlayer.webView?.reload() }
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             // Typing: lets the page take keyboard focus; Back or a second tap turns it off again.
             VideoButton(Icons.Rounded.Keyboard, lit = typing, compact = true) { VideoPlayer.webTyping.value = !typing }
             VideoButton(Icons.Rounded.DesktopWindows, lit = ui.desktop, compact = true) { VideoPlayer.toggleDesktop(context) }
