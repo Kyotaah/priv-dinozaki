@@ -115,6 +115,13 @@ object VideoPlayer {
     var webView: android.webkit.WebView? = null
         private set
 
+    /**
+     * Where the card wants the web page, in the island window's pixels; null while the card is closed.
+     * The page itself lives in its own small overlay window (a WebView draws blank inside the card's
+     * animated, blurred layers), which the service places over this rectangle once the card holds still.
+     */
+    val webAnchor = MutableStateFlow<androidx.compose.ui.geometry.Rect?>(null)
+
     /** One long-lived browser view, so a page keeps playing while the card is collapsed. */
     @android.annotation.SuppressLint("SetJavaScriptEnabled")
     fun ensureWebView(context: Context): android.webkit.WebView =

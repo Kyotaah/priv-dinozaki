@@ -192,6 +192,71 @@ class IslandService : AccessibilityService() {
         cutoutAlways()
     }
 
+    // The video card's web page lives in its own window: a WebView draws blank inside the card's layers.
+    private var webHost: FrameLayout? = null
+    private var webRect: android.graphics.Rect? = null
+    private var webWanted: androidx.compose.ui.geometry.Rect? = null
+    private val webApply = Runnable { applyWebWindow() }
+
+    private fun onWebAnchor(anchor: androidx.compose.ui.geometry.Rect?) {
+        webWanted = anchor
+        handler.removeCallbacks(webApply)
+        if (anchor == null) { hideWebWindow(); return }
+        // The card is moving or resizing: drop the window once, and place it again after it holds still.
+        if (webHost != null && webRect?.let { it.left != (anchor.left + displayParams.x).toInt() || it.top != (anchor.top + displayParams.y).toInt() } != false) hideWebWindow()
+        if (webHost == null) handler.postDelayed(webApply, 140L)
+    }
+
+    private fun applyWebWindow() {
+        val a = webWanted ?: return
+        val state = com.akira.island.core.VideoPlayer.state.value
+        if (state?.web != true || a.isEmpty) return
+        val manager = wm ?: return
+        val page = com.akira.island.core.VideoPlayer.ensureWebView(this)
+        hideWebWindow()
+        val corner = dp(16).toFloat()
+        val host = FrameLayout(this).apply {
+            setBackgroundColor(android.graphics.Color.BLACK)
+            clipToOutline = true
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: android.graphics.Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, corner)
+                }
+            }
+        }
+        (page.parent as? android.view.ViewGroup)?.removeView(page)
+        host.addView(page, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        val left = (a.left + displayParams.x).toInt()
+        val top = (a.top + displayParams.y).toInt()
+        val params = WindowManager.LayoutParams(
+            a.width.toInt(), a.height.toInt(),
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = left; y = top
+            title = "DynamicIslandVideoPage"
+            cutoutAlways()
+        }
+        runCatching { manager.addView(host, params) }.onSuccess {
+            webHost = host
+            webRect = android.graphics.Rect(left, top, left + params.width, top + params.height)
+        }
+    }
+
+    private fun hideWebWindow() {
+        webHost?.let { host ->
+            runCatching { host.removeAllViews() }
+            runCatching { wm?.removeView(host) }
+        }
+        webHost = null
+        webRect = null
+    }
+
     private var constellation: FrameLayout? = null
     private val constellationParams = WindowManager.LayoutParams(
         WindowManager.LayoutParams.MATCH_PARENT,
@@ -484,8 +549,9 @@ class IslandService : AccessibilityService() {
         runCatching { wm?.addView(drawRoot, displayParams) }.onSuccess { display = drawRoot }
 
         scope.launch { SettingsRepo.state.collect { setConstellation(it.lyricsConstellation) } }
+        scope.launch { com.akira.island.core.VideoPlayer.webAnchor.collect { onWebAnchor(it) } }
 
-        val touchRoot = TouchRoot(this, { display }, ::onOutsideTouch)
+        val touchRoot = TouchRoot(this, { display }, { x, y -> onOutsideTouch(x, y) })
         runCatching { wm?.addView(touchRoot, touchParams) }.onSuccess { touch = touchRoot }
         scope.launch {
             combine(SettingsRepo.state, IslandBus.expanded, IslandBus.screenOn, IslandBus.powerSave, IslandBus.locked) {
@@ -501,7 +567,9 @@ class IslandService : AccessibilityService() {
      * коснулись, система не сообщает. Поэтому, пока клавиатура на экране, ввод не закрываем:
      * его закрывает «Назад» (клавиатура прячется) или смахивание плашки вверх.
      */
-    private fun onOutsideTouch() {
+    private fun onOutsideTouch(x: Float, y: Float) {
+        // Touches on the video page's own window are not "outside" the card.
+        if (webRect?.contains(x.toInt(), y.toInt()) == true) return
         val replyOpen = IslandBus.reply.value != null
         // A playing video pins the card open until the player's lock button allows hiding it again.
         val video = com.akira.island.core.VideoPlayer.state.value
@@ -1121,6 +1189,8 @@ class IslandService : AccessibilityService() {
         alarmMonitor?.stop()
         scope.cancel()
         setConstellation(false)
+        handler.removeCallbacks(webApply)
+        hideWebWindow()
         touch?.let { runCatching { wm?.removeView(it) } }
         display?.let { runCatching { wm?.removeView(it) } }
         touch = null
@@ -1143,13 +1213,13 @@ private fun WindowManager.LayoutParams.cutoutAlways() {
 class TouchRoot(
     context: Context,
     private val target: () -> View?,
-    private val onOutside: () -> Unit,
+    private val onOutside: (Float, Float) -> Unit,
 ) : View(context) {
     private val origin = IntArray(2)
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (ev.actionMasked == MotionEvent.ACTION_OUTSIDE) {
-            onOutside()
+            onOutside(ev.rawX, ev.rawY)
             return true
         }
         val view = target() ?: return false

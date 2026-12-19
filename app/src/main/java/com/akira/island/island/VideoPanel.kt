@@ -43,6 +43,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -183,15 +185,12 @@ internal fun WebExpanded(ui: VideoPlayer.Ui) {
     }
     Column(Modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth().aspectRatio(1.45f).clip(RoundedCornerShape(16.dp)).background(Color.Black)) {
-            AndroidView(
-                factory = { c -> VideoPlayer.ensureWebView(c).also { (it.parent as? ViewGroup)?.removeView(it) } },
-                onRelease = { v -> (v.parent as? ViewGroup)?.removeView(v) },
-                modifier = Modifier.fillMaxSize(),
-            )
-            ui.webStatus?.let { status ->
-                Text(status, color = Color.White, fontSize = 12.sp, lineHeight = 15.sp,
-                    modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().background(Color.Black.copy(alpha = 0.6f)).padding(8.dp))
-            }
+            // Empty placeholder: the service puts the page's own window exactly over this area.
+            Box(Modifier.fillMaxSize().onGloballyPositioned { VideoPlayer.webAnchor.value = it.boundsInWindow() })
+            androidx.compose.runtime.DisposableEffect(Unit) { onDispose { VideoPlayer.webAnchor.value = null } }
+        }
+        ui.webStatus?.let { status ->
+            Text(status, color = Color(0xFFFFD27A), fontSize = 12.sp, lineHeight = 15.sp, modifier = Modifier.padding(top = 6.dp))
         }
         Spacer(Modifier.height(8.dp))
         Text(ui.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
