@@ -266,6 +266,7 @@ class IslandService : AccessibilityService() {
     private val fsExtras = ArrayList<View>()
     private var fsRotated = true
     private var fsSaved: android.graphics.Rect? = null
+    private var fsIsPage = false
 
     private fun realScreenSize(): Point {
         val p = Point()
@@ -281,6 +282,7 @@ class IslandService : AccessibilityService() {
     /** The page's own fullscreen video: the page window grows to the whole screen, turned sideways by default. */
     private fun setWebFullscreen(view: View?) {
         if (view == null) { leaveWebFullscreen(); return }
+        if (view === fsView) return
         val host = webHost
         val params = webParams
         if (host == null || params == null) { com.akira.island.core.VideoPlayer.exitFullscreen(); return }
@@ -295,9 +297,13 @@ class IslandService : AccessibilityService() {
         params.x = 0; params.y = 0
         runCatching { wm?.updateViewLayout(host, params) }
         webRect = android.graphics.Rect(0, 0, screen.x, screen.y)
-        (view.parent as? android.view.ViewGroup)?.removeView(view)
-        view.setBackgroundColor(android.graphics.Color.BLACK)
-        host.addView(view, fullscreenLayout(screen))
+        fsIsPage = view === com.akira.island.core.VideoPlayer.webView
+        if (fsIsPage) view.layoutParams = fullscreenLayout(screen)
+        else {
+            (view.parent as? android.view.ViewGroup)?.removeView(view)
+            view.setBackgroundColor(android.graphics.Color.BLACK)
+            host.addView(view, fullscreenLayout(screen))
+        }
         view.rotation = if (fsRotated && screen.x < screen.y) 90f else 0f
         fun button(label: String, onClick: () -> Unit) = android.widget.TextView(this).apply {
             text = label
@@ -313,6 +319,7 @@ class IslandService : AccessibilityService() {
                 val size = realScreenSize()
                 fsView?.let { v -> v.layoutParams = fullscreenLayout(size); v.rotation = if (fsRotated && size.x < size.y) 90f else 0f }
             })
+            addView(button("⌨") { com.akira.island.core.VideoPlayer.webTyping.value = !com.akira.island.core.VideoPlayer.webTyping.value })
             addView(button("✕") { com.akira.island.core.VideoPlayer.exitFullscreen() })
         }
         host.addView(bar, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -326,9 +333,13 @@ class IslandService : AccessibilityService() {
         val host = webHost
         val params = webParams
         host?.let { h ->
-            runCatching { h.removeView(view) }
+            if (fsIsPage) {
+                view.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+                view.rotation = 0f
+            } else runCatching { h.removeView(view) }
             fsExtras.forEach { runCatching { h.removeView(it) } }
         }
+        fsIsPage = false
         fsExtras.clear()
         val saved = fsSaved
         fsSaved = null
@@ -353,9 +364,12 @@ class IslandService : AccessibilityService() {
         }
         val input = getSystemService(InputMethodManager::class.java)
         val page = com.akira.island.core.VideoPlayer.webView
-        if (on) host.post {
-            page?.requestFocus()
-            if (page != null) input?.showSoftInput(page, InputMethodManager.SHOW_IMPLICIT)
+        if (on) {
+            // The window only gains input focus a moment after the layout change, so ask again a few times.
+            for (delay in longArrayOf(0L, 200L, 600L)) host.postDelayed({
+                page?.requestFocus()
+                if (page != null) input?.showSoftInput(page, InputMethodManager.SHOW_IMPLICIT)
+            }, delay)
         } else input?.hideSoftInputFromWindow(host.windowToken, 0)
     }
 
@@ -665,7 +679,11 @@ class IslandService : AccessibilityService() {
         scope.launch { SettingsRepo.state.collect { setConstellation(it.lyricsConstellation) } }
         scope.launch { com.akira.island.core.VideoPlayer.webAnchor.collect { onWebAnchor(it) } }
         scope.launch { com.akira.island.core.VideoPlayer.webTyping.collect { setWebFocus(it) } }
-        scope.launch { com.akira.island.core.VideoPlayer.webFullscreen.collect { setWebFullscreen(it) } }
+        scope.launch {
+            kotlinx.coroutines.flow.combine(com.akira.island.core.VideoPlayer.webFullscreen, com.akira.island.core.VideoPlayer.webExpanded) { custom, whole ->
+                custom ?: if (whole) com.akira.island.core.VideoPlayer.webView else null
+            }.collect { setWebFullscreen(it) }
+        }
 
         val touchRoot = TouchRoot(this, { display }, { x, y -> onOutsideTouch(x, y) })
         runCatching { wm?.addView(touchRoot, touchParams) }.onSuccess { touch = touchRoot }

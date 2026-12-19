@@ -128,9 +128,13 @@ object VideoPlayer {
 
     /** The page asked to show a video fullscreen: the view to show, handled by the service's page window. */
     val webFullscreen = MutableStateFlow<android.view.View?>(null)
+
+    /** The card's own fullscreen button: the whole page window fills the screen, whatever the site does. */
+    val webExpanded = MutableStateFlow(false)
     private var fullscreenCallback: android.webkit.WebChromeClient.CustomViewCallback? = null
 
     fun exitFullscreen() {
+        webExpanded.value = false
         val callback = fullscreenCallback
         fullscreenCallback = null
         webFullscreen.value = null
@@ -156,6 +160,8 @@ object VideoPlayer {
     @android.annotation.SuppressLint("SetJavaScriptEnabled")
     fun ensureWebView(context: Context): android.webkit.WebView =
         webView ?: android.webkit.WebView(context.applicationContext).also { view ->
+            view.isFocusable = true
+            view.isFocusableInTouchMode = true
             view.settings.javaScriptEnabled = true
             view.settings.domStorageEnabled = true
             view.settings.setSupportMultipleWindows(false)
