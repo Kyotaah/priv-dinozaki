@@ -59,6 +59,19 @@ enum class PlayerStyle(private val ru: String, private val en: String) {
     val title: String get() = tr(ru, en)
 }
 
+/** How sung words are drawn on the screen outside the island (the layer behind the constellation toggle). */
+@Serializable
+enum class ScreenLyricStyle(private val ru: String, private val en: String) {
+    CONSTELLATION("Созвездие", "Constellation"),
+    DRIFT("Дрейф слов", "Drifting words"),
+    RIPPLE("Волны", "Ripples"),
+    ORBIT("Орбита", "Orbit"),
+    RIBBON("Лента", "Ribbon"),
+    ;
+
+    val title: String get() = tr(ru, en)
+}
+
 /** How the current lyric line is drawn inside the expanded player. */
 @Serializable
 enum class LyricsStyle(private val ru: String, private val en: String) {
@@ -487,6 +500,7 @@ data class IslandSettings(
     /** Each sung word flies out of the island as a star and joins a constellation on screen. */
     val lyricsConstellation: Boolean = false,
     val constellationStrength: Int = 70,
+    val screenLyricStyle: ScreenLyricStyle = ScreenLyricStyle.CONSTELLATION,
 
     // Поведение
     val hideIdle: Boolean = false,

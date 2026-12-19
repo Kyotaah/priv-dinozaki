@@ -24,6 +24,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.akira.island.core.IslandBus
 import com.akira.island.core.Lyrics
+import com.akira.island.data.ScreenLyricStyle
 import com.akira.island.data.SettingsRepo
 import com.akira.island.lyrics.ConstellationArea
 import com.akira.island.lyrics.FLIGHT_MS
@@ -48,7 +49,7 @@ internal fun ConstellationOverlay() {
     val screenOn by IslandBus.screenOn.collectAsState()
     val locked by IslandBus.locked.collectAsState()
     val powerSave by IslandBus.powerSave.collectAsState()
-    val origin by IslandBus.bodyCenter.collectAsState()
+    val originState = IslandBus.bodyCenter.collectAsState()
     val islandVisible by IslandBus.overlayVisible.collectAsState()
 
     val m = media ?: return
@@ -82,6 +83,7 @@ internal fun ConstellationOverlay() {
         }
     }
     val tint = remember(m.accent) { lerp(m.accent, Color.White, 0.65f) }
+    val style = s.screenLyricStyle
     val strength = (s.constellationStrength / 100f).coerceIn(0.1f, 1f)
     var canvasWindowOrigin by remember { mutableStateOf(Offset.Zero) }
 
@@ -89,6 +91,7 @@ internal fun ConstellationOverlay() {
         canvasWindowOrigin = it.positionInWindow()
     }) {
         val pos = position.value + offset
+        val origin = originState.value
         // Convert the island's screen-space centre into this overlay window's local coordinates.
         val localX = origin?.x?.minus(canvasWindowOrigin.x)
         val localY = origin?.y?.minus(canvasWindowOrigin.y)
@@ -96,7 +99,13 @@ internal fun ConstellationOverlay() {
         val area = constellationArea(size.width, size.height, localX, localY, dp)
         clipRect(0f, 0f, size.width, size.height) {
             groups.forEach { (stars, nextMs, _) ->
-                drawConstellation(stars, pos, nextMs, area, tint, strength, textPaint, dp)
+                when (style) {
+                    ScreenLyricStyle.CONSTELLATION -> drawConstellation(stars, pos, nextMs, area, tint, strength, textPaint, dp)
+                    ScreenLyricStyle.DRIFT -> drawDriftLyrics(stars, pos, nextMs, area, tint, strength, textPaint, dp)
+                    ScreenLyricStyle.RIPPLE -> drawRippleLyrics(stars, pos, nextMs, area, tint, strength, textPaint, dp)
+                    ScreenLyricStyle.ORBIT -> drawOrbitLyrics(stars, pos, nextMs, area, tint, strength, textPaint, dp)
+                    ScreenLyricStyle.RIBBON -> drawRibbonLyrics(stars, pos, nextMs, area, tint, strength, textPaint, dp)
+                }
             }
         }
     }

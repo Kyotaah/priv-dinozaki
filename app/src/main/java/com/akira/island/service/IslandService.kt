@@ -99,6 +99,10 @@ class IslandService : AccessibilityService() {
     private var backdropPending = false
     private var backdropSampler: (() -> Unit)? = null
     private var backdropClosed = false
+    private var backdropGeometryAt = 0L
+    // The card blur window is re-laid-out on every animated frame otherwise; hold it back until the
+    // card geometry has stopped changing (lightweight glass covers the card meanwhile).
+    private val backdropSettle = Runnable { scheduleBackdrop() }
     private val backdropUpdate = Runnable {
         if (backdropPending && !backdropClosed) {
             backdropPending = false
@@ -439,6 +443,7 @@ class IslandService : AccessibilityService() {
                                 onBackdropShape = { geometry ->
                                     if (backdropGeometry != geometry) {
                                         backdropGeometry = geometry
+                                        backdropGeometryAt = android.os.SystemClock.uptimeMillis()
                                         scheduleBackdrop()
                                     }
                                 },
@@ -559,7 +564,12 @@ class IslandService : AccessibilityService() {
             return
         }
         val view = display ?: return
-        if (geometry != null && s.usesBackdropBlur(geometry.card) &&
+        val settling = android.os.SystemClock.uptimeMillis() - backdropGeometryAt < 110L
+        if (settling) {
+            backdrop?.hide()
+            handler.removeCallbacks(backdropSettle)
+            handler.postDelayed(backdropSettle, 130L)
+        } else if (geometry != null && s.usesBackdropBlur(geometry.card) &&
             backdropTransmits(s, geometry.card) && !body.isEmpty && !geometry.area.isEmpty) {
             val layer = backdrop ?: IslandBackdropBlur(this, view).also { backdrop = it }
             layer.update(android.graphics.Rect(ceil(geometry.area.left).toInt(), ceil(geometry.area.top).toInt(),
@@ -1078,6 +1088,7 @@ class IslandService : AccessibilityService() {
         display?.removeCallbacks(backdropUpdate)
         backdropPending = false
         handler.removeCallbacks(backdropUpdate)
+        handler.removeCallbacks(backdropSettle)
         backdrop?.close(); backdrop = null
         bubbleBackdrop?.close(); bubbleBackdrop = null
         // Остров выключили в спец. возможностях — держать его процесс больше незачем

@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.akira.island.core.tr
 import com.akira.island.data.LyricsStyle
+import com.akira.island.data.ScreenLyricStyle
 import com.akira.island.data.SettingsRepo
 import com.akira.island.ui.ChoiceDialog
 import com.akira.island.ui.GroupItem
@@ -26,6 +27,7 @@ private fun offsetLabel(ms: Int) = if (ms > 0) "+$ms ms" else "$ms ms"
 fun LyricsScreen(onBack: () -> Unit) {
     val s by SettingsRepo.state.collectAsState()
     var pickStyle by remember { mutableStateOf(false) }
+    var pickScreen by remember { mutableStateOf(false) }
     Page(tr("Текст песен", "Lyrics"), onBack) {
         Group {
             GroupToggle(if (s.lyricsEnabled) Pos.First else Pos.Single, Icons.Rounded.LibraryMusic, tr("Текст песен", "Lyrics"),
@@ -46,6 +48,9 @@ fun LyricsScreen(onBack: () -> Unit) {
                 tr("Созвездия из слов", "Constellation lyrics"),
                 tr("Каждое слово вылетает из острова звездой и складывается в созвездие на экране", "Each sung word flies out of the island as a star and joins a constellation on screen"),
                 s.lyricsConstellation, color = Tile.Pink) { v -> SettingsRepo.update { copy(lyricsConstellation = v) } }
+            if (s.lyricsEnabled && s.lyricsConstellation) GroupItem(Pos.Middle, Icons.Rounded.LibraryMusic,
+                tr("Стиль на экране", "On-screen style"), s.screenLyricStyle.title, color = Tile.Pink,
+                onClick = { pickScreen = true }) { Arrow() }
             if (s.lyricsEnabled && s.lyricsConstellation) GroupSlider(Pos.Last, Icons.Rounded.LibraryMusic,
                 tr("Яркость созвездий", "Constellation strength"), (s.constellationStrength / 10).toFloat(), 1f..10f,
                 "${s.constellationStrength}%", steps = 8, color = Tile.Pink, reserveLabel = "100%",
@@ -58,6 +63,8 @@ fun LyricsScreen(onBack: () -> Unit) {
             ),
         )
     }
+    if (pickScreen) ChoiceDialog(tr("Стиль на экране", "On-screen style"), ScreenLyricStyle.entries, s.screenLyricStyle, { it.title },
+        { value -> SettingsRepo.update { copy(screenLyricStyle = value) } }) { pickScreen = false }
     if (pickStyle) ChoiceDialog(tr("Стиль текста", "Lyrics style"), LyricsStyle.entries, s.lyricsStyle, { it.title },
         { value -> SettingsRepo.update { copy(lyricsStyle = value) } }) { pickStyle = false }
 }
