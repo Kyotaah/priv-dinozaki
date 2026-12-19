@@ -86,4 +86,5 @@ internal fun VideoSection() {
             onClick = { VideoPlayer.openWeb(context, url.trim()) },
         ) { Text(tr("Открыть как веб-страницу", "Open as a web page")) }
     }
+    ArchiveSearch()
 }

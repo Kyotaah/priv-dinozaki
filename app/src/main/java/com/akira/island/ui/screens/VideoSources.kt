@@ -1,0 +1,158 @@
+package com.akira.island.ui.screens
+
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.akira.island.core.VideoPlayer
+import com.akira.island.core.tr
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+private data class ArchiveItem(val id: String, val title: String, val year: String)
+
+private fun httpGet(url: String): String {
+    val connection = URL(url).openConnection() as HttpURLConnection
+    connection.connectTimeout = 10_000
+    connection.readTimeout = 15_000
+    connection.setRequestProperty("User-Agent", "IslandVideo/1.0")
+    return connection.inputStream.bufferedReader().use { it.readText() }
+}
+
+private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
+
+private suspend fun archiveSearch(query: String): List<ArchiveItem> = withContext(Dispatchers.IO) {
+    val q = enc("($query) AND mediatype:(movies)")
+    val url = "https://archive.org/advancedsearch.php?q=$q&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=year" +
+        "&sort%5B%5D=downloads+desc&rows=24&page=1&output=json"
+    val docs = JSONObject(httpGet(url)).getJSONObject("response").getJSONArray("docs")
+    List(docs.length()) { i ->
+        val d = docs.getJSONObject(i)
+        ArchiveItem(d.getString("identifier"), d.optString("title", d.getString("identifier")), d.optString("year", ""))
+    }
+}
+
+/** Direct URL of the best browser-playable file of an item: its standard h.264 derivative, else any mp4/webm. */
+private suspend fun archivePlayableUrl(id: String): String? = withContext(Dispatchers.IO) {
+    val files = JSONObject(httpGet("https://archive.org/metadata/${enc(id)}")).optJSONArray("files") ?: return@withContext null
+    var best: Pair<Int, String>? = null
+    for (i in 0 until files.length()) {
+        val f = files.getJSONObject(i)
+        val name = f.optString("name")
+        val ext = name.substringAfterLast('.', "").lowercase()
+        if (ext !in setOf("mp4", "m4v", "webm")) continue
+        val format = f.optString("format").lowercase()
+        val score = when {
+            format.contains("h.264") -> 3
+            ext == "mp4" -> 2
+            else -> 1
+        }
+        if (best == null || score > best.first) best = score to name
+    }
+    best?.let { "https://archive.org/download/${enc(id)}/" + it.second.split("/").joinToString("/") { part -> enc(part).replace("+", "%20") } }
+}
+
+@Composable
+private fun ArchiveThumb(id: String) {
+    val bitmap by produceState<ImageBitmap?>(null, id) {
+        value = withContext(Dispatchers.IO) {
+            runCatching { URL("https://archive.org/services/img/${enc(id)}").openStream().use { BitmapFactory.decodeStream(it) }?.asImageBitmap() }.getOrNull()
+        }
+    }
+    Box(Modifier.size(72.dp, 54.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x22888888))) {
+        bitmap?.let { Image(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+    }
+}
+
+/** Search the Internet Archive's free films and play one in the card. */
+@Composable
+internal fun ArchiveSearch() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var query by rememberSaveable { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<ArchiveItem>>(emptyList()) }
+    var status by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+
+    Spacer(Modifier.height(14.dp))
+    Text(tr("Бесплатные фильмы (Internet Archive)", "Free films (Internet Archive)"), fontSize = 14.sp,
+        modifier = Modifier.padding(horizontal = 4.dp))
+    Text(tr("Общественное достояние и свободные фильмы, мультфильмы и старое ТВ", "Public-domain and freely shareable films, cartoons and old TV"),
+        fontSize = 12.sp, color = Color.Gray, modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp))
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(value = query, onValueChange = { query = it }, singleLine = true,
+            label = { Text(tr("Поиск", "Search")) }, modifier = Modifier.weight(1f))
+        Button(enabled = query.isNotBlank() && !busy, onClick = {
+            busy = true; status = null
+            scope.launch {
+                runCatching { archiveSearch(query.trim()) }
+                    .onSuccess { results = it; status = if (it.isEmpty()) tr("Ничего не найдено", "Nothing found") else null }
+                    .onFailure { status = tr("Не удалось выполнить поиск", "Search failed") }
+                busy = false
+            }
+        }) { Text(tr("Найти", "Search")) }
+    }
+    status?.let { Text(it, fontSize = 12.sp, color = Color.Gray, modifier = Modifier.padding(horizontal = 4.dp)) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 4.dp)) {
+        for (item in results) {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(enabled = !busy) {
+                    busy = true; status = tr("Открываю…", "Opening…")
+                    scope.launch {
+                        val url = runCatching { archivePlayableUrl(item.id) }.getOrNull()
+                        if (url == null) status = tr("У этого фильма нет файла для просмотра", "This item has no playable file")
+                        else { status = null; VideoPlayer.open(context, Uri.parse(url), item.title) }
+                        busy = false
+                    }
+                }.padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ArchiveThumb(item.id)
+                Column(Modifier.weight(1f)) {
+                    Text(item.title, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (item.year.isNotBlank()) Text(item.year, fontSize = 12.sp, color = Color.Gray)
+                }
+            }
+        }
+    }
+}
