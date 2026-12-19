@@ -61,7 +61,10 @@ private fun httpGet(url: String): String {
 private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
 
 private suspend fun archiveSearch(query: String): List<ArchiveItem> = withContext(Dispatchers.IO) {
-    val q = enc("($query) AND mediatype:(movies)")
+    // Only the Archive's curated collections (the open "movies" area takes anyone's uploads), minus adult tags.
+    val curated = "feature_films OR classic_tv OR animationandcartoons OR silent_films OR prelinger OR film_noir OR SciFi_Horror OR classic_cartoons"
+    val adult = "adult OR erotic OR erotica OR porn OR porno OR xxx OR nsfw OR sex OR nude OR naked OR hentai"
+    val q = enc("($query) AND mediatype:(movies) AND collection:($curated) AND NOT collection:($adult) AND NOT subject:($adult) AND NOT title:($adult)")
     val url = "https://archive.org/advancedsearch.php?q=$q&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=year" +
         "&sort%5B%5D=downloads+desc&rows=24&page=1&output=json"
     val docs = JSONObject(httpGet(url)).getJSONObject("response").getJSONArray("docs")
@@ -116,7 +119,7 @@ internal fun ArchiveSearch() {
     Spacer(Modifier.height(14.dp))
     Text(tr("Бесплатные фильмы (Internet Archive)", "Free films (Internet Archive)"), fontSize = 14.sp,
         modifier = Modifier.padding(horizontal = 4.dp))
-    Text(tr("Общественное достояние и свободные фильмы, мультфильмы и старое ТВ", "Public-domain and freely shareable films, cartoons and old TV"),
+    Text(tr("Подборки Internet Archive: художественные фильмы, мультфильмы, немое кино, старое ТВ. Взрослый контент отфильтрован", "Curated Internet Archive collections: feature films, cartoons, silent film, old TV. Adult content is filtered out"),
         fontSize = 12.sp, color = Color.Gray, modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp))
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically) {
