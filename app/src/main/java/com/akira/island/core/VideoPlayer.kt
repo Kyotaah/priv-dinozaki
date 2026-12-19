@@ -110,6 +110,7 @@ object VideoPlayer {
         mutable.value = Ui(uri.toString(), title)
         sync()
         // Show it straight away.
+        IslandBus.focus.value = "video"
         IslandBus.expanded.value = true
     }
 
@@ -237,6 +238,7 @@ object VideoPlayer {
             "src=\"$embedUrl\" allow=\"autoplay; encrypted-media; picture-in-picture\" allowfullscreen></iframe></body></html>"
         view.loadDataWithBaseURL("https://com.akira.island/", html, "text/html", "utf-8", null)
         mutable.value = Ui(original, "YouTube", web = true)
+        IslandBus.focus.value = "video"
         IslandBus.expanded.value = true
     }
 
@@ -248,6 +250,7 @@ object VideoPlayer {
         val view = ensureWebView(context)
         view.loadUrl(url)
         mutable.value = Ui(url, runCatching { Uri.parse(url).host }.getOrNull() ?: url, web = true)
+        IslandBus.focus.value = "video"
         IslandBus.expanded.value = true
     }
 
@@ -265,6 +268,16 @@ object VideoPlayer {
             }
         }
         webView = null
+    }
+
+    /** The card was put away: stop the picture and sound, but keep the video (and fullscreen) where it is. */
+    fun pauseForCollapse() {
+        val s = mutable.value ?: return
+        if (!s.web) { player?.playWhenReady = false; return }
+        webView?.evaluateJavascript(
+            "(function(){function p(d){try{d.querySelectorAll('video,audio').forEach(function(m){m.pause()});" +
+            "d.querySelectorAll('iframe').forEach(function(f){try{p(f.contentDocument)}catch(e){}})}catch(e){}}p(document)})()", null)
+        if (s.playing) mutable.value = s.copy(playing = false)
     }
 
     fun toggle() {

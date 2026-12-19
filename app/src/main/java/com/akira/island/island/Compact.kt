@@ -354,6 +354,11 @@ private fun CompactContentBody(act: Act, s: IslandSettings, wideWidth: Dp, below
 
         is Act.AlarmA -> AlarmCompact(act.a, s)
 
+        is Act.VideoA -> CompactRow(h, gap, side * 1.4f,
+            left = { Box(up) { PulseDot(act.v.playing, h * 0.3f) } },
+            right = { VideoCompactLabel(act.v.playing) },
+        )
+
         is Act.NoticeA -> NoticeCompact(act.n, s, wideWidth, belowStatusBar)
 
         is Act.PayA -> PayReady(tr("Оплата", "Pay"), tr("К терминалу", "Hold near reader"), act.p.icon, s, wideWidth)

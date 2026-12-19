@@ -53,4 +53,6 @@ sealed class Act(val id: String, val transient: Boolean = false) {
     }
     /** «История уведомлений»: прочитать позже — значки приложений в капсуле, список при раскрытии */
     data class InboxA(val items: List<InboxItem>) : Act("inbox")
+    /** Открытое видео: в капсуле — пульсирующая точка, пока оно ждёт, нажатие раскрывает карточку */
+    data class VideoA(val v: com.akira.island.core.VideoPlayer.Ui) : Act("video")
 }

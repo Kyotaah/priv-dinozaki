@@ -231,6 +231,8 @@ fun IslandOverlay(
     val timer by IslandBus.timer.collectAsState()
     val stopwatch by IslandBus.stopwatch.collectAsState()
     val notice by IslandBus.notice.collectAsState()
+    val videoUi by com.akira.island.core.VideoPlayer.state.collectAsState()
+    LaunchedEffect(expanded) { if (!expanded) com.akira.island.core.VideoPlayer.pauseForCollapse() }
     val battery by IslandBus.battery.collectAsState()
     val expanded by IslandBus.expanded.collectAsState()
     val focus by IslandBus.focus.collectAsState()
@@ -340,6 +342,8 @@ fun IslandOverlay(
     LaunchedEffect(expanded) {
         if (expanded) IslandBus.chargingPulse.value = null
     }
+    // With the video or music card open, a notice drops in under it instead of replacing the card
+    val underCard = notice != null && expanded && (focus == "media" || focus == "video") && !calibrating
     val acts = buildList {
         // Входящий звонок важнее всего, как на iPhone
         if (call != null && call.incoming && !callHidden) add(Act.CallA(call))
@@ -347,7 +351,7 @@ fun IslandOverlay(
             // Hide only the presentation while its source is in front. Do not cancel the Android
             // notification or remove history; returning before expiry can show the banner again.
             val source = n.message?.pkg ?: n.live?.pkg ?: n.openPkg ?: n.alarm?.pkg
-            if (!s.hideWhenSourceOpen || source == null || source != foreground) add(Act.NoticeA(n))
+            if (!underCard && (!s.hideWhenSourceOpen || source == null || source != foreground)) add(Act.NoticeA(n))
         }
 
         val persistent = mutableListOf<Act>()
@@ -356,6 +360,7 @@ fun IslandOverlay(
         // Оплата телефоном — пока ждём терминал, она главнее остального
         payReady?.let { persistent += Act.PayA(it) }
         if (call != null && !call.incoming) persistent += Act.CallA(call)
+        videoUi?.let { persistent += Act.VideoA(it) }
         if (torch.on && s.cardTorch) persistent += Act.TorchA(torch)
         if (t != null && !t.ringing) persistent += Act.TimerA(t)
         if (s.cardLive) liveActive.maxByOrNull { it.postTime }?.let { persistent += Act.LiveA(it) }
@@ -473,6 +478,8 @@ fun IslandOverlay(
         if (!showExpanded || limit <= 0) return@LaunchedEffect
         val opened = SystemClock.elapsedRealtime()
         while (true) {
+            // Never put a playing video away on a timer
+            if (com.akira.island.core.VideoPlayer.state.value?.playing == true) { delay(1000); continue }
             val idle = SystemClock.elapsedRealtime() - maxOf(opened, IslandBus.lastTouch)
             if (idle >= limit) break
             delay(limit - idle)
@@ -563,6 +570,10 @@ fun IslandOverlay(
                 IslandRow(slot, s, primary, showExpanded, lyrics, battery, bubbleVisible, bubble, calibrating,
                     onBody, onBubble, onBackdropShape, onBackdropSampler, rotation, motionSettings = activitySettings)
             }
+        }
+        if (underCard && showExpanded) notice?.let { n ->
+            val source = n.message?.pkg ?: n.live?.pkg ?: n.openPkg ?: n.alarm?.pkg
+            if (!s.hideWhenSourceOpen || source == null || source != foreground) UnderCardNotice(n, s) { body.value }
         }
         if (timedHidden && !faceOnlyLockScreen) CameraWakeTarget(s, onBounds = { r ->
             wakeBounds.value = r
@@ -1662,6 +1673,7 @@ private fun BubbleContent(act: Act, s: IslandSettings, h: Dp) {
             is Act.HotspotA -> Icon(androidx.compose.material.icons.Icons.Rounded.WifiTethering,
                 tr("Точка доступа", "Hotspot"), tint = Tints.Blue, modifier = Modifier.size(inner))
             is Act.InboxA -> AppIcon(act.items.last().appIcon, inner, Ios.chatbubble, Tints.Blue)
+            is Act.VideoA -> PulseDot(act.v.playing, inner * 0.5f)
             else -> Unit
         }
     }

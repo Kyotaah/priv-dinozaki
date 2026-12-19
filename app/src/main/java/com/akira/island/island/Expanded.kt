@@ -189,7 +189,7 @@ private fun ExpandedContentBody(
         Scaled(s.contentScale) {
             val loadedVideo = video
             // A loaded video owns the card; calls, alarms and timers still take it over.
-            if (loadedVideo != null && act !is Act.CallA && act !is Act.AlarmA && act !is Act.TimerA) {
+            if (loadedVideo != null && act is Act.VideoA) {
                 if (loadedVideo.web) WebExpanded(loadedVideo) else VideoExpanded(loadedVideo)
                 return@Scaled
             }
@@ -205,6 +205,7 @@ private fun ExpandedContentBody(
                 is Act.CallA -> CallExpanded(act.c)
                 is Act.AlarmA -> AlarmExpanded(act.a, s)
                 is Act.InboxA -> InboxExpanded(act.items)
+                is Act.VideoA -> Unit
                 // Зарядка раскрывается как пустой остров: часы, заряд и кнопки — зарядка не закрывает их собой
                 else -> IdleExpanded(s, battery)
             }

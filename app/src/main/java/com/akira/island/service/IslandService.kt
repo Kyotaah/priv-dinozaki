@@ -202,6 +202,8 @@ class IslandService : AccessibilityService() {
     private fun onWebAnchor(anchor: androidx.compose.ui.geometry.Rect?) {
         webWanted = anchor
         handler.removeCallbacks(webApply)
+        // A fullscreen video stays up when the card is put away; it is torn down only once fullscreen ends.
+        if (fsView != null) return
         if (anchor == null) { hideWebWindow(); return }
         // The card is moving or resizing: drop the window once, and place it again after it holds still.
         if (webHost != null && webRect?.let { it.left != (anchor.left + displayParams.x).toInt() || it.top != (anchor.top + displayParams.y).toInt() } != false) hideWebWindow()
@@ -687,7 +689,10 @@ class IslandService : AccessibilityService() {
         scope.launch {
             kotlinx.coroutines.flow.combine(com.akira.island.core.VideoPlayer.webFullscreen, com.akira.island.core.VideoPlayer.webExpanded) { custom, whole ->
                 custom ?: if (whole) com.akira.island.core.VideoPlayer.webView else null
-            }.collect { setWebFullscreen(it) }
+            }.collect {
+                setWebFullscreen(it)
+                if (it == null && webWanted == null) hideWebWindow()
+            }
         }
 
         val touchRoot = TouchRoot(this, { display }, { x, y -> onOutsideTouch(x, y) })
@@ -1067,7 +1072,7 @@ class IslandService : AccessibilityService() {
     private fun windowBandDp(s: IslandSettings): Int = maxOf(
         (WINDOW_BAND_DP * maxOf(1f, s.contentScale / 100f)).toInt(),
         s.expandedMaxHeight.coerceIn(180, 480) + 2 * ISLAND_PAD_DP,
-    ) + if (s.expandBelowStatusBar) 96 else 0
+    ) + (if (s.expandBelowStatusBar) 96 else 0) + 72 // 72: room for a notice popping up under an open card
 
     private fun dp(v: Int): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
