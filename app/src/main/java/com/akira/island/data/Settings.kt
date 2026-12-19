@@ -59,6 +59,19 @@ enum class PlayerStyle(private val ru: String, private val en: String) {
     val title: String get() = tr(ru, en)
 }
 
+/** How the current lyric line is drawn inside the expanded player. */
+@Serializable
+enum class LyricsStyle(private val ru: String, private val en: String) {
+    SWEEP("Заливка", "Sweep fill"),
+    FOCUS("По словам", "Word focus"),
+    GLOW("Светящиеся слова", "Glowing words"),
+    POP("Слово за словом", "Word pop"),
+    STACK("Три строки", "Three lines"),
+    ;
+
+    val title: String get() = tr(ru, en)
+}
+
 /** Appearance of the expanded music seekbar. AUTO preserves the existing player-style behavior. */
 @Serializable
 enum class SeekBarStyle(private val ru: String, private val en: String) {
@@ -67,6 +80,11 @@ enum class SeekBarStyle(private val ru: String, private val en: String) {
     GLOW("Светящийся луч", "Glow beam"),
     WAVE("Волна", "Waveform"),
     PILL("Широкая пилюля", "Pill"),
+    SEGMENTS("Сегменты", "Segments"),
+    LINE("Линия с ползунком", "Hairline thumb"),
+    COMET("Комета", "Comet"),
+    DOTS("Точки", "Dots"),
+    TICKS("Спектр", "Spectrum ticks"),
     ;
 
     val title: String get() = tr(ru, en)
@@ -463,6 +481,7 @@ data class IslandSettings(
     // Текст песен
     val lyricsEnabled: Boolean = true,
     val lyricsScroll: Boolean = false,
+    val lyricsStyle: LyricsStyle = LyricsStyle.SWEEP,
     /** Lyrics-only shift in ms against the player clock; positive shows words earlier. */
     val lyricsOffsetMs: Int = 0,
     /** Each sung word flies out of the island as a star and joins a constellation on screen. */

@@ -5,8 +5,14 @@ import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import com.akira.island.core.tr
+import com.akira.island.data.LyricsStyle
 import com.akira.island.data.SettingsRepo
+import com.akira.island.ui.ChoiceDialog
+import com.akira.island.ui.GroupItem
 import com.akira.island.ui.Group
 import com.akira.island.ui.GroupSlider
 import com.akira.island.ui.GroupToggle
@@ -19,12 +25,16 @@ private fun offsetLabel(ms: Int) = if (ms > 0) "+$ms ms" else "$ms ms"
 @Composable
 fun LyricsScreen(onBack: () -> Unit) {
     val s by SettingsRepo.state.collectAsState()
+    var pickStyle by remember { mutableStateOf(false) }
     Page(tr("Текст песен", "Lyrics"), onBack) {
         Group {
             GroupToggle(if (s.lyricsEnabled) Pos.First else Pos.Single, Icons.Rounded.LibraryMusic, tr("Текст песен", "Lyrics"),
                 tr("Строка песни в раскрытом плеере заливается белым по мере пения", "The current line in the expanded player fills with white as it's sung"),
                 s.lyricsEnabled, color = Tile.Pink) { v -> SettingsRepo.update { copy(lyricsEnabled = v) } }
-            if (s.lyricsEnabled) GroupToggle(Pos.Middle, Icons.Rounded.LibraryMusic,
+            if (s.lyricsEnabled) GroupItem(Pos.Middle, Icons.Rounded.LibraryMusic,
+                tr("Стиль текста", "Lyrics style"), s.lyricsStyle.title, color = Tile.Pink,
+                onClick = { pickStyle = true }) { Arrow() }
+            if (s.lyricsEnabled && (s.lyricsStyle == LyricsStyle.SWEEP || s.lyricsStyle == LyricsStyle.STACK)) GroupToggle(Pos.Middle, Icons.Rounded.LibraryMusic,
                 tr("Прокрутка длинных строк", "Scroll long lines"),
                 tr("Длинные строки караоке идут в одну строку", "Keep long karaoke lyrics on one scrolling line"),
                 s.lyricsScroll, color = Tile.Pink) { value -> SettingsRepo.update { copy(lyricsScroll = value) } }
@@ -48,4 +58,6 @@ fun LyricsScreen(onBack: () -> Unit) {
             ),
         )
     }
+    if (pickStyle) ChoiceDialog(tr("Стиль текста", "Lyrics style"), LyricsStyle.entries, s.lyricsStyle, { it.title },
+        { value -> SettingsRepo.update { copy(lyricsStyle = value) } }) { pickStyle = false }
 }

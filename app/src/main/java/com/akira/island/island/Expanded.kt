@@ -140,6 +140,7 @@ import com.akira.island.core.tr
 import com.akira.island.core.trf
 import com.akira.island.core.InboxItem
 import com.akira.island.data.IslandSettings
+import com.akira.island.data.LyricsStyle
 import com.akira.island.data.SeekBarStyle
 import com.akira.island.service.Inbox
 import com.akira.island.data.QuickAction
@@ -418,7 +419,7 @@ private fun MediaLyrics(m: MediaInfo, s: IslandSettings, lyrics: Lyrics?, playba
         val lyricPosition = remember(playbackPosition, offset) {
             derivedStateOf { playbackPosition.value + offset }
         }
-        KaraokeLine(lines, lyricPosition, s, m.durationMs)
+        KaraokeLine(lines, lyricPosition, s, m.durationMs, m.accent)
     } else if (s.lyricsEnabled && status?.first == m.key) {
         Spacer(Modifier.height(12.dp))
         Text(if (status?.second == LyricsStatus.LOADING) tr("Ищу текст песни…", "Looking for lyrics…") else tr("Текст песни не найден", "No lyrics found"),
@@ -445,7 +446,7 @@ private fun MediaSeek(m: MediaInfo, playbackPosition: State<Long>, secondaryText
             fraction = { playbackPosition.value.toFloat() / m.durationMs },
             accessibleFraction = (pos.toFloat() / m.durationMs).coerceIn(0f, 1f),
             color = when (seekStyle) {
-                SeekBarStyle.GLOW -> m.accent
+                SeekBarStyle.GLOW, SeekBarStyle.COMET, SeekBarStyle.DOTS, SeekBarStyle.TICKS, SeekBarStyle.SEGMENTS -> m.accent
                 SeekBarStyle.WAVE -> androidx.compose.ui.graphics.lerp(m.accent, Color.White, 0.4f)
                 else -> Color.White
             },
@@ -584,7 +585,7 @@ private fun CallExpanded(c: CallInfo) {
  * lyric visible after the playback clock has already advanced.
  */
 @Composable
-private fun KaraokeLine(lyrics: Lyrics, position: State<Long>, s: IslandSettings, durationMs: Long) {
+private fun KaraokeLine(lyrics: Lyrics, position: State<Long>, s: IslandSettings, durationMs: Long, accent: Color) {
     if (!lyrics.synced) {
         Text(tr("Текст без синхронизации", "Unsynced lyrics"), color = Dim, fontSize = 11.sp)
         Text(lyrics.lines.joinToString("\n") { it.text }, color = Color.White.copy(alpha = 0.8f),
@@ -600,7 +601,19 @@ private fun KaraokeLine(lyrics: Lyrics, position: State<Long>, s: IslandSettings
     val text = activeLine?.text?.ifBlank { null } ?: "• • •"
     val startMs = activeLine?.timeMs ?: 0L
     val endMs = lyrics.lines.getOrNull(index + 1)?.timeMs ?: durationMs
-    SmoothKaraokeText(text, position, startMs, endMs, settings = s, words = activeLine?.words.orEmpty())
+    if (s.lyricsStyle == LyricsStyle.STACK) {
+        val dimLine = { line: String? ->
+            Text(line.orEmpty().ifBlank { " " }, color = Color.White.copy(alpha = 0.3f), fontSize = 12.sp, maxLines = 1,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp))
+        }
+        Column(Modifier.fillMaxWidth()) {
+            dimLine(lyrics.lines.getOrNull(index - 1)?.text)
+            SmoothKaraokeText(text, position, startMs, endMs, settings = s, words = activeLine?.words.orEmpty(), accent = accent)
+            dimLine(lyrics.lines.getOrNull(index + 1)?.text)
+        }
+        return
+    }
+    SmoothKaraokeText(text, position, startMs, endMs, settings = s, words = activeLine?.words.orEmpty(), accent = accent)
 }
 
 @Composable
@@ -621,7 +634,10 @@ private fun SeekBar(
     val baseHeight = when (style) {
         SeekBarStyle.GLOW -> 3.dp
         SeekBarStyle.PILL -> 7.dp
-        SeekBarStyle.WAVE -> 16.dp
+        SeekBarStyle.WAVE, SeekBarStyle.DOTS, SeekBarStyle.TICKS -> 16.dp
+        SeekBarStyle.SEGMENTS -> 7.dp
+        SeekBarStyle.LINE -> 2.dp
+        SeekBarStyle.COMET -> 5.dp
         else -> 5.dp
     }
     val trackHeight by animateDpAsState(if (dragging) baseHeight + 3.dp else baseHeight, label = "seekbar-thickness")
@@ -659,7 +675,7 @@ private fun SeekBar(
     ) {
         Box(
             Modifier.fillMaxWidth()
-                .height(if (style == SeekBarStyle.WAVE) 16.dp else trackHeight)
+                .height(if (style.isTall()) 16.dp else trackHeight)
                 .drawBehind {
                     val shown = (drag ?: fraction()).coerceIn(0f, 1f)
                     if (style == SeekBarStyle.WAVE) {
@@ -669,6 +685,9 @@ private fun SeekBar(
                             dragging,
                             waveTime?.value ?: 0L,
                         )
+                        return@drawBehind
+                    }
+                    if (drawExtraSeekBar(style, shown, if (enabled) color else color.copy(alpha = 0.55f), dragging, beat?.value ?: 0f)) {
                         return@drawBehind
                     }
 

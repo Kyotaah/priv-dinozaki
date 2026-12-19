@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.akira.island.core.LyricWord
 import com.akira.island.data.IslandSettings
+import com.akira.island.data.LyricsStyle
 import com.akira.island.lyrics.lyricSweepFraction
 import com.akira.island.lyrics.LyricWordSweepTrack
 import com.akira.island.lyrics.lyricLineSweepEnd
@@ -53,6 +54,7 @@ internal fun SmoothKaraokeText(
     endMs: Long,
     settings: IslandSettings,
     words: List<LyricWord> = emptyList(),
+    accent: Color = Color.White,
 ) {
     // Keep only one ordinary separator between words. This removes provider padding while
     // preserving readable word boundaries and keeps the karaoke offsets mapped to this exact text.
@@ -78,6 +80,13 @@ internal fun SmoothKaraokeText(
     }
     val sweep = { (head() / displayText.length.coerceAtLeast(1)).coerceIn(0f, 1f) }
     val wave = !settings.reduceEffects && (hasWordClocks || endMs > startMs)
+
+    when (settings.lyricsStyle) {
+        LyricsStyle.FOCUS -> { LitWordsLine(displayText, head, glow = false, accent = accent); return }
+        LyricsStyle.GLOW -> { LitWordsLine(displayText, head, glow = true, accent = accent); return }
+        LyricsStyle.POP -> { PopWordLine(displayText, head, accent); return }
+        else -> Unit
+    }
 
     if (settings.lyricsScroll) {
         ScrollingKaraokeLine(AnnotatedString(displayText), wave, mask, sweep, sweep, head)
