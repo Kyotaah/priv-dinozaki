@@ -18,6 +18,7 @@ import androidx.compose.material.icons.rounded.Downloading
 import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.OfflineBolt
 import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -46,7 +47,7 @@ import com.akira.island.ui.settingsStrings
 
 /** «Динамические карточки»: что остров показывает, пока это идёт, — по разделам. */
 @Composable
-fun CardsScreen(onBack: () -> Unit, onInstruction: () -> Unit) {
+fun CardsScreen(onBack: () -> Unit, onVideo: () -> Unit = {}, onInstruction: () -> Unit) {
     val strings = settingsStrings()
     val s by SettingsRepo.state.collectAsState()
     var pickMediaApps by rememberSaveable { mutableStateOf(false) }
@@ -147,7 +148,11 @@ fun CardsScreen(onBack: () -> Unit, onInstruction: () -> Unit) {
             s.cardMiniGames, color = Tile.Purple) { set { copy(cardMiniGames = it) } }
 
         SectionHeader(tr("Видео", "Video"))
-        VideoSection()
+        Group {
+            GroupItem(Pos.Single, Icons.Rounded.VideoLibrary, tr("Видеоплеер", "Video player"),
+                tr("Файлы, ссылки, свои источники, поиск бесплатных фильмов", "Files, links, your own sources, free film search"),
+                color = Tile.Purple, onClick = onVideo) { Arrow() }
+        }
 
         SectionHeader(strings.getString(R.string.cards_surprises))
         GroupToggle(Pos.Single, Icons.Rounded.AutoAwesome, strings.getString(R.string.cards_easter_eggs),

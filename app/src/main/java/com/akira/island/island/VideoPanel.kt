@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.DesktopWindows
 import androidx.compose.material.icons.rounded.Keyboard
@@ -164,7 +165,7 @@ private fun speedLabel(speed: Float): String =
 
 @Composable
 private fun VideoButton(icon: ImageVector, big: Boolean = false, lit: Boolean = false, compact: Boolean = false, onClick: () -> Unit) {
-    val size = if (big) 46.dp else if (compact) 40.dp else 38.dp
+    val size = if (big) 46.dp else if (compact) 38.dp else 38.dp
     Box(
         Modifier.size(size).clip(CircleShape)
             .background(if (big) Color.White else if (lit) Color(0xFF78AFFF).copy(alpha = 0.3f) else Color.White.copy(alpha = 0.14f))
@@ -200,6 +201,7 @@ internal fun WebExpanded(ui: VideoPlayer.Ui) {
         Text(ui.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(6.dp))
         val typing by VideoPlayer.webTyping.collectAsState()
+        val landscape by VideoPlayer.fullscreenLandscape.collectAsState()
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             // The reliable fallback for YouTube and other sites: hand the link to the real app or browser.
             VideoButton(Icons.AutoMirrored.Rounded.OpenInNew, compact = true) {
@@ -209,6 +211,8 @@ internal fun WebExpanded(ui: VideoPlayer.Ui) {
                 }
             }
             VideoButton(Icons.Rounded.Fullscreen, compact = true) { VideoPlayer.webExpanded.value = true }
+            // Where a site's own fullscreen goes: lit = the whole screen, sideways; off = stays inside the card.
+            VideoButton(Icons.Rounded.ScreenRotation, lit = landscape, compact = true) { VideoPlayer.setFullscreenLandscape(context, !landscape) }
             VideoButton(Icons.AutoMirrored.Rounded.ArrowBack, compact = true) { VideoPlayer.webView?.let { if (it.canGoBack()) it.goBack() } }
             VideoButton(Icons.Rounded.Refresh, compact = true) { VideoPlayer.webView?.reload() }
         }

@@ -288,23 +288,28 @@ class IslandService : AccessibilityService() {
         if (host == null || params == null) { com.akira.island.core.VideoPlayer.exitFullscreen(); return }
         leaveWebFullscreen()
         val screen = realScreenSize()
-        fsSaved = webRect?.let { android.graphics.Rect(it) }
-        fsRotated = true
-        fsView = view
-        host.clipToOutline = false
-        params.width = WindowManager.LayoutParams.MATCH_PARENT
-        params.height = WindowManager.LayoutParams.MATCH_PARENT
-        params.x = 0; params.y = 0
-        runCatching { wm?.updateViewLayout(host, params) }
-        webRect = android.graphics.Rect(0, 0, screen.x, screen.y)
         fsIsPage = view === com.akira.island.core.VideoPlayer.webView
-        if (fsIsPage) view.layoutParams = fullscreenLayout(screen)
+        val landscape = com.akira.island.core.VideoPlayer.fullscreenLandscape.value
+        // A site's own fullscreen stays inside the card unless landscape is chosen; the card's button always goes full screen.
+        val inCard = !fsIsPage && !landscape
+        fsRotated = landscape
+        fsView = view
+        if (!inCard) {
+            fsSaved = webRect?.let { android.graphics.Rect(it) }
+            host.clipToOutline = false
+            params.width = WindowManager.LayoutParams.MATCH_PARENT
+            params.height = WindowManager.LayoutParams.MATCH_PARENT
+            params.x = 0; params.y = 0
+            runCatching { wm?.updateViewLayout(host, params) }
+            webRect = android.graphics.Rect(0, 0, screen.x, screen.y)
+        }
+        if (fsIsPage) view.layoutParams = if (inCard) FrameLayout.LayoutParams(-1, -1) else fullscreenLayout(screen)
         else {
             (view.parent as? android.view.ViewGroup)?.removeView(view)
             view.setBackgroundColor(android.graphics.Color.BLACK)
-            host.addView(view, fullscreenLayout(screen))
+            host.addView(view, if (inCard) FrameLayout.LayoutParams(-1, -1) else fullscreenLayout(screen))
         }
-        view.rotation = if (fsRotated && screen.x < screen.y) 90f else 0f
+        view.rotation = if (!inCard && fsRotated && screen.x < screen.y) 90f else 0f
         fun button(label: String, onClick: () -> Unit) = android.widget.TextView(this).apply {
             text = label
             setTextColor(android.graphics.Color.WHITE)
@@ -314,16 +319,16 @@ class IslandService : AccessibilityService() {
             setOnClickListener { onClick() }
         }
         val bar = android.widget.LinearLayout(this).apply {
-            addView(button("⟲") {
+            if (!inCard) addView(button("⟲") {
                 fsRotated = !fsRotated
                 val size = realScreenSize()
                 fsView?.let { v -> v.layoutParams = fullscreenLayout(size); v.rotation = if (fsRotated && size.x < size.y) 90f else 0f }
             })
-            addView(button("⌨") { com.akira.island.core.VideoPlayer.webTyping.value = !com.akira.island.core.VideoPlayer.webTyping.value })
+            if (!inCard) addView(button("⌨") { com.akira.island.core.VideoPlayer.webTyping.value = !com.akira.island.core.VideoPlayer.webTyping.value })
             addView(button("✕") { com.akira.island.core.VideoPlayer.exitFullscreen() })
         }
         host.addView(bar, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
-            Gravity.TOP or Gravity.END).apply { topMargin = dp(32); marginEnd = dp(8) })
+            Gravity.TOP or Gravity.END).apply { topMargin = dp(if (inCard) 6 else 32); marginEnd = dp(8) })
         fsExtras += bar
     }
 

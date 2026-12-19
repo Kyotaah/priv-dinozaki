@@ -129,6 +129,19 @@ object VideoPlayer {
     /** The page asked to show a video fullscreen: the view to show, handled by the service's page window. */
     val webFullscreen = MutableStateFlow<android.view.View?>(null)
 
+    /** true: fullscreen fills the whole screen sideways; false: a site's fullscreen stays inside the card. */
+    val fullscreenLandscape = MutableStateFlow(true)
+
+    fun setFullscreenLandscape(context: Context, on: Boolean) {
+        fullscreenLandscape.value = on
+        context.applicationContext.getSharedPreferences("video_resume", Context.MODE_PRIVATE).edit().putBoolean("fs_landscape", on).apply()
+    }
+
+    fun loadFullscreenMode(context: Context) {
+        fullscreenLandscape.value = context.applicationContext.getSharedPreferences("video_resume", Context.MODE_PRIVATE)
+            .getBoolean("fs_landscape", true)
+    }
+
     /** The card's own fullscreen button: the whole page window fills the screen, whatever the site does. */
     val webExpanded = MutableStateFlow(false)
     private var fullscreenCallback: android.webkit.WebChromeClient.CustomViewCallback? = null
@@ -216,6 +229,7 @@ object VideoPlayer {
 
     /** YouTube's supported embedded player. The base URL gives it a proper origin; no stream is extracted. */
     private fun openEmbed(context: Context, embedUrl: String, original: String) {
+        loadFullscreenMode(context)
         release()
         destroyWebView()
         val view = ensureWebView(context)
@@ -228,6 +242,7 @@ object VideoPlayer {
 
     /** Show a web page (with the site's own player) in the card. */
     fun openWeb(context: Context, url: String) {
+        loadFullscreenMode(context)
         release()
         destroyWebView()
         val view = ensureWebView(context)

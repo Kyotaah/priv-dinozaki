@@ -121,7 +121,7 @@ import com.akira.island.update.UpdateChecker
 enum class Screen {
     CARDS, EVENTS, GESTURES, LYRICS, SIZE, COLORS, PLAYER_LOOK, PLAYER_CAPSULE, INSTRUCTION, ABOUT, DIAG, LOOK, ANIM, EFFECTS, BANNERS,
     PERMISSIONS, TESTS, NOTIFICATIONS, BEHAVIOR, PAYDIAG, KEEPALIVE, BANKS, NOTIF_APPS, NOTIF_DIAG, FONT, EXTRAS, SEARCH, LAUNCHER, SUPPORT, DEVICE,
-    ACTIVITY_MANAGER, RELIABILITY,
+    ACTIVITY_MANAGER, RELIABILITY, VIDEO,
 }
 
 class MainActivity : ComponentActivity() {
@@ -230,7 +230,8 @@ private fun AppRoot(launcherSettingsRequest: Int) {
                         "tab2" -> CapsuleScreen(open)
                         "tab3" -> AppInfoScreen(open)
                         Screen.EXTRAS.name -> com.akira.island.ui.screens.ExtrasScreen(back)
-                        Screen.CARDS.name -> CardsScreen(back) { open(Screen.INSTRUCTION) }
+                        Screen.CARDS.name -> CardsScreen(back, { open(Screen.VIDEO) }) { open(Screen.INSTRUCTION) }
+                        Screen.VIDEO.name -> com.akira.island.ui.screens.VideoScreen(back)
                         Screen.EVENTS.name -> EventsScreen(back)
                         Screen.GESTURES.name -> GesturesScreen(back)
                         Screen.LYRICS.name -> LyricsScreen(back)
