@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Lock
@@ -187,11 +188,22 @@ internal fun WebExpanded(ui: VideoPlayer.Ui) {
                 onRelease = { v -> (v.parent as? ViewGroup)?.removeView(v) },
                 modifier = Modifier.fillMaxSize(),
             )
+            ui.webStatus?.let { status ->
+                Text(status, color = Color.White, fontSize = 12.sp, lineHeight = 15.sp,
+                    modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().background(Color.Black.copy(alpha = 0.6f)).padding(8.dp))
+            }
         }
         Spacer(Modifier.height(8.dp))
         Text(ui.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(6.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            // The reliable fallback for YouTube and other sites: hand the link to the real app or browser.
+            VideoButton(Icons.AutoMirrored.Rounded.OpenInNew) {
+                runCatching {
+                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(ui.uri))
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            }
             VideoButton(Icons.AutoMirrored.Rounded.ArrowBack) { VideoPlayer.webView?.let { if (it.canGoBack()) it.goBack() } }
             VideoButton(Icons.Rounded.Refresh) { VideoPlayer.webView?.reload() }
             VideoButton(if (ui.outsideHide) Icons.Rounded.LockOpen else Icons.Rounded.Lock, lit = !ui.outsideHide) {

@@ -60,17 +60,31 @@ private fun httpGet(url: String): String {
 
 private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
 
+private val adultWords = Regex(
+    "\\b(adult|erotic\\w*|porn\\w*|xxx|nsfw|sex\\w*|nude|nudity|naked|hentai|fetish|strip\\w*|playboy|18\\+)\\b",
+    RegexOption.IGNORE_CASE,
+)
+
+private fun JSONObject.flat(name: String): String {
+    val array = optJSONArray(name)
+    return if (array != null) (0 until array.length()).joinToString(" ") { array.optString(it) } else optString(name)
+}
+
 private suspend fun archiveSearch(query: String): List<ArchiveItem> = withContext(Dispatchers.IO) {
-    // Only the Archive's curated collections (the open "movies" area takes anyone's uploads), minus adult tags.
+    // Curated collections only (the open "movies" area takes anyone's uploads); adult tags are filtered here.
     val curated = "feature_films OR classic_tv OR animationandcartoons OR silent_films OR prelinger OR film_noir OR SciFi_Horror OR classic_cartoons"
-    val adult = "adult OR erotic OR erotica OR porn OR porno OR xxx OR nsfw OR sex OR nude OR naked OR hentai"
-    val q = enc("($query) AND mediatype:(movies) AND collection:($curated) AND NOT collection:($adult) AND NOT subject:($adult) AND NOT title:($adult)")
+    val q = enc("($query) AND mediatype:(movies) AND collection:($curated)")
     val url = "https://archive.org/advancedsearch.php?q=$q&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=year" +
-        "&sort%5B%5D=downloads+desc&rows=24&page=1&output=json"
+        "&fl%5B%5D=subject&fl%5B%5D=collection&sort%5B%5D=downloads+desc&rows=60&page=1&output=json"
     val docs = JSONObject(httpGet(url)).getJSONObject("response").getJSONArray("docs")
-    List(docs.length()) { i ->
-        val d = docs.getJSONObject(i)
-        ArchiveItem(d.getString("identifier"), d.optString("title", d.getString("identifier")), d.optString("year", ""))
+    buildList {
+        for (i in 0 until docs.length()) {
+            val d = docs.getJSONObject(i)
+            val title = d.flat("title").ifBlank { d.getString("identifier") }
+            if (adultWords.containsMatchIn(title + " " + d.flat("subject") + " " + d.flat("collection"))) continue
+            add(ArchiveItem(d.getString("identifier"), title, d.flat("year")))
+            if (size >= 24) break
+        }
     }
 }
 
@@ -142,7 +156,7 @@ internal fun ArchiveSearch() {
             scope.launch {
                 runCatching { archiveSearch(query.trim()) }
                     .onSuccess { results = it; status = if (it.isEmpty()) tr("Ничего не найдено", "Nothing found") else null }
-                    .onFailure { status = tr("Не удалось выполнить поиск", "Search failed") }
+                    .onFailure { status = tr("Не удалось выполнить поиск", "Search failed") + ": " + (it.message ?: it.javaClass.simpleName) }
                 busy = false
             }
         }) { Text(tr("Найти", "Search")) }
@@ -185,8 +199,9 @@ private suspend fun commonsSearch(query: String): List<CommonsItem> = withContex
             val mime = info.optString("mime")
             // ExoPlayer plays WebM and MP4; Ogg Theora is skipped.
             if (mime != "video/webm" && mime != "video/mp4") continue
-            add(CommonsItem(page.optString("title").removePrefix("File:").substringBeforeLast('.'),
-                info.getString("url"), info.optString("thumburl").ifBlank { null }))
+            val title = page.optString("title").removePrefix("File:").substringBeforeLast('.')
+            if (adultWords.containsMatchIn(title)) continue
+            add(CommonsItem(title, info.getString("url"), info.optString("thumburl").ifBlank { null }))
         }
     }
 }
@@ -215,7 +230,7 @@ internal fun CommonsSearch() {
             scope.launch {
                 runCatching { commonsSearch(query.trim()) }
                     .onSuccess { results = it; status = if (it.isEmpty()) tr("Ничего не найдено", "Nothing found") else null }
-                    .onFailure { status = tr("Не удалось выполнить поиск", "Search failed") }
+                    .onFailure { status = tr("Не удалось выполнить поиск", "Search failed") + ": " + (it.message ?: it.javaClass.simpleName) }
                 busy = false
             }
         }) { Text(tr("Найти", "Search")) }

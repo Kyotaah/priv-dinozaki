@@ -34,6 +34,8 @@ object VideoPlayer {
         val web: Boolean = false,
         /** The link is probably a page, not a stream: offer to open it as a page. */
         val canOpenAsPage: Boolean = false,
+        /** Loading or error text for a web page. */
+        val webStatus: String? = null,
     )
 
     private val mutable = MutableStateFlow<Ui?>(null)
@@ -121,8 +123,23 @@ object VideoPlayer {
             view.settings.domStorageEnabled = true
             view.settings.setSupportMultipleWindows(false)
             view.setBackgroundColor(android.graphics.Color.BLACK)
-            view.webChromeClient = android.webkit.WebChromeClient()
+            view.webChromeClient = object : android.webkit.WebChromeClient() {
+                override fun onProgressChanged(v: android.webkit.WebView, progress: Int) {
+                    val s = mutable.value ?: return
+                    if (!s.web) return
+                    if (progress < 100) { if (s.webStatus == null) mutable.value = s.copy(webStatus = tr("Загрузка…", "Loading…")) }
+                    else if (s.webStatus == tr("Загрузка…", "Loading…")) mutable.value = s.copy(webStatus = null)
+                }
+            }
             view.webViewClient = object : android.webkit.WebViewClient() {
+                override fun onReceivedError(v: android.webkit.WebView, request: android.webkit.WebResourceRequest, error: android.webkit.WebResourceError) {
+                    if (request.isForMainFrame) mutable.value = mutable.value?.copy(
+                        webStatus = tr("Страница не загрузилась", "The page didn't load") + ": " + error.description)
+                }
+                override fun onReceivedHttpError(v: android.webkit.WebView, request: android.webkit.WebResourceRequest, response: android.webkit.WebResourceResponse) {
+                    if (request.isForMainFrame && response.statusCode >= 400) mutable.value = mutable.value?.copy(
+                        webStatus = tr("Сайт ответил ошибкой", "The site returned an error") + " " + response.statusCode)
+                }
                 // Stay inside the card and ignore app-opening schemes.
                 override fun shouldOverrideUrlLoading(v: android.webkit.WebView, request: android.webkit.WebResourceRequest): Boolean =
                     request.url.scheme?.lowercase() !in setOf("http", "https")
