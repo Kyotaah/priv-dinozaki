@@ -126,6 +126,17 @@ object VideoPlayer {
     /** The page's window may take keyboard focus (typing); off by default so it never steals focus from the app below. */
     val webTyping = MutableStateFlow(false)
 
+    /** The page asked to show a video fullscreen: the view to show, handled by the service's page window. */
+    val webFullscreen = MutableStateFlow<android.view.View?>(null)
+    private var fullscreenCallback: android.webkit.WebChromeClient.CustomViewCallback? = null
+
+    fun exitFullscreen() {
+        val callback = fullscreenCallback
+        fullscreenCallback = null
+        webFullscreen.value = null
+        runCatching { callback?.onCustomViewHidden() }
+    }
+
     private const val DESKTOP_AGENT =
         "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 
@@ -150,6 +161,14 @@ object VideoPlayer {
             view.settings.setSupportMultipleWindows(false)
             view.setBackgroundColor(android.graphics.Color.BLACK)
             view.webChromeClient = object : android.webkit.WebChromeClient() {
+                override fun onShowCustomView(v: android.view.View, callback: CustomViewCallback) {
+                    fullscreenCallback = callback
+                    webFullscreen.value = v
+                }
+                override fun onHideCustomView() {
+                    fullscreenCallback = null
+                    webFullscreen.value = null
+                }
                 override fun onProgressChanged(v: android.webkit.WebView, progress: Int) {
                     val s = mutable.value ?: return
                     if (!s.web) return
@@ -256,6 +275,7 @@ object VideoPlayer {
 
     /** Stop and forget the video. */
     fun close() {
+        exitFullscreen()
         webTyping.value = false
         release()
         destroyWebView()
