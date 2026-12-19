@@ -1,6 +1,8 @@
 package com.akira.island.island
 
+import android.media.AudioManager
 import android.view.TextureView
+import android.view.ViewGroup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +21,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
@@ -38,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -57,6 +62,7 @@ private val VideoDim = Color.White.copy(alpha = 0.55f)
  */
 @Composable
 internal fun VideoExpanded(ui: VideoPlayer.Ui) {
+    val context = LocalContext.current
     var position by remember { mutableLongStateOf(VideoPlayer.positionMs()) }
     LaunchedEffect(ui.playing, ui.ended) {
         while (true) {
@@ -87,8 +93,12 @@ internal fun VideoExpanded(ui: VideoPlayer.Ui) {
                 }
             }
             if (ui.error != null) {
-                Text(ui.error, color = Color.White, fontSize = 12.sp, lineHeight = 15.sp,
-                    modifier = Modifier.align(Alignment.BottomCenter).background(Color.Black.copy(alpha = 0.6f)).fillMaxWidth().padding(8.dp))
+                Column(Modifier.align(Alignment.BottomCenter).background(Color.Black.copy(alpha = 0.6f)).fillMaxWidth().padding(8.dp)) {
+                    Text(ui.error, color = Color.White, fontSize = 12.sp, lineHeight = 15.sp)
+                    if (ui.canOpenAsPage) Text(tr("Открыть как веб-страницу", "Open as a web page"), color = Color(0xFFB8D8FF),
+                        fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 6.dp).clickable { VideoPlayer.openWeb(context, ui.uri) })
+                }
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -155,5 +165,48 @@ private fun VideoButton(icon: ImageVector, big: Boolean = false, lit: Boolean = 
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, null, tint = if (big) Color.Black else if (lit) Color(0xFFB8D8FF) else Color.White, modifier = Modifier.size(if (big) 26.dp else 21.dp))
+    }
+}
+
+/** A web page in a built-in browser view. The page's own player does the playing; the card adds back, reload, lock and close. */
+@Composable
+internal fun WebExpanded(ui: VideoPlayer.Ui) {
+    val context = LocalContext.current
+    // Page audio is the only playing signal available; it decides whether the card is pinned open.
+    LaunchedEffect(Unit) {
+        val audio = context.getSystemService(AudioManager::class.java)
+        while (true) {
+            VideoPlayer.setWebPlaying(audio?.isMusicActive == true)
+            delay(700L)
+        }
+    }
+    Column(Modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1.45f).clip(RoundedCornerShape(16.dp)).background(Color.Black)) {
+            AndroidView(
+                factory = { c -> VideoPlayer.ensureWebView(c).also { (it.parent as? ViewGroup)?.removeView(it) } },
+                onRelease = { v -> (v.parent as? ViewGroup)?.removeView(v) },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(ui.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            VideoButton(Icons.AutoMirrored.Rounded.ArrowBack) { VideoPlayer.webView?.let { if (it.canGoBack()) it.goBack() } }
+            VideoButton(Icons.Rounded.Refresh) { VideoPlayer.webView?.reload() }
+            VideoButton(if (ui.outsideHide) Icons.Rounded.LockOpen else Icons.Rounded.Lock, lit = !ui.outsideHide) {
+                VideoPlayer.toggleOutsideHide()
+            }
+            VideoButton(Icons.Rounded.Close) { VideoPlayer.close() }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            when {
+                ui.outsideHide -> tr("Касание мимо скрывает карточку, страница остаётся внутри", "Tapping outside hides the card; the page stays inside")
+                ui.playing -> tr("Карточка закреплена, пока звучит страница. Замок включает скрытие касанием мимо", "Card stays open while the page plays sound. The lock turns on hiding by tapping outside")
+                else -> tr("Тишина: карточку можно скрыть касанием мимо, страница останется внутри", "No sound: tap outside to hide the card; the page stays inside")
+            },
+            color = VideoDim, fontSize = 11.sp, lineHeight = 14.sp,
+        )
     }
 }

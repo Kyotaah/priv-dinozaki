@@ -190,7 +190,7 @@ private fun ExpandedContentBody(
             val loadedVideo = video
             // A loaded video owns the card; calls, alarms and timers still take it over.
             if (loadedVideo != null && act !is Act.CallA && act !is Act.AlarmA && act !is Act.TimerA) {
-                VideoExpanded(loadedVideo)
+                if (loadedVideo.web) WebExpanded(loadedVideo) else VideoExpanded(loadedVideo)
                 return@Scaled
             }
             when (act) {

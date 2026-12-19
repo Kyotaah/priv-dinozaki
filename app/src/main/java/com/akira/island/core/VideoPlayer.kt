@@ -30,6 +30,10 @@ object VideoPlayer {
         val error: String? = null,
         /** When false (default) a tap outside the card does not hide it while the video plays. */
         val outsideHide: Boolean = false,
+        /** A web page shown in a built-in browser view instead of a media stream. */
+        val web: Boolean = false,
+        /** The link is probably a page, not a stream: offer to open it as a page. */
+        val canOpenAsPage: Boolean = false,
     )
 
     private val mutable = MutableStateFlow<Ui?>(null)
@@ -61,12 +65,17 @@ object VideoPlayer {
                     tr("Нет соединения с сервером", "Can't reach the server")
                 else -> tr("Не удалось воспроизвести", "Can't play this video") + " · " + error.errorCodeName
             }
-            mutable.value = mutable.value?.copy(error = message, playing = false)
+            val container = error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ||
+                error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED
+            val current = mutable.value
+            mutable.value = current?.copy(error = message, playing = false,
+                canOpenAsPage = container && current.uri.startsWith("http"))
         }
     }
 
     fun open(context: Context, uri: Uri, title: String) {
         release()
+        destroyWebView()
         val p = ExoPlayer.Builder(context.applicationContext).build().apply {
             setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
@@ -83,6 +92,52 @@ object VideoPlayer {
         sync()
         // Show it straight away.
         IslandBus.expanded.value = true
+    }
+
+    var webView: android.webkit.WebView? = null
+        private set
+
+    /** One long-lived browser view, so a page keeps playing while the card is collapsed. */
+    @android.annotation.SuppressLint("SetJavaScriptEnabled")
+    fun ensureWebView(context: Context): android.webkit.WebView =
+        webView ?: android.webkit.WebView(context.applicationContext).also { view ->
+            view.settings.javaScriptEnabled = true
+            view.settings.domStorageEnabled = true
+            view.settings.setSupportMultipleWindows(false)
+            view.setBackgroundColor(android.graphics.Color.BLACK)
+            view.webChromeClient = android.webkit.WebChromeClient()
+            view.webViewClient = object : android.webkit.WebViewClient() {
+                // Stay inside the card and ignore app-opening schemes.
+                override fun shouldOverrideUrlLoading(v: android.webkit.WebView, request: android.webkit.WebResourceRequest): Boolean =
+                    request.url.scheme?.lowercase() !in setOf("http", "https")
+            }
+            webView = view
+        }
+
+    /** Show a web page (with the site's own player) in the card. */
+    fun openWeb(context: Context, url: String) {
+        release()
+        destroyWebView()
+        val view = ensureWebView(context)
+        view.loadUrl(url)
+        mutable.value = Ui(url, runCatching { Uri.parse(url).host }.getOrNull() ?: url, web = true)
+        IslandBus.expanded.value = true
+    }
+
+    /** The page's audio is the only hint that it is playing; it decides whether the card is pinned. */
+    fun setWebPlaying(playing: Boolean) {
+        val s = mutable.value ?: return
+        if (s.web && s.playing != playing) mutable.value = s.copy(playing = playing)
+    }
+
+    private fun destroyWebView() {
+        webView?.let { v ->
+            runCatching {
+                (v.parent as? android.view.ViewGroup)?.removeView(v)
+                v.stopLoading(); v.loadUrl("about:blank"); v.destroy()
+            }
+        }
+        webView = null
     }
 
     fun toggle() {
@@ -115,6 +170,7 @@ object VideoPlayer {
     /** Stop and forget the video. */
     fun close() {
         release()
+        destroyWebView()
         mutable.value = null
     }
 

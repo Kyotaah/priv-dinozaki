@@ -80,4 +80,10 @@ internal fun VideoSection() {
             },
         ) { Text(tr("Играть", "Play")) }
     }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp)) {
+        Button(
+            enabled = url.trim().startsWith("https://"),
+            onClick = { VideoPlayer.openWeb(context, url.trim()) },
+        ) { Text(tr("Открыть как веб-страницу", "Open as a web page")) }
+    }
 }
