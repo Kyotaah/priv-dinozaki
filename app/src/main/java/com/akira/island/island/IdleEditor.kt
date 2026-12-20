@@ -2,6 +2,7 @@ package com.akira.island.island
 
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -160,6 +161,15 @@ internal fun QuickGrid(
         if (next != old) SettingsRepo.update { copy(quickSizes = quickSizes + (a.name to next)) }
     }
 
+    fun remove(a: QuickAction) {
+        SettingsRepo.update {
+            copy(
+                quickActions = quickActions.filterNot { it == a },
+                quickSizes = quickSizes - a.name,
+            )
+        }
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
         rows.forEach { row ->
             val tall = row.any { code(it) and TALL != 0 }
@@ -172,6 +182,7 @@ internal fun QuickGrid(
                             action, context, compact, editing, rowHeight,
                             onMove = { move(action, it) },
                             onResize = { width, height -> resize(action, width, height) },
+                            onRemove = { remove(action) },
                         )
                     }
                 }
@@ -189,6 +200,7 @@ private fun EditableTile(
     height: androidx.compose.ui.unit.Dp,
     onMove: (Int) -> Unit,
     onResize: (Boolean?, Boolean?) -> Unit,
+    onRemove: () -> Unit,
 ) {
     val move by rememberUpdatedState(onMove)
     val resize by rememberUpdatedState(onResize)
@@ -219,8 +231,8 @@ private fun EditableTile(
                     }
                     .background(Color.White.copy(alpha = 0.055f), CircleShape),
             )
-            // Minimal corner grip inspired by iOS home-screen icon editing: no filled button,
-            // just three diagonal strokes. The transparent 36 dp hit area stays easy to grab.
+            // iOS Control Center-style corner grip: a compact curved glass sweep.
+            // Keep its full transparent hit target so the resize gesture remains easy to grab.
             Box(
                 Modifier.align(Alignment.BottomEnd).size(36.dp)
                     .consumeEditDrag(action) { delta ->
@@ -229,20 +241,48 @@ private fun EditableTile(
                         if (width != null || tall != null) resize(width, tall)
                     }
                     .drawBehind {
-                        val stroke = 2.dp.toPx()
-                        val inset = 7.dp.toPx()
-                        val lengths = floatArrayOf(9.dp.toPx(), 15.dp.toPx(), 21.dp.toPx())
-                        lengths.forEach { length ->
-                            drawLine(
-                                color = Color.White.copy(alpha = 0.92f),
-                                start = Offset(size.width - inset - length, size.height - inset),
-                                end = Offset(size.width - inset, size.height - inset - length),
-                                strokeWidth = stroke,
-                                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                        val curve = androidx.compose.ui.graphics.Path().apply {
+                            moveTo(size.width - 3.dp.toPx(), size.height - 18.dp.toPx())
+                            cubicTo(
+                                size.width - 3.dp.toPx(), size.height - 7.dp.toPx(),
+                                size.width - 7.dp.toPx(), size.height - 3.dp.toPx(),
+                                size.width - 18.dp.toPx(), size.height - 3.dp.toPx(),
                             )
                         }
+                        drawPath(
+                            curve,
+                            Color.White.copy(alpha = 0.24f),
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                width = 8.dp.toPx(),
+                                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                            ),
+                        )
+                        drawPath(
+                            curve,
+                            Color.White.copy(alpha = 0.68f),
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                width = 1.2.dp.toPx(),
+                                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                            ),
+                        )
                     },
             )
+            // Small translucent minus badge at the upper-left, matching the iOS remove affordance.
+            Box(
+                Modifier.align(Alignment.TopStart)
+                    .size(23.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xB31C2028))
+                    .border(1.dp, Color.White.copy(alpha = 0.48f), CircleShape)
+                    .clickable(onClick = onRemove),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier.size(width = 9.dp, height = 1.6.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.96f)),
+                )
+            }
         }
     }
 }
