@@ -1563,13 +1563,7 @@ private fun BubbleContent(act: Act, s: IslandSettings, h: Dp) {
     val squash = remember { Animatable(0f) }
     val finger = rememberFinger()
     val liquid = !s.reduceEffects && !LocalIslandPreview.current
-    // Flip the icon around its own axis whenever the bubble swaps to another activity.
-    val flip = remember { Animatable(0f) }
-    LaunchedEffect(act.id) {
-        if (!liquid) return@LaunchedEffect
-        flip.snapTo(-90f)
-        flip.animateTo(0f, spring(dampingRatio = 0.62f, stiffness = 260f))
-    }
+    val turn by IslandBus.contentRotation.collectAsState()
     var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val openLabel = tr("Открыть", "Open")
     Box(
@@ -1659,11 +1653,8 @@ private fun BubbleContent(act: Act, s: IslandSettings, h: Dp) {
         contentAlignment = Alignment.Center,
     ) {
         val inner: Dp = h * 0.62f
-        Box(Modifier.graphicsLayer {
-            rotationY = flip.value
-            cameraDistance = 10f * density
-            alpha = 1f - (abs(flip.value) / 90f) * 0.6f
-        }, contentAlignment = Alignment.Center) {
+        // In landscape the whole island is turned; the icon turns back so it reads upright.
+        Box(Modifier.uprightGlyph(turn), contentAlignment = Alignment.Center) {
         when (act) {
             is Act.MediaA -> {
                 if (act.m.loading) PlayerIndicator(act.m, s, Modifier.size(inner))

@@ -183,7 +183,9 @@ fun cameraInset(s: IslandSettings): Dp = s.heightDp.dp * 0.5f + 11.5.dp
 
 @Composable
 fun CompactContent(act: Act, s: IslandSettings, wideWidth: Dp, belowStatusBar: Boolean = false, contentRotation: Int = 0) {
-    IslandTextTheme(s) { CompactContentBody(act, s, wideWidth, belowStatusBar, contentRotation) }
+    androidx.compose.runtime.CompositionLocalProvider(LocalGlyphTurn provides contentRotation) {
+        IslandTextTheme(s) { CompactContentBody(act, s, wideWidth, belowStatusBar, contentRotation) }
+    }
 }
 
 @Composable
@@ -450,6 +452,12 @@ internal fun compactMediaDecorationRotation(contentRotation: Int): Float = -cont
  * Turns one glyph about its own centre against the landscape content transform. A quarter turn swaps the
  * measured width and height first, so the glyph keeps its visible footprint and is never clipped by the row.
  */
+/** The landscape turn of the island content; glyphs that sit outside the compact row read it to stay upright. */
+internal val LocalGlyphTurn = androidx.compose.runtime.compositionLocalOf { 0 }
+
+@Composable
+internal fun Modifier.upright(): Modifier = uprightGlyph(LocalGlyphTurn.current)
+
 internal fun Modifier.uprightGlyph(contentRotation: Int): Modifier =
     if (contentRotation == 0) this else layout { measurable, constraints ->
         val placeable = measurable.measure(constraints)
@@ -924,7 +932,7 @@ private fun MessagePill(n: Notice, m: AppMessage, s: IslandSettings) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 val face = if (hidden || s.messageIconMode == MessageIconMode.APP) m.appIcon else m.avatar ?: m.appIcon
                 if (face != null && showIcon && iconPosition == MessageIconPosition.LEFT) {
-                    Image(face, null, Modifier.size(20.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+                    Image(face, null, Modifier.upright().size(20.dp).clip(CircleShape), contentScale = ContentScale.Crop)
                     Spacer(Modifier.width(6.dp))
                 }
                 Text(
@@ -940,7 +948,7 @@ private fun MessagePill(n: Notice, m: AppMessage, s: IslandSettings) {
                     val icon = if (hidden || s.messageIconMode == MessageIconMode.APP) m.appIcon else m.avatar ?: m.appIcon
                     if (icon != null) {
                         Spacer(Modifier.width(5.dp))
-                        Image(icon, null, Modifier.size(18.dp).clip(CircleShape))
+                        Image(icon, null, Modifier.upright().size(18.dp).clip(CircleShape))
                     }
                 }
             }
@@ -1020,7 +1028,7 @@ internal fun statusBarHeight(): Dp {
 /** Круглый аватар (или значок приложения) со значком приложения в углу. */
 @Composable
 private fun NotifIcon(m: AppMessage, n: Notice, size: Dp, ring: Color) {
-    Box(Modifier.size(size + 4.dp).semantics { contentDescription = tr("Значок уведомления", "Notification icon") }) {
+    Box(Modifier.upright().size(size + 4.dp).semantics { contentDescription = tr("Значок уведомления", "Notification icon") }) {
         val big = m.avatar ?: m.appIcon
         if (big != null) {
             Image(big, null, Modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
