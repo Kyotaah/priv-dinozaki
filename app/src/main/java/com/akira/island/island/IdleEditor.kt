@@ -30,6 +30,8 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -275,7 +277,7 @@ private fun EditableTile(
             if (!selected) {
                 // Tap to choose which button to edit.
                 Box(Modifier.fillMaxSize().pointerInput(action) {
-                    androidx.compose.foundation.gestures.detectTapGestures { select() }
+                    detectTapGestures { select() }
                 })
             } else {
                 // The chosen button: drag its body to move it.

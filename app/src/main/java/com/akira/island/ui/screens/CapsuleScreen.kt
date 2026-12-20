@@ -99,10 +99,6 @@ import com.akira.island.ui.readableAccent
 @Composable
 fun CapsuleScreen(open: (Screen) -> Unit) {
     val s by SettingsRepo.state.collectAsState()
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val audioPermission = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
-    ) { granted -> if (granted) SettingsRepo.update { copy(liveAudioBeats = true) } }
     Page(tr("Оформление", "Appearance"), action = { SettingsSearchAction(open) }) {
         IslandPreview()
 
@@ -282,6 +278,10 @@ private fun effectsSummary(s: IslandSettings): String {
 /** «Эффекты»: каждый живой эффект острова включается и выключается отдельно. */
 @Composable
 fun EffectsScreen(onBack: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val audioPermission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { granted -> if (granted) SettingsRepo.update { copy(liveAudioBeats = true) } }
     val s by SettingsRepo.state.collectAsState()
     var rateDialog by remember { mutableStateOf(false) }
     Page(tr("Эффекты", "Effects"), onBack, action = {
