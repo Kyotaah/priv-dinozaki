@@ -165,6 +165,7 @@ object NotificationParser {
         val isMedia = mediaNotificationEvidence(n.category,
             ex.containsKey(Notification.EXTRA_MEDIA_SESSION),
             runCatching { ex.getString(Notification.EXTRA_TEMPLATE) }.getOrNull())
+        if (!isMedia && sbn.packageName in com.akira.island.data.SettingsRepo.state.value.hiddenNotifApps) return true
         val title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString()
             ?: appLabel(context, sbn.packageName)
 

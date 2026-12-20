@@ -140,7 +140,7 @@ object Messages {
         val avatar = runCatching {
             n.getLargeIcon()?.loadDrawable(service)?.toBitmap(128, 128)?.asImageBitmap()
         }.getOrNull()
-        val actions = if (s.msgActions && sbn.packageName !in s.msgActionsHiddenApps) buttons(n) else emptyList()
+        val actions = if (s.msgActions) buttons(n) else emptyList()
         val message = AppMessage(
             key = sbn.key,
             pkg = sbn.packageName,

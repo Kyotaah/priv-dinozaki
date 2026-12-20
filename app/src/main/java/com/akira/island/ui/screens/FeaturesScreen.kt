@@ -482,8 +482,8 @@ fun NotificationsScreen(onBack: () -> Unit, open: (Screen) -> Unit) {
             GroupToggle(Pos.Middle, Icons.AutoMirrored.Rounded.Reply, tr("Кнопки в уведомлениях", "Notification buttons"),
                 tr("«Ответить» с вводом текста прямо в острове и «Пометить прочитанным»", "Reply with typing right in the island, and Mark as read"),
                 s.msgActions, color = Tile.Indigo) { v -> SettingsRepo.update { copy(msgActions = v) } }
-            GroupItem(Pos.Middle, Icons.Rounded.Apps, tr("Скрыть кнопки для приложений", "Hide buttons for apps"),
-                if (s.msgActionsHiddenApps.isEmpty()) tr("Ни для одного", "None") else tr("Приложений: ", "Apps: ") + s.msgActionsHiddenApps.size,
+            GroupItem(Pos.Middle, Icons.Rounded.Apps, tr("Скрыть уведомления приложений", "Hide notifications from apps"),
+                if (s.hiddenNotifApps.isEmpty()) tr("Ни для одного", "None") else tr("Приложений: ", "Apps: ") + s.hiddenNotifApps.size,
                 color = Tile.Indigo, onClick = { hideButtonsDialog = true }) { Arrow() }
             GroupToggle(Pos.Middle, Icons.Rounded.Smartphone, tr("Из открытого приложения", "From the open app"),
                 tr("Показывать и уведомления приложения, которое сейчас на экране", "Also show notifications from the app that's on screen"),
@@ -546,10 +546,10 @@ fun NotificationsScreen(onBack: () -> Unit, open: (Screen) -> Unit) {
             { v -> SettingsRepo.update { copy(messageIconMode = v) } }) { iconDialog = false }
     }
     if (hideButtonsDialog) com.akira.island.ui.AppPicker(
-        tr("Без кнопок в уведомлениях", "No buttons for these apps"), s.msgActionsHiddenApps,
+        tr("Не показывать уведомления", "Hide notifications from"), s.hiddenNotifApps,
         onDismiss = { hideButtonsDialog = false },
         onApply = { picked ->
-            SettingsRepo.update { copy(msgActionsHiddenApps = picked) }
+            SettingsRepo.update { copy(hiddenNotifApps = picked) }
             hideButtonsDialog = false
         },
     )

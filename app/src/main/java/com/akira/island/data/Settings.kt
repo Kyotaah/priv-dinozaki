@@ -351,8 +351,8 @@ data class IslandSettings(
     val cardMessages: Boolean = true,
     /** Кнопки «Ответить» и «Пометить прочитанным» в карточке уведомления */
     val msgActions: Boolean = true,
-    /** Apps whose notification cards never show the Reply / Mark as read buttons */
-    val msgActionsHiddenApps: Set<String> = emptySet(),
+    /** Apps whose notifications never show in the island (music controls still work) */
+    val hiddenNotifApps: Set<String> = emptySet(),
     /** Fade the system status bar behind an expanded card, instead of dropping the card below it */
     val fadeStatusBar: Boolean = false,
     /** Навигация, такси и доставка — «живые активности» из постоянных уведомлений */
