@@ -31,6 +31,7 @@ import com.akira.island.service.SPOTIFY_PACKAGE
 import com.akira.island.service.NotifListener
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -96,6 +97,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -1126,15 +1128,29 @@ private fun IdleExpanded(s: IslandSettings, battery: BatteryInfo) {
     val scroll = rememberScrollState()
     var miniGamesOpen by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf(false) }
+    val actions = if (extras.briefEnabled && locked) emptyList() else s.quickActions
+    val canEditActions = actions.any { it != QuickAction.TIMER }
+    val alarmCreator = s.showAlarmCreator && !locked
     val miniGamesAvailable = s.cardMiniGames && !locked
+
+    SideEffect { IslandBus.idleEditing.value = editing }
+    DisposableEffect(Unit) {
+        onDispose { IslandBus.idleEditing.value = false }
+    }
+
     Column(Modifier.verticalScroll(scroll, enabled = scroll.maxValue > 0).testTag("expanded-idle-menu")) {
         if (miniGamesOpen) {
             MiniGamesPanel(onBack = { miniGamesOpen = false })
             return@Column
         }
         if (extras.briefEnabled) {
-            BriefPanel(s, extras, battery, now, time, date, alarm)
-        } else Row(verticalAlignment = Alignment.CenterVertically) {
+            BriefPanel(
+                s, extras, battery, now, time, date, alarm,
+                editAction = if (canEditActions) {
+                    { QuickEditButton(editing, s.quickSizes.isNotEmpty()) { editing = it } }
+                } else null,
+            )
+        } else Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
                 Text(clockText(time, 36.sp), color = Color.White, fontSize = 36.sp, style = Digits)
                 Text(date, color = Dim, fontSize = 14.sp)
@@ -1151,15 +1167,20 @@ private fun IdleExpanded(s: IslandSettings, battery: BatteryInfo) {
                     }
                 }
             }
-            if (battery.level >= 0) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    BatteryGlyph(battery.level, when {
-                        battery.charging -> Tints.Green
-                        battery.level <= 15 -> Tints.Red
-                        else -> Color.White
-                    }, Modifier.size(26.dp, 13.dp).testTag("expanded-idle-battery-icon"))
-                    Spacer(Modifier.width(4.dp))
-                    Text("${battery.level}%", color = Color.White, fontSize = 16.sp, style = Digits)
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                if (canEditActions) {
+                    QuickEditButton(editing, s.quickSizes.isNotEmpty()) { editing = it }
+                }
+                if (battery.level >= 0) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        BatteryGlyph(battery.level, when {
+                            battery.charging -> Tints.Green
+                            battery.level <= 15 -> Tints.Red
+                            else -> Color.White
+                        }, Modifier.size(26.dp, 13.dp).testTag("expanded-idle-battery-icon"))
+                        Spacer(Modifier.width(4.dp))
+                        Text("${battery.level}%", color = Color.White, fontSize = 16.sp, style = Digits)
+                    }
                 }
             }
         }
@@ -1178,11 +1199,9 @@ private fun IdleExpanded(s: IslandSettings, battery: BatteryInfo) {
         }
         if (weatherInMenu) PanelWeather(s, extras, now)
         IdleExtras(s)
-        val actions = if (extras.briefEnabled && locked) emptyList() else s.quickActions
-        val alarmCreator = s.showAlarmCreator && !locked
         if (actions.isEmpty() && !alarmCreator && !miniGamesAvailable) return@Column
         Spacer(Modifier.height(if (weatherInMenu) 8.dp else 16.dp))
-        if (actions.any { it != QuickAction.TIMER }) QuickEditBar(editing, s.quickSizes.isNotEmpty()) { editing = it }
+        if (editing) QuickEditTools(s.quickSizes.isNotEmpty())
         val spacing = if (weatherInMenu) 6.dp else 10.dp
         Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
             if (miniGamesAvailable) PillButton(Ios.play, tr("Мини-игры", "Mini games"),
