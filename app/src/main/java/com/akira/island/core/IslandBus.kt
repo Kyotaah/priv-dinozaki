@@ -26,6 +26,8 @@ object IslandBus {
 
     val serviceRunning = MutableStateFlow(false)
     val expanded = MutableStateFlow(false)
+  /** True while the idle-card editor owns pointer gestures; normal island swipes are suspended. */
+  val idleEditing = MutableStateFlow(false)
     /** id активности, которую пользователь выбрал (например, кликом по пузырю) */
     val focus = MutableStateFlow<String?>(null)
     val pinnedActivity = MutableStateFlow<String?>(null)
