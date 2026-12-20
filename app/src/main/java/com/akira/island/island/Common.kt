@@ -115,6 +115,11 @@ fun <T> islandSpec(s: IslandSettings, settle: Boolean = false): FiniteAnimationS
     }
 }
 
+/** Fast, interruptible geometry animation for expand/collapse; content remains frame-clock synced. */
+fun <T> islandResizeSpec(s: IslandSettings): FiniteAnimationSpec<T> =
+    if (s.expandStyle == ExpandStyle.INSTANT) snap()
+    else interruptibleSpec((animDurationMs(s) * 0.5f).toInt().coerceIn(125, 210))
+
 /** Проявление и таяние содержимого острова: та же скорость, что у формы, но быстрее и без отскока. */
 fun <T> fadeSpec(s: IslandSettings): FiniteAnimationSpec<T> = when (s.expandStyle) {
     ExpandStyle.INSTANT -> snap()
