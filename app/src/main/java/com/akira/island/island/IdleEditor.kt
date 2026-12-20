@@ -18,16 +18,22 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -188,8 +194,16 @@ private fun EditableTile(
     val resize by rememberUpdatedState(onResize)
     val moveThreshold = with(androidx.compose.ui.platform.LocalDensity.current) { 36.dp.toPx() }
     val resizeThreshold = with(androidx.compose.ui.platform.LocalDensity.current) { 14.dp.toPx() }
+    // iOS-style edit mode: each tile gently rocks independently while it remains directly draggable.
+    val wobble = rememberInfiniteTransition(label = "tileWobble")
+    val tilt by wobble.animateFloat(
+        initialValue = -0.65f,
+        targetValue = 0.65f,
+        animationSpec = infiniteRepeatable(tween(190, delayMillis = 35), repeatMode = RepeatMode.Reverse),
+        label = "tileTilt",
+    )
 
-    Box(Modifier.fillMaxWidth().height(height)) {
+    Box(Modifier.fillMaxWidth().height(height).graphicsLayer { rotationZ = if (editing) tilt else 0f }) {
         QuickButton(action, context, Modifier.matchParentSize(), compact = compact)
         if (editing) {
             // The tile surface is a reorder drag target; the resize handle is a separate top hit target.
@@ -205,18 +219,30 @@ private fun EditableTile(
                     }
                     .background(Color.White.copy(alpha = 0.055f), CircleShape),
             )
+            // Minimal corner grip inspired by iOS home-screen icon editing: no filled button,
+            // just three diagonal strokes. The transparent 36 dp hit area stays easy to grab.
             Box(
-                Modifier.align(Alignment.BottomEnd).padding(2.dp).size(32.dp).clip(CircleShape)
-                    .background(Color.White)
+                Modifier.align(Alignment.BottomEnd).size(36.dp)
                     .consumeEditDrag(action) { delta ->
                         val width = if (abs(delta.x) > resizeThreshold) delta.x > 0f else null
                         val tall = if (abs(delta.y) > resizeThreshold) delta.y > 0f else null
                         if (width != null || tall != null) resize(width, tall)
+                    }
+                    .drawBehind {
+                        val stroke = 2.dp.toPx()
+                        val inset = 7.dp.toPx()
+                        val lengths = floatArrayOf(9.dp.toPx(), 15.dp.toPx(), 21.dp.toPx())
+                        lengths.forEach { length ->
+                            drawLine(
+                                color = Color.White.copy(alpha = 0.92f),
+                                start = Offset(size.width - inset - length, size.height - inset),
+                                end = Offset(size.width - inset, size.height - inset - length),
+                                strokeWidth = stroke,
+                                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                            )
+                        }
                     },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Rounded.OpenInFull, null, tint = Color.Black, modifier = Modifier.size(15.dp))
-            }
+            )
         }
     }
 }
