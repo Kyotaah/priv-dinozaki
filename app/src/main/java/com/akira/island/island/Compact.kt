@@ -362,14 +362,10 @@ private fun CompactContentBody(act: Act, s: IslandSettings, wideWidth: Dp, below
             right = { VideoCompactLabel(act.v.playing) },
         )
 
-        // The whole banner turns upright in landscape; the glyphs inside it must not turn back a second time.
-        is Act.NoticeA -> {
-            val msg = act.n.message
-            val compactMessage = msg != null && act.n.style == NoticeStyle.MESSAGE &&
-                s.messageStyleFor(msg.pkg).let { it == MessageStyle.ICON || it == MessageStyle.PILL }
-            if (compactMessage) NoticeCompact(act.n, s, wideWidth, belowStatusBar)
-            else androidx.compose.runtime.CompositionLocalProvider(LocalGlyphTurn provides 0) {
-                Box(Modifier.uprightBlock(contentRotation, wideWidth)) { NoticeCompact(act.n, s, wideWidth, belowStatusBar) }
+        // Every notification presentation uses the same landscape counter-rotation, including compact message pills.
+        is Act.NoticeA -> androidx.compose.runtime.CompositionLocalProvider(LocalGlyphTurn provides 0) {
+            Box(Modifier.uprightBlock(contentRotation, wideWidth)) {
+                NoticeCompact(act.n, s, wideWidth, belowStatusBar)
             }
         }
 
