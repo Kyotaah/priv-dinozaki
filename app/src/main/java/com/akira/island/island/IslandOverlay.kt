@@ -1306,7 +1306,7 @@ internal fun IslandBody(
             }
         }
         Box(
-            Modifier.animateContentSize(animationSpec = islandResizeSpec(s)),
+            Modifier.animateContentSize(animationSpec = islandSpec(s, settle = true)),
             contentAlignment = Alignment.TopCenter,
         ) {
             if (resizing) {
