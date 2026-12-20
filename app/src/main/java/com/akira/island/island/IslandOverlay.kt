@@ -552,6 +552,8 @@ fun IslandOverlay(
         if (!calibrating && !faceOnlyLockScreen) PayEffects(primary, { body.value }, s)
         // Пасхалка: свечение за островом, вспышки и звёзды поверх
         if (eggOn) EggGlow { body.value }
+        // Expanded card: the status bar behind it fades out smoothly (instead of the card dropping below it)
+        if (s.fadeStatusBar && !s.expandBelowStatusBar && !calibrating) StatusBarFade(showExpanded, s)
         // Gooey merge: while the second activity slides out of (or back into) the island, a neck of the
         // same colour stretches between them and pinches off, like blobs of liquid.
         if (!calibrating && !s.notch && !s.reduceEffects && s.expandStyle != ExpandStyle.INSTANT && s.bubble) {
@@ -1804,4 +1806,26 @@ internal fun groupedProgress(items: List<com.akira.island.core.ProgressInfo>): c
     return first.copy(key = "downloads", title = trf("Загрузок: {0}", "Downloads: {0}", items.size),
         progress = (items.sumOf { it.fraction.toDouble() } / items.size * 1000).toInt(), max = 1000,
         indeterminate = unknown, transferDetails = null)
+}
+
+/** A strip over the system status bar that fades in while a card is open, hiding its icons. */
+@Composable
+private fun StatusBarFade(visible: Boolean, s: IslandSettings) {
+    val alpha by androidx.compose.animation.core.animateFloatAsState(
+        if (visible) 1f else 0f,
+        androidx.compose.animation.core.tween(if (visible) 220 else 160, easing = LinearEasing),
+        label = "statusBarFade",
+    )
+    if (alpha <= 0.01f) return
+    androidx.compose.foundation.layout.Box(
+        Modifier.fillMaxSize().drawBehind {
+            val res = android.content.res.Resources.getSystem()
+            val id = res.getIdentifier("status_bar_height", "dimen", "android")
+            val bar = if (id > 0) res.getDimensionPixelSize(id).toFloat() else 24.dp.toPx()
+            // The window starts a little below the screen top; cover only what it can reach.
+            val windowTop = (s.topOffsetDp - ISLAND_PAD_DP).dp.toPx()
+            val h = (bar - windowTop).coerceAtLeast(0f)
+            if (h > 0f) drawRect(Color.Black.copy(alpha = alpha), size = androidx.compose.ui.geometry.Size(size.width, h))
+        },
+    )
 }

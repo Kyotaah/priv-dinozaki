@@ -469,6 +469,7 @@ fun NotificationsScreen(onBack: () -> Unit, open: (Screen) -> Unit) {
     var historyDialog by remember { mutableStateOf(false) }
     var iconDialog by remember { mutableStateOf(false) }
     var iconPositionDialog by remember { mutableStateOf(false) }
+    var hideButtonsDialog by remember { mutableStateOf(false) }
 
     Page(tr("Уведомления", "Notifications"), onBack, preview = {
         SettingsPreview(card = s.messageStyle == MessageStyle.CARD, scene = PreviewScene.MESSAGE, notificationStyle = true)
@@ -481,6 +482,9 @@ fun NotificationsScreen(onBack: () -> Unit, open: (Screen) -> Unit) {
             GroupToggle(Pos.Middle, Icons.AutoMirrored.Rounded.Reply, tr("Кнопки в уведомлениях", "Notification buttons"),
                 tr("«Ответить» с вводом текста прямо в острове и «Пометить прочитанным»", "Reply with typing right in the island, and Mark as read"),
                 s.msgActions, color = Tile.Indigo) { v -> SettingsRepo.update { copy(msgActions = v) } }
+            GroupItem(Pos.Middle, Icons.Rounded.Apps, tr("Скрыть кнопки для приложений", "Hide buttons for apps"),
+                if (s.msgActionsHiddenApps.isEmpty()) tr("Ни для одного", "None") else tr("Приложений: ", "Apps: ") + s.msgActionsHiddenApps.size,
+                color = Tile.Indigo, onClick = { hideButtonsDialog = true }) { Arrow() }
             GroupToggle(Pos.Middle, Icons.Rounded.Smartphone, tr("Из открытого приложения", "From the open app"),
                 tr("Показывать и уведомления приложения, которое сейчас на экране", "Also show notifications from the app that's on screen"),
                 s.msgInApp, color = Tile.Teal) { v ->
@@ -541,6 +545,14 @@ fun NotificationsScreen(onBack: () -> Unit, open: (Screen) -> Unit) {
         ChoiceDialog(tr("Вид значка", "Icon style"), MessageIconMode.entries, s.messageIconMode, { it.title },
             { v -> SettingsRepo.update { copy(messageIconMode = v) } }) { iconDialog = false }
     }
+    if (hideButtonsDialog) com.akira.island.ui.AppPicker(
+        tr("Без кнопок в уведомлениях", "No buttons for these apps"), s.msgActionsHiddenApps,
+        onDismiss = { hideButtonsDialog = false },
+        onApply = { picked ->
+            SettingsRepo.update { copy(msgActionsHiddenApps = picked) }
+            hideButtonsDialog = false
+        },
+    )
     if (iconPositionDialog) {
         ChoiceDialog(tr("Положение значка", "Icon position"), MessageIconPosition.entries, s.notificationIconPosition, { it.title },
             { v -> SettingsRepo.update { withMessageIconPosition(v) } }) { iconPositionDialog = false }
