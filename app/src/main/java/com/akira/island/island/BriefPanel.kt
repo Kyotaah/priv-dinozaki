@@ -62,6 +62,7 @@ internal fun BriefPanel(
     time: String,
     date: String,
     alarm: AlarmInfo?,
+    editAction: (@Composable () -> Unit)? = null,
 ) {
     val locked by IslandBus.locked.collectAsState()
     val steps by StepRepo.count.collectAsState()
@@ -104,6 +105,7 @@ internal fun BriefPanel(
                     enabled = pager.currentPage < 2,
                     modifier = Modifier.size(48.dp).testTag("brief-next"),
                 ) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, tr("Следующая страница", "Next page"), tint = Color.White.copy(alpha = if (pager.currentPage < 2) 0.8f else 0.2f)) }
+                editAction?.invoke()
             }
             HorizontalPager(
                 state = pager,
