@@ -797,6 +797,7 @@ internal fun IslandBody(
     belowStatusBar: Boolean = false,
 ) {
     val preview = LocalIslandPreview.current
+    val idleEditing by IslandBus.idleEditing.collectAsState()
     val context = LocalContext.current
     val mediaForGlow by IslandBus.media.collectAsState()
     val privacyUse by IslandBus.privacy.collectAsState()
@@ -962,7 +963,7 @@ internal fun IslandBody(
     val stretch = remember { Animatable(0f) }
     // The surface leans towards the fingertip wherever it moves on the card or pill.
     val finger = rememberFinger()
-    val liquid = !s.reduceEffects && !calibrating && !preview
+    val liquid = !s.reduceEffects && !calibrating && !preview && !idleEditing
 
     // Liquid Glass: при смене содержимого по стеклу пробегает блик, при наклоне телефона блики сдвигаются
     val tilt = IslandBus.glassTilt.collectAsState()
@@ -1127,7 +1128,8 @@ internal fun IslandBody(
                     }
                 }
             }
-            .pointerInput(s.doubleTapAction != TapAction.NOTHING, s.longPressAction != TapAction.NOTHING) {
+            .pointerInput(idleEditing, s.doubleTapAction != TapAction.NOTHING, s.longPressAction != TapAction.NOTHING) {
+                if (idleEditing) return@pointerInput
                 val doubleOn = settings.doubleTapAction != TapAction.NOTHING
                 val longOn = settings.longPressAction != TapAction.NOTHING
                 val onDouble: ((Offset) -> Unit)? = if (!doubleOn) null else {
@@ -1154,7 +1156,8 @@ internal fun IslandBody(
                     onLongPress = onLong,
                 )
             }
-            .pointerInput(rotation) {
+            .pointerInput(idleEditing, rotation) {
+                if (idleEditing) return@pointerInput
                 val threshold = 36.dp.toPx()
                 val side = 56.dp.toPx()
                 var dx = 0f
@@ -1303,7 +1306,7 @@ internal fun IslandBody(
             }
         }
         Box(
-            Modifier.animateContentSize(animationSpec = islandSpec(s, settle = true)),
+            Modifier.animateContentSize(animationSpec = islandResizeSpec(s)),
             contentAlignment = Alignment.TopCenter,
         ) {
             if (resizing) {
