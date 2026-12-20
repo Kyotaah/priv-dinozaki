@@ -362,7 +362,16 @@ private fun CompactContentBody(act: Act, s: IslandSettings, wideWidth: Dp, below
             right = { VideoCompactLabel(act.v.playing) },
         )
 
-        is Act.NoticeA -> NoticeCompact(act.n, s, wideWidth, belowStatusBar)
+        // The whole banner turns upright in landscape; the glyphs inside it must not turn back a second time.
+        is Act.NoticeA -> {
+            val msg = act.n.message
+            val compactMessage = msg != null && act.n.style == NoticeStyle.MESSAGE &&
+                s.messageStyleFor(msg.pkg).let { it == MessageStyle.ICON || it == MessageStyle.PILL }
+            if (compactMessage) NoticeCompact(act.n, s, wideWidth, belowStatusBar)
+            else androidx.compose.runtime.CompositionLocalProvider(LocalGlyphTurn provides 0) {
+                Box(Modifier.uprightBlock(contentRotation, wideWidth)) { NoticeCompact(act.n, s, wideWidth, belowStatusBar) }
+            }
+        }
 
         is Act.PayA -> PayReady(tr("Оплата", "Pay"), tr("К терминалу", "Hold near reader"), act.p.icon, s, wideWidth)
 
@@ -454,6 +463,28 @@ internal fun compactMediaDecorationRotation(contentRotation: Int): Float = -cont
  */
 /** The landscape turn of the island content; glyphs that sit outside the compact row read it to stay upright. */
 internal val LocalGlyphTurn = androidx.compose.runtime.compositionLocalOf { 0 }
+
+/**
+ * Turns a whole banner against the landscape content transform, so its text reads upright too.
+ * The child is measured with its long side limited to [longSide], then its footprint is swapped.
+ */
+internal fun Modifier.uprightBlock(contentRotation: Int, longSide: androidx.compose.ui.unit.Dp): Modifier =
+    if (contentRotation == 0) this else layout { measurable, constraints ->
+        val limit = longSide.roundToPx()
+        val placeable = measurable.measure(
+            androidx.compose.ui.unit.Constraints(
+                maxWidth = minOf(constraints.maxHeight, limit).coerceAtLeast(0),
+                maxHeight = constraints.maxWidth.coerceAtLeast(0),
+            ),
+        )
+        val w = placeable.height
+        val h = placeable.width
+        layout(w, h) {
+            placeable.placeWithLayer((w - placeable.width) / 2, (h - placeable.height) / 2) {
+                rotationZ = compactMediaDecorationRotation(contentRotation)
+            }
+        }
+    }
 
 @Composable
 internal fun Modifier.upright(): Modifier = uprightGlyph(LocalGlyphTurn.current)
@@ -1340,8 +1371,8 @@ private fun MessageIcon(m: AppMessage, s: IslandSettings) {
     val count = if (LocalIslandPreview.current) m.history.size.coerceAtLeast(1)
         else retainedNotificationCount(m.key, inbox.map { it.key })
     CompactRow(h, compactGap(s), sideMax(s),
-        left = { AppIcon(m.appIcon, h * 0.55f, Ios.chatbubble, Tints.Blue) },
-        right = { Text(count.toString(), color = Color.White, fontSize = 15.sp, style = Digits,
-            maxLines = 1, softWrap = false) },
+        left = { Box(Modifier.upright()) { AppIcon(m.appIcon, h * 0.55f, Ios.chatbubble, Tints.Blue) } },
+        right = { Box(Modifier.upright()) { Text(count.toString(), color = Color.White, fontSize = 15.sp, style = Digits,
+            maxLines = 1, softWrap = false) } },
     )
 }

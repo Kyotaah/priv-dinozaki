@@ -559,7 +559,13 @@ fun IslandOverlay(
         // same colour stretches between them and pinches off, like blobs of liquid.
         if (!calibrating && !s.notch && !s.reduceEffects && s.expandStyle != ExpandStyle.INSTANT && s.bubble) {
             val bubbleTarget = compactCapsuleHeight(primary, s).value + 6f // dp, same unit as the animated slot
-            GooBridge({ body.value }, { bubbleRect.value }, { if (bubbleTarget > 0f) slot.value.value / bubbleTarget else 1f }, islandFill(s))
+            // The neck is the same material as what it joins: the compact capsule's colour, or the card's when a card is showing.
+            val cardNeck = s.usesCardSurface(false, (primary as? Act.NoticeA)?.n?.style, false, (primary as? Act.NoticeA)?.n?.message?.pkg)
+            val neckBase = Color(if (cardNeck && s.expandedColorEnabled) s.expandedColor else s.color)
+            val neckColor = if (s.usesBackdropBlur(cardNeck))
+                neckBase.copy(alpha = neckBase.alpha * com.akira.island.core.glassBodyDensity(s.glassOpacityFor(cardNeck) / 100f))
+            else neckBase.copy(alpha = neckBase.alpha * s.islandOpacity.coerceIn(20, 100) / 100f)
+            GooBridge({ body.value }, { bubbleRect.value }, { if (bubbleTarget > 0f) slot.value.value / bubbleTarget else 1f }, neckColor)
         }
         // «Скрывать пустой остров»: он не пропадает рывком, а уходит в камеру и выходит из неё
         val top = TransformOrigin(0.5f, 0f)
@@ -601,8 +607,10 @@ private fun GooBridge(body: () -> Rect, bubble: () -> Rect, progress: () -> Floa
     androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
         val p = progress()
         // The neck lives only while they move: full at the start, gone before they settle.
-        val t = ((p - 0.55f) / 0.4f).coerceIn(0f, 1f)
+        val t = ((p - 0.5f) / 0.45f).coerceIn(0f, 1f)
         val gate = 1f - t * t * (3f - 2f * t)
+        // The neck stays solid while it thins, and only fades in the last moment before it snaps.
+        val solid = (gate / 0.25f).coerceIn(0f, 1f)
         if (p <= 0.01f || gate <= 0f) return@Canvas
         val b = body()
         val u = bubble()
@@ -612,13 +620,14 @@ private fun GooBridge(body: () -> Rect, bubble: () -> Rect, progress: () -> Floa
         val c1 = if (horizontal) Offset(if (u.center.x > b.center.x) b.right - r1 else b.left + r1, b.center.y)
         else Offset(b.center.x, if (u.center.y > b.center.y) b.bottom - r1 else b.top + r1)
         val r2 = minOf(u.width, u.height) / 2f
-        val n = metaballBridge(c1.x, c1.y, r1, u.center.x, u.center.y, r2, maxDistance = (r1 + r2) * (1f + 0.6f * gate))
+        val n = metaballBridge(c1.x, c1.y, r1, u.center.x, u.center.y, r2, maxDistance = (r1 + r2) * (1f + 0.9f * gate),
+            v = 0.5f - 0.14f * (1f - gate), handleRate = 2.4f + 0.8f * gate)
             ?: return@Canvas
         val path = androidx.compose.ui.graphics.Path().apply {
             moveTo(n[0], n[1]); cubicTo(n[2], n[3], n[4], n[5], n[6], n[7])
             lineTo(n[8], n[9]); cubicTo(n[10], n[11], n[12], n[13], n[14], n[15]); close()
         }
-        drawPath(path, color, alpha = gate)
+        drawPath(path, color, alpha = solid)
     }
 }
 
@@ -1564,6 +1573,9 @@ private fun BubbleContent(act: Act, s: IslandSettings, h: Dp) {
     val finger = rememberFinger()
     val liquid = !s.reduceEffects && !LocalIslandPreview.current
     val turn by IslandBus.contentRotation.collectAsState()
+    // Grab the bubble and carry it across the island to put it on the other side.
+    val dragX = remember { Animatable(0f) }
+    var crossed by remember { mutableStateOf(false) }
     var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val openLabel = tr("Открыть", "Open")
     Box(
@@ -1576,7 +1588,7 @@ private fun BubbleContent(act: Act, s: IslandSettings, h: Dp) {
                 val fd = if (liquid) finger.down.value else 0f
                 scaleX = 1f + 0.10f * q + 0.05f * fd + 0.03f * abs(fp.x)
                 scaleY = 1f - 0.14f * q + 0.03f * abs(fp.y)
-                translationX = fp.x * 3.dp.toPx()
+                translationX = fp.x * 3.dp.toPx() + dragX.value
                 translationY = fp.y * 3.dp.toPx()
             }
             .islandSurface(s, false, CircleShape, act.surfaceAccent(), tilt = { previewTilt ?: tilt.value })
@@ -1593,11 +1605,16 @@ private fun BubbleContent(act: Act, s: IslandSettings, h: Dp) {
                 fun root(p: Offset) = coords?.localToRoot(p) ?: p
                 detectDragGestures(
                     onDragStart = { p ->
-                        val r = root(p); startX = r.x; startY = r.y; dxRoot = 0f; dyRoot = 0f
+                        val r = root(p); startX = r.x; startY = r.y; dxRoot = 0f; dyRoot = 0f; crossed = false
                     },
                     onDragEnd = {
                         val target = currentAct
-                        if (BubbleMotion.pulling.value) {
+                        if (crossed) {
+                            haptic()
+                            crossed = false
+                            SettingsRepo.update { copy(bubbleSide = if (bubbleSide == BubbleSide.LEFT) BubbleSide.RIGHT else BubbleSide.LEFT) }
+                            scope.launch { dragX.snapTo(0f) }
+                        } else if (BubbleMotion.pulling.value) {
                             haptic()
                             BubbleMotion.endPull(target.id)
                         } else if (dyRoot > 36.dp.toPx() && dyRoot > abs(dxRoot)) {
@@ -1607,6 +1624,8 @@ private fun BubbleContent(act: Act, s: IslandSettings, h: Dp) {
                         scope.launch { squash.animateTo(0f, spring(dampingRatio = 0.35f, stiffness = 420f)) }
                     },
                     onDragCancel = {
+                        crossed = false
+                        scope.launch { dragX.animateTo(0f, spring(dampingRatio = 0.5f, stiffness = 400f)) }
                         BubbleMotion.endPull(currentAct.id)
                         scope.launch { squash.animateTo(0f, spring(dampingRatio = 0.35f, stiffness = 420f)) }
                     },
@@ -1617,6 +1636,16 @@ private fun BubbleContent(act: Act, s: IslandSettings, h: Dp) {
                     dyRoot = r.y - startY
                     val inward = if (isLeft) dxRoot else -dxRoot
                     val target = BubbleMotion.targetDp.value
+                    // Past the middle of the screen the bubble follows the finger and will switch sides on release.
+                    val middle = (coords?.findRootCoordinates()?.size?.width ?: 0) / 2f
+                    val beyond = if (isLeft) r.x - middle else middle - r.x
+                    val nowCrossed = turn == 0 && middle > 0f && beyond > 24.dp.toPx()
+                    if (nowCrossed != crossed) {
+                        crossed = nowCrossed
+                        if (nowCrossed) { haptic(); BubbleMotion.cancelPull() }
+                        else scope.launch { dragX.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 500f)) }
+                    }
+                    if (crossed) { scope.launch { dragX.snapTo(dxRoot) }; return@detectDragGestures }
                     if (!BubbleMotion.pulling.value && inward > 6.dp.toPx() && abs(dxRoot) > abs(dyRoot)) {
                         haptic()
                         BubbleMotion.startPull(fromBody = false, startDp = target)

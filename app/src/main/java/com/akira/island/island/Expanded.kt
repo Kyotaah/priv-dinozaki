@@ -1125,6 +1125,7 @@ private fun IdleExpanded(s: IslandSettings, battery: BatteryInfo) {
     val weatherInMenu = !extras.briefEnabled && extras.weatherEnabled && extras.weatherCity.isNotBlank() && !locked
     val scroll = rememberScrollState()
     var miniGamesOpen by rememberSaveable { mutableStateOf(false) }
+    var editing by rememberSaveable { mutableStateOf(false) }
     val miniGamesAvailable = s.cardMiniGames && !locked
     Column(Modifier.verticalScroll(scroll, enabled = scroll.maxValue > 0).testTag("expanded-idle-menu")) {
         if (miniGamesOpen) {
@@ -1181,6 +1182,7 @@ private fun IdleExpanded(s: IslandSettings, battery: BatteryInfo) {
         val alarmCreator = s.showAlarmCreator && !locked
         if (actions.isEmpty() && !alarmCreator && !miniGamesAvailable) return@Column
         Spacer(Modifier.height(if (weatherInMenu) 8.dp else 16.dp))
+        if (actions.any { it != QuickAction.TIMER }) QuickEditBar(editing, s.quickSizes.isNotEmpty()) { editing = it }
         val spacing = if (weatherInMenu) 6.dp else 10.dp
         Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
             if (miniGamesAvailable) PillButton(Ios.play, tr("Мини-игры", "Mini games"),
@@ -1196,12 +1198,8 @@ private fun IdleExpanded(s: IslandSettings, battery: BatteryInfo) {
             }
             // Таймер от 1 до 99 минут
             if (QuickAction.TIMER in actions) IdleTimerPicker(s, compact = weatherInMenu)
-            // Остальные кнопки — по две в ряд, в порядке из настроек
-            actions.filter { it != QuickAction.TIMER }.chunked(2).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(spacing)) {
-                    row.forEach { QuickButton(it, context, Modifier.weight(1f), compact = weatherInMenu) }
-                }
-            }
+            // Остальные кнопки — по две в ряд, в порядке из настроек; ручка-карандаш меняет размер и порядок
+            QuickGrid(s, actions, context, spacing, weatherInMenu, editing)
         }
     }
 }
@@ -1242,7 +1240,7 @@ internal fun IdleTimerPicker(s: IslandSettings, compact: Boolean = false) {
 }
 
 @Composable
-private fun QuickButton(a: QuickAction, context: Context, modifier: Modifier, compact: Boolean) {
+internal fun QuickButton(a: QuickAction, context: Context, modifier: Modifier, compact: Boolean) {
     val ringer by IslandBus.ringer.collectAsState()
     val dnd by IslandBus.dnd.collectAsState()
     val icon = when (a) {

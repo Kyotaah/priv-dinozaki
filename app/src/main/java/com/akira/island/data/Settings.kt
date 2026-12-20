@@ -537,6 +537,8 @@ data class IslandSettings(
     /** Нажатие на пустой остров раскрывает его: часы, заряд и [quickActions] */
     val idleExpand: Boolean = true,
     /** Кнопки раскрытого пустого острова; пусто — только часы и заряд */
+    /** Per quick-button size on the idle card, keyed by QuickAction name: bit 0 = twice as wide, bit 1 = twice as tall */
+    val quickSizes: Map<String, Int> = emptyMap(),
     val quickActions: List<QuickAction> = listOf(QuickAction.TIMER, QuickAction.STOPWATCH, QuickAction.FLASHLIGHT),
     /** «Не выгружать остров»: служба с тихим уведомлением, чтобы остров не закрывался вместе с недавними */
     val keepAlive: Boolean = false,
