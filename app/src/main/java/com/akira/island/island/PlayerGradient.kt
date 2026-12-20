@@ -60,23 +60,38 @@ internal fun playerAmbientPosition(timeMs: Long): Offset {
     return Offset(0.60f + 0.23f * cos(phase).toFloat(), 0.78f + 0.17f * sin(phase).toFloat())
 }
 
-internal fun playerGradientColors(accent: Color, secondary: Color?): PlayerGradientColors {
+internal fun playerGradientColors(accent: Color, secondary: Color?, vivid: Float = 0f): PlayerGradientColors {
     val base = accent.takeUnless { it == Color.Unspecified } ?: Color(0xFFC6C3F7)
     val glow = secondary?.takeUnless { it == Color.Unspecified } ?: lerp(base, Color(0xFFFF7594), 0.44f)
-    return PlayerGradientColors(darkenForPlayer(base, 0.60f), darkenForPlayer(glow, 0.62f))
+    return PlayerGradientColors(
+        darkenForPlayer(vividColor(base, vivid), 0.60f + 0.34f * vivid, 0.18f + 0.15f * vivid),
+        darkenForPlayer(vividColor(glow, vivid), 0.62f + 0.36f * vivid, 0.18f + 0.15f * vivid),
+    )
 }
 
-private fun darkenForPlayer(color: Color, peakLimit: Float): Color {
+/** Pushes a colour towards a richer, more saturated version of itself; 0 leaves it unchanged. */
+internal fun vividColor(color: Color, vivid: Float): Color {
+    if (vivid <= 0f || color == Color.Unspecified) return color
+    val srgb = color.convert(ColorSpaces.Srgb)
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(
+        android.graphics.Color.rgb((srgb.red * 255).toInt(), (srgb.green * 255).toInt(), (srgb.blue * 255).toInt()), hsv)
+    hsv[1] = (hsv[1] * (1f + 0.6f * vivid) + 0.08f * vivid).coerceIn(0f, 1f)
+    hsv[2] = (hsv[2] + 0.25f * vivid).coerceIn(0f, 1f)
+    return Color(android.graphics.Color.HSVToColor(hsv)).copy(alpha = color.alpha)
+}
+
+private fun darkenForPlayer(color: Color, peakLimit: Float, lumaCap: Float = 0.18f): Color {
     val srgb = color.convert(ColorSpaces.Srgb)
     val peak = maxOf(srgb.red, srgb.green, srgb.blue)
     val scale = peakLimit / peak.coerceAtLeast(0.22f)
     val tint = lerp(PlayerBackdropDark, Color(srgb.red * scale, srgb.green * scale, srgb.blue * scale), 0.90f)
     val luminance = tint.luminance()
-    if (luminance <= 0.18f) return tint
+    if (luminance <= lumaCap) return tint
 
     // Scale in linear light so vivid colors keep their hue while white playback controls stay legible.
     val linear = tint.convert(ColorSpaces.LinearSrgb)
-    val dim = 0.18f / luminance
+    val dim = lumaCap / luminance
     return Color(linear.red * dim, linear.green * dim, linear.blue * dim,
         colorSpace = ColorSpaces.LinearSrgb).convert(ColorSpaces.Srgb)
 }
@@ -91,9 +106,10 @@ internal fun playerGradient(
     glass: Boolean,
     animated: Boolean,
     rotation: Int = 0,
+    vivid: Float = 0f,
 ): Modifier {
-    val colors = remember(media?.accent, media?.artworkSecondaryAccent) {
-        media?.let { playerGradientColors(it.accent, it.artworkSecondaryAccent) }
+    val colors = remember(media?.accent, media?.artworkSecondaryAccent, vivid) {
+        media?.let { playerGradientColors(it.accent, it.artworkSecondaryAccent, vivid) }
     }
     val duration = if (colors == null) 170 else 340
     val spec = if (animated) tween<Color>(duration) else snap<Color>()

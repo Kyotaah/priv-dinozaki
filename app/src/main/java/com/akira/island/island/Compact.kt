@@ -115,6 +115,7 @@ import com.akira.island.core.IslandBus
 import com.akira.island.core.LiveInfo
 import com.akira.island.core.LiveKind
 import com.akira.island.core.MsgAction
+import com.akira.island.data.messageStyleFor
 import com.akira.island.core.ReplyState
 import com.akira.island.core.MediaInfo
 import com.akira.island.core.Notice
@@ -547,8 +548,8 @@ private fun NoticeCompact(n: Notice, s: IslandSettings, wideWidth: Dp, belowStat
     val detail = requestedDetail && !preview
     when {
         n.message != null && detail -> MessageCard(n, n.message, s, wideWidth, detail = true, preview = preview, belowStatusBar = belowStatusBar)
-        n.style == NoticeStyle.MESSAGE && n.message != null && s.messageStyle == MessageStyle.ICON -> MessageIcon(n.message, s)
-        n.style == NoticeStyle.MESSAGE && n.message != null && s.messageStyle == MessageStyle.PILL -> MessagePill(n, n.message, s)
+        n.style == NoticeStyle.MESSAGE && n.message != null && s.messageStyleFor(n.message.pkg) == MessageStyle.ICON -> MessageIcon(n.message, s)
+        n.style == NoticeStyle.MESSAGE && n.message != null && s.messageStyleFor(n.message.pkg) == MessageStyle.PILL -> MessagePill(n, n.message, s)
         n.style == NoticeStyle.MESSAGE && n.message != null -> MessageCard(n, n.message, s, wideWidth, preview = preview, belowStatusBar = belowStatusBar)
         n.style == NoticeStyle.PAY_DONE -> PayDone(n, s, wideWidth)
         n.style == NoticeStyle.LIVE && n.live != null -> LiveBanner(n, n.live, s, wideWidth)

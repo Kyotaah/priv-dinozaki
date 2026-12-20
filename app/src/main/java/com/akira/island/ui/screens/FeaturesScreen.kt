@@ -470,6 +470,7 @@ fun NotificationsScreen(onBack: () -> Unit, open: (Screen) -> Unit) {
     var iconDialog by remember { mutableStateOf(false) }
     var iconPositionDialog by remember { mutableStateOf(false) }
     var hideButtonsDialog by remember { mutableStateOf(false) }
+    var bannerDialog by remember { mutableStateOf(false) }
 
     Page(tr("Уведомления", "Notifications"), onBack, preview = {
         SettingsPreview(card = s.messageStyle == MessageStyle.CARD, scene = PreviewScene.MESSAGE, notificationStyle = true)
@@ -500,6 +501,9 @@ fun NotificationsScreen(onBack: () -> Unit, open: (Screen) -> Unit) {
         Group {
             GroupItem(Pos.First, Icons.Rounded.ViewAgenda, tr("Вид уведомлений", "Notification style"),
                 "${s.messageStyle.title} — ${s.messageStyle.hint}", color = Tile.Blue, onClick = { styleDialog = true })
+            if (s.messageStyle != MessageStyle.CARD) GroupItem(Pos.Middle, Icons.Rounded.ViewAgenda, tr("Баннером в карточке", "Show as a banner"),
+                if (s.bannerApps.isEmpty()) tr("Ни одно приложение", "No apps") else tr("Приложений: ", "Apps: ") + s.bannerApps.size,
+                color = Tile.Blue, onClick = { bannerDialog = true }) { Arrow() }
             GroupItem(Pos.Middle, Icons.Rounded.Timelapse, tr("Сколько показывать", "How long to show"),
                 messageTimeLabel(s.messageSeconds), color = Tile.Orange, onClick = { timeDialog = true })
             GroupItem(Pos.Middle, Icons.Rounded.History, tr("История уведомлений", "Notification history"),
@@ -545,6 +549,14 @@ fun NotificationsScreen(onBack: () -> Unit, open: (Screen) -> Unit) {
         ChoiceDialog(tr("Вид значка", "Icon style"), MessageIconMode.entries, s.messageIconMode, { it.title },
             { v -> SettingsRepo.update { copy(messageIconMode = v) } }) { iconDialog = false }
     }
+    if (bannerDialog) com.akira.island.ui.AppPicker(
+        tr("Баннером в карточке", "Show as a banner in the card"), s.bannerApps,
+        onDismiss = { bannerDialog = false },
+        onApply = { picked ->
+            SettingsRepo.update { copy(bannerApps = picked) }
+            bannerDialog = false
+        },
+    )
     if (hideButtonsDialog) com.akira.island.ui.AppPicker(
         tr("Не показывать уведомления", "Hide notifications from"), s.hiddenNotifApps,
         onDismiss = { hideButtonsDialog = false },

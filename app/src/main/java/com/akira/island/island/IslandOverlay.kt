@@ -134,6 +134,7 @@ import com.akira.island.core.Tints
 import com.akira.island.core.tr
 import com.akira.island.core.trf
 import com.akira.island.data.usesCardSurface
+import com.akira.island.data.messageStyleFor
 import com.akira.island.data.BubbleSide
 import com.akira.island.data.Elasticity
 import com.akira.island.data.MessageStyle
@@ -709,8 +710,8 @@ internal fun shouldDropBelowStatusBar(primary: Act, showExpanded: Boolean, s: Is
             val n = primary.n
             when {
                 n.message != null && detail -> true
-                n.style == NoticeStyle.MESSAGE && n.message != null && s.messageStyle == MessageStyle.ICON -> false
-                n.style == NoticeStyle.MESSAGE && n.message != null && s.messageStyle == MessageStyle.PILL -> false
+                n.style == NoticeStyle.MESSAGE && n.message != null && s.messageStyleFor(n.message.pkg) == MessageStyle.ICON -> false
+                n.style == NoticeStyle.MESSAGE && n.message != null && s.messageStyleFor(n.message.pkg) == MessageStyle.PILL -> false
                 n.style == NoticeStyle.PILL || (n.title.isBlank() && n.state == null) -> false
                 else -> true
             }
@@ -804,7 +805,7 @@ internal fun IslandBody(
         expanded && (primary is Act.MediaA || primary is Act.TorchA) -> 46.dp
         expanded && primary is Act.LiveA -> 42.dp
         expanded -> 44.dp
-        primary is Act.NoticeA && primary.n.style == NoticeStyle.MESSAGE && s.messageStyle == MessageStyle.PILL -> 40.dp
+        primary is Act.NoticeA && primary.n.style == NoticeStyle.MESSAGE && s.messageStyleFor(primary.n.message?.pkg) == MessageStyle.PILL -> 40.dp
         primary is Act.NoticeA && (primary.n.style == NoticeStyle.MESSAGE || primary.n.style == NoticeStyle.EGG) -> 32.dp
         primary is Act.NoticeA && primary.n.style == NoticeStyle.UPDATE -> 36.dp
         primary is Act.NoticeA && primary.n.style == NoticeStyle.WIDE && primary.n.title.isNotBlank() -> noticeHeight(s) / 2
@@ -817,7 +818,7 @@ internal fun IslandBody(
     }
     val realDetail by IslandBus.messageDetail.collectAsState()
     val detail = realDetail && !preview
-    val large = s.usesCardSurface(expanded, (primary as? Act.NoticeA)?.n?.style, detail)
+    val large = s.usesCardSurface(expanded, (primary as? Act.NoticeA)?.n?.style, detail, (primary as? Act.NoticeA)?.n?.message?.pkg)
     val radius = if (large) s.expandedCornerRadius else s.cornerRadius
     val cornerTarget = if (radius >= 0) radius.dp else cornerDefault
     // Скругление читается при рисовании: кадр раскрытия перерисовывает рамку и стекло, а не пересобирает остров
@@ -840,7 +841,7 @@ internal fun IslandBody(
     // The album-art and controls remain; only decorative motion waits until the new size settles.
     val backdropMotion = !s.reduceEffects && !resizingNow.value
     val playerBackdrop = wavesArtworkBackdrop(waveArtwork, animate = backdropMotion, rotation = cardRotation)
-        .then(playerGradient(gradientMedia, s.usesBackdropBlur(large), animated = backdropMotion, rotation = cardRotation))
+        .then(playerGradient(gradientMedia, s.usesBackdropBlur(large), animated = backdropMotion, rotation = cardRotation, vivid = s.gradientVividness / 100f))
     val playerHighlight = if (gradientMedia != null)
         Modifier.playerTouchHighlight(gradientMedia, playerTouch, s.reduceEffects) else Modifier
 
@@ -949,6 +950,9 @@ internal fun IslandBody(
     // letting go wobbles it back.
     val press = remember { Animatable(0f) }
     val stretch = remember { Animatable(0f) }
+    // The surface leans towards the fingertip wherever it moves on the card or pill.
+    val finger = rememberFinger()
+    val liquid = !s.reduceEffects && !calibrating && !preview
 
     // Liquid Glass: при смене содержимого по стеклу пробегает блик, при наклоне телефона блики сдвигаются
     val tilt = IslandBus.glassTilt.collectAsState()
@@ -1018,16 +1022,19 @@ internal fun IslandBody(
     Box(
         Modifier
             .onGloballyPositioned { onBounds(it.boundsInWindow()) }
+            .trackFinger(finger, liquid)
             .graphicsLayer {
                 // Пасхалка: остров подпрыгивает в такт песни; оплата прошла — на миг подрастает
                 val kick = if (flinchOn) beat.floatValue else 0f
                 val bump = (if (preview) 1f else Egg.bump() * PayFx.pop.floatValue) * (1f + 0.012f * kick)
                 val squish = if (s.notch || s.reduceEffects) 0f else press.value
                 val tug = if (s.notch || s.reduceEffects) 0f else stretch.value
-                scaleX = if (s.notch) 1f else jellyX.value * (1f + 0.03f * pull.value + 0.022f * squish + 0.05f * abs(tug)) * bump
-                scaleY = if (s.notch) 1f else jellyY.value * (1f + 0.08f * pull.value - 0.07f * squish - 0.03f * abs(tug)) * bump
-                translationX = shake.value.dp.toPx() + tug * 9.dp.toPx()
-                translationY = 0.6.dp.toPx() * kick // the little downward "flinch" on a hit
+                val fp = if (liquid && !s.notch) finger.pos.value else Offset.Zero
+                val fd = if (liquid && !s.notch) finger.down.value else 0f
+                scaleX = if (s.notch) 1f else jellyX.value * (1f + 0.03f * pull.value + 0.022f * squish + 0.05f * abs(tug) + 0.028f * fd + 0.012f * abs(fp.x)) * bump
+                scaleY = if (s.notch) 1f else jellyY.value * (1f + 0.08f * pull.value - 0.07f * squish - 0.03f * abs(tug) - 0.02f * fd + 0.01f * abs(fp.y)) * bump
+                translationX = shake.value.dp.toPx() + tug * 9.dp.toPx() + fp.x * 4.dp.toPx()
+                translationY = 0.6.dp.toPx() * kick + fp.y * 2.5.dp.toPx() // flinch on a hit + lean to the finger
                 transformOrigin = TransformOrigin(0.5f, 0f)
             }
             .onGloballyPositioned { backdropCoordinates[0] = it; reportBackdrop() }
@@ -1082,7 +1089,8 @@ internal fun IslandBody(
                 else Modifier.islandSurface(s, large, shape, accent,
                     tilt = { previewTilt ?: tilt.value }, sheen = { sheen.value },
                     artworkBackdrop = playerBackdrop, touchHighlight = playerHighlight,
-                    rotation = cardRotation, transient = resizingNow.value),
+                    rotation = cardRotation, transient = resizingNow.value)
+                    .fingerLight(finger, liquid),
             )
             .then(
                 if (egg && !calibrating) {
@@ -1553,17 +1561,32 @@ private fun BubbleContent(act: Act, s: IslandSettings, h: Dp) {
     val scope = rememberCoroutineScope()
     // Pressing squashes the bubble and letting go wobbles it back, like a drop of liquid.
     val squash = remember { Animatable(0f) }
+    val finger = rememberFinger()
+    val liquid = !s.reduceEffects && !LocalIslandPreview.current
+    // Flip the icon around its own axis whenever the bubble swaps to another activity.
+    val flip = remember { Animatable(0f) }
+    LaunchedEffect(act.id) {
+        if (!liquid) return@LaunchedEffect
+        flip.snapTo(-90f)
+        flip.animateTo(0f, spring(dampingRatio = 0.62f, stiffness = 260f))
+    }
     var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val openLabel = tr("Открыть", "Open")
     Box(
         Modifier
             .size(h)
+            .trackFinger(finger, liquid)
             .graphicsLayer {
                 val q = if (s.reduceEffects) 0f else squash.value
-                scaleX = 1f + 0.10f * q
-                scaleY = 1f - 0.14f * q
+                val fp = if (liquid) finger.pos.value else Offset.Zero
+                val fd = if (liquid) finger.down.value else 0f
+                scaleX = 1f + 0.10f * q + 0.05f * fd + 0.03f * abs(fp.x)
+                scaleY = 1f - 0.14f * q + 0.03f * abs(fp.y)
+                translationX = fp.x * 3.dp.toPx()
+                translationY = fp.y * 3.dp.toPx()
             }
             .islandSurface(s, false, CircleShape, act.surfaceAccent(), tilt = { previewTilt ?: tilt.value })
+            .fingerLight(finger, liquid)
             .then(wave)
             .onGloballyPositioned { coords = it }
             .then(if (gestures) Modifier.pointerInput(Unit) {
@@ -1636,6 +1659,11 @@ private fun BubbleContent(act: Act, s: IslandSettings, h: Dp) {
         contentAlignment = Alignment.Center,
     ) {
         val inner: Dp = h * 0.62f
+        Box(Modifier.graphicsLayer {
+            rotationY = flip.value
+            cameraDistance = 10f * density
+            alpha = 1f - (abs(flip.value) / 90f) * 0.6f
+        }, contentAlignment = Alignment.Center) {
         when (act) {
             is Act.MediaA -> {
                 if (act.m.loading) PlayerIndicator(act.m, s, Modifier.size(inner))
@@ -1677,6 +1705,7 @@ private fun BubbleContent(act: Act, s: IslandSettings, h: Dp) {
             is Act.InboxA -> AppIcon(act.items.last().appIcon, inner, Ios.chatbubble, Tints.Blue)
             is Act.VideoA -> PulseDot(act.v.playing, inner * 0.5f)
             else -> Unit
+        }
         }
     }
 }

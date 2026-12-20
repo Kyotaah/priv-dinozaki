@@ -333,19 +333,19 @@ fun rememberHaptic(): () -> Unit {
 /** Draws playback-synced pulses without recomposing the island each frame. */
 @Composable
 internal fun Equalizer(color: Color, playing: Boolean, animate: Boolean, modifier: Modifier = Modifier, bars: Int = 5,
-    media: MediaInfo? = null, timing: EqualizerTiming? = null, secondary: Color? = null) {
+    media: MediaInfo? = null, timing: EqualizerTiming? = null, secondary: Color? = null, vivid: Float = 0f) {
     val moving = playing && animate
     val time = rememberFxClock(moving)
-    val tint = remember(color) { equalizerTint(color) }
+    val tint = remember(color, vivid) { equalizerTint(vividColor(color, vivid)) }
     val stablePlayer = media != null && timing == null
     val brush = remember(tint, stablePlayer) {
         if (stablePlayer) SolidColor(tint) else Brush.verticalGradient(listOf(lerp(tint, Color.White, 0.32f), tint))
     }
     // Artwork gradient: the bars blend from the main to the secondary artwork colour left to right,
     // each with a lighter top, so the group reads as one gradient. One brush per bar, built once.
-    val barBrushes = remember(tint, secondary, bars) {
+    val barBrushes = remember(tint, secondary, bars, vivid) {
         secondary?.let { second ->
-            val end = equalizerTint(second)
+            val end = equalizerTint(vividColor(second, vivid))
             List(bars) { i ->
                 val c = lerp(tint, end, if (bars > 1) i / (bars - 1f) else 0f)
                 Brush.verticalGradient(listOf(lerp(c, Color.White, 0.32f), c))

@@ -560,6 +560,8 @@ data class IslandSettings(
     val bubbleSide: BubbleSide = BubbleSide.RIGHT,
     /** Вид уведомлений приложений */
     val messageStyle: MessageStyle = MessageStyle.CARD,
+    /** With a compact notification style: apps that still appear as a banner (a card) */
+    val bannerApps: Set<String> = emptySet(),
     /** Шрифт острова; у [IslandFont.CUSTOM] — файл, выбранный в «Шрифте» */
     val islandFont: IslandFont = IslandFont.INTER,
     /** Название своего шрифта — чтобы показать его в настройках */
@@ -655,6 +657,8 @@ data class IslandSettings(
     val mediaAllowedApps: Set<String> = emptySet(),
     val idleNetworkRate: Boolean = false,
     val playerGradient: Boolean = true,
+    /** 0–100: how bright and saturated the player gradient and equalizer colours are */
+    val gradientVividness: Int = 60,
 
     // Tenths of a dp. Null preserves the whole-dp values saved by earlier versions.
     val fineWidth: Int? = null,

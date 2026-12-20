@@ -45,6 +45,18 @@ internal class IslandBackdropBlur(private val context: Context, private val pare
     private var blurStrength = 50
     private fun requestedBlurRadius(): Int =
         (glassBlurRadiusDp(blurStrength) * context.resources.displayMetrics.density).toInt()
+    // The blur fades up over ~220 ms after the window (re)appears: switching a full-strength blur on in one
+    // frame is what made opening a frosted card hitch.
+    private var rampStart = 0L
+    private fun rampedRadius(): Int {
+        val full = requestedBlurRadius()
+        if (rampStart == 0L) return full
+        val t = ((android.os.SystemClock.uptimeMillis() - rampStart) / 220f).coerceIn(0f, 1f)
+        if (t >= 1f) { rampStart = 0L; return full }
+        val eased = t * t * (3f - 2f * t)
+        // Platform blur radius jumps are visible in small steps; quantise to avoid a surface update per pixel.
+        return if (eased < 0.06f) 0 else ((full * eased).toInt() / 4) * 4
+    }
     private var wanted = false
     private var failed = false
     private var closed = false
@@ -73,7 +85,8 @@ internal class IslandBackdropBlur(private val context: Context, private val pare
             val dy = screen[1] - local[1] + bounds.top - actual[1]
             val sized = w.decorView.width == bounds.width() && w.decorView.height == bounds.height()
             if (dx == 0 && dy == 0 && sized) {
-                setBlurRadius(w, requestedBlurRadius())
+                setBlurRadius(w, rampedRadius())
+                if (rampStart != 0L) w.decorView.postInvalidateOnAnimation()
             } else {
                 setBlurRadius(w, 0)
                 if (corrections++ < 2) w.attributes = w.attributes.apply {
@@ -121,7 +134,7 @@ internal class IslandBackdropBlur(private val context: Context, private val pare
     private fun render() {
         if (closed) return
         if (!wanted || blurStrength == 0 || bounds.isEmpty || !supported || !parent.isAttachedToWindow) {
-            dialog?.hide(); return
+            rampStart = 0L; dialog?.hide(); return
         }
         if (Build.VERSION.SDK_INT < 31) return
         runCatching {
@@ -168,8 +181,10 @@ internal class IslandBackdropBlur(private val context: Context, private val pare
             }
             // Blur is the initial material, not a second effect enabled after the glass appears.
             // The pre-draw alignment guard still suppresses it if the platform places a frame wrong.
-            setBlurRadius(w, requestedBlurRadius())
+            if (!showing) { rampStart = android.os.SystemClock.uptimeMillis(); setBlurRadius(w, 0) }
+            else setBlurRadius(w, rampedRadius())
             if (!showing) d.show()
+            if (rampStart != 0L) w.decorView.postInvalidateOnAnimation()
         }.onFailure {
             failed = true
             rejection.value = true
@@ -177,7 +192,7 @@ internal class IslandBackdropBlur(private val context: Context, private val pare
         }
     }
 
-    fun hide() { wanted = false; dialog?.hide() }
+    fun hide() { wanted = false; rampStart = 0L; dialog?.hide() }
 
     override fun close() {
         if (closed) return

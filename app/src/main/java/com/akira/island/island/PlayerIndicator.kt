@@ -47,7 +47,8 @@ internal fun PlayerIndicator(
             media.loading -> ProgressRing(null, tint, Modifier.size(14.dp), stroke = 1.7.dp, animate = !s.reduceEffects)
             media.playing -> Equalizer(accent, true, s.liveEqualizer, Modifier.fillMaxSize(), media = media, timing = timing,
                 // Only when the colour really comes from the artwork, not a user-picked accent.
-                secondary = media.artworkSecondaryAccent?.takeUnless { it == Color.Unspecified || accent != media.accent })
+                secondary = media.artworkSecondaryAccent?.takeUnless { it == Color.Unspecified || accent != media.accent },
+                vivid = s.gradientVividness / 100f)
             else -> Icon(Ios.pause, null, tint = tint, modifier = Modifier.size(13.dp))
         }
     }

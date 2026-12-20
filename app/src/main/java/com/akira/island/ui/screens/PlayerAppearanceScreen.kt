@@ -56,6 +56,10 @@ fun PlayerAppearanceScreen(onBack: () -> Unit, initiallyExpanded: Boolean = true
                     s.playerGradient, color = Tile.Purple, newFeature = NewFeature.PLAYER_GRADIENT) { enabled ->
                     SettingsRepo.update { copy(playerGradient = enabled) }
                 }
+                GroupSlider(Pos.Middle, Icons.Rounded.Gradient, tr("Яркость градиентов", "Gradient brightness"),
+                    s.gradientVividness.toFloat(), 0f..100f, "${s.gradientVividness}%", color = Tile.Purple) { v ->
+                    SettingsRepo.update { copy(gradientVividness = v.toInt()) }
+                }
                 GroupItem(Pos.Middle, Icons.Rounded.Tune, seekBarTitle, s.seekBarStyle.title,
                     color = Tile.Purple, onClick = { choice = PlayerChoice.SEEKBAR }) { Arrow() }
                 GroupItem(Pos.Last, Icons.Rounded.Album, artworkTitle, artworkLabel(artwork),

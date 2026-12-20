@@ -51,10 +51,14 @@ fun IslandSettings.resolveOutline(card: Boolean): ResolvedOutline {
     )
 }
 
+/** The notification style for one app: compact styles give way to a banner for apps the user picked. */
+fun IslandSettings.messageStyleFor(pkg: String?): MessageStyle =
+    if (messageStyle != MessageStyle.CARD && pkg != null && pkg in bannerApps) MessageStyle.CARD else messageStyle
+
 /** Banner geometry determines its surface; notification preferences do not affect unrelated events. */
-fun IslandSettings.usesCardSurface(expanded: Boolean, style: NoticeStyle?, detail: Boolean = false): Boolean =
+fun IslandSettings.usesCardSurface(expanded: Boolean, style: NoticeStyle?, detail: Boolean = false, pkg: String? = null): Boolean =
     expanded || when (style) {
         null, NoticeStyle.PILL -> false
-        NoticeStyle.MESSAGE -> detail || messageStyle == MessageStyle.CARD
+        NoticeStyle.MESSAGE -> detail || messageStyleFor(pkg) == MessageStyle.CARD
         else -> true
     }
