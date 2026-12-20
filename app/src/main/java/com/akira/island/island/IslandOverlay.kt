@@ -887,8 +887,10 @@ internal fun IslandBody(
     // so marker jitter never flickers; it leads the audio slightly because drawing trails the player.
     val beat = remember { mutableFloatStateOf(0f) }
     val boosterActive = glowOn && s.glowBooster && playingMedia != null
+    val liveBeat by com.akira.island.service.LiveBeat.active.collectAsState()
+    val liveBeatOn = s.liveAudioBeats && liveBeat
     val latestPlaying = rememberUpdatedState(playingMedia)
-    LaunchedEffect(boosterActive, boosterTiming) {
+    LaunchedEffect(boosterActive, boosterTiming, liveBeatOn) {
         if (!boosterActive) {
             beat.floatValue = 0f
             return@LaunchedEffect
@@ -901,7 +903,8 @@ internal fun IslandBody(
                 val now = SystemClock.elapsedRealtime()
                 // The card is resizing: leave the beat out so every frame goes to the animation.
                 val resizing = frames.currentState != frames.targetState
-                val raw = if (media == null || resizing) 0f else boosterTiming?.pulseAt(media.positionAt(now) + BEAT_LEAD_MS)
+                val raw = if (media == null || resizing) 0f else if (liveBeatOn) com.akira.island.service.LiveBeat.pulse()
+                    else boosterTiming?.pulseAt(media.positionAt(now) + BEAT_LEAD_MS)
                     // No beat map: a full, slow swell instead of tracking.
                     ?: ((glowBreath(now) - 0.7f) / 0.3f).coerceIn(0f, 1f)
                 // Time-based, so it feels the same at 60 and 120 Hz: it eases into a beat and melts out of it.
@@ -915,7 +918,7 @@ internal fun IslandBody(
         }
     }
     // The island itself flinches only on real beat markers, never on the fallback swell.
-    val flinchOn = boosterActive && boosterTiming != null && !s.reduceEffects && !resizingNow.value
+    val flinchOn = boosterActive && (boosterTiming != null || liveBeatOn) && !s.reduceEffects && !resizingNow.value
     // Expanded music card: the glow also lights the inside of the card, rising from its bottom edge.
     val innerGlowOn = boosterActive && expanded && !s.notch && (primary as? Act.MediaA)?.m?.key.let { it != null && it == playingMedia?.key }
     val ambientOn = glowOn && s.glowAmbient && !s.glowCustomColor
@@ -1060,7 +1063,10 @@ internal fun IslandBody(
                 val opacity = glowAlpha.value
                 if (opacity <= 0f) return@drawBehind
                 val radiusPx = corner.value.coerceAtLeast(0.dp).toPx()
-                val breath = if (s.glowPulse) glowBreath(glowClock.value) else 1f
+                val breath = if (s.glowPulse) {
+                    if (liveBeatOn) 0.78f + 0.22f * com.akira.island.service.LiveBeat.level().coerceIn(0f, 1f) + 0.3f * com.akira.island.service.LiveBeat.pulse()
+                    else glowBreath(glowClock.value)
+                } else 1f
                 val balance = if (s.glowBalance) glowBalance(glowTint.value, compact = !large) else 1f
                 val alpha = (opacity * breath * balance).coerceAtMost(1f)
                 // Render the music pulse in the same halo pass. The previous implementation drew

@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -46,8 +48,15 @@ import com.akira.island.data.QuickAction
 import com.akira.island.data.SettingsRepo
 import kotlin.math.abs
 
-private const val WIDE = 1
-private const val TALL = 2
+private const val COLUMNS = 3
+
+/** Saved as width*10+height (each 1..3); anything else, including older saves, means 1×1. */
+internal fun quickSpan(code: Int?): Pair<Int, Int> {
+    val c = code ?: return 1 to 1
+    val w = c / 10
+    val h = c % 10
+    return if (w in 1..COLUMNS && h in 1..COLUMNS) w to h else 1 to 1
+}
 
 /** Compact edit toggle placed in the idle card's upper-right corner, above the battery. */
 @Composable
@@ -72,7 +81,7 @@ internal fun QuickEditButton(editing: Boolean, customized: Boolean, onEditing: (
 internal fun QuickEditTools(customized: Boolean) {
     Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
-            tr("Тяните кнопку, чтобы переместить; уголок — размер", "Drag a button to move it; the corner resizes"),
+            tr("Нажмите кнопку, чтобы выбрать её: тяните, чтобы переместить; уголок — размер до 3×3", "Tap a button to select it: drag to move, the corner resizes up to 3×3"),
             color = Color.White.copy(alpha = 0.68f),
             fontSize = 12.sp,
             modifier = Modifier.weight(1f),
@@ -111,7 +120,34 @@ private fun Modifier.consumeEditDrag(key: Any, onEnd: (Offset) -> Unit): Modifie
     }
 }
 
-/** Two-column control grid; each tile can become double-width or double-height. */
+private class Placed(val action: QuickAction, val col: Int, val row: Int, val w: Int, val h: Int)
+
+/** First-fit packing in list order: each button takes the first free spot where its w×h block fits. */
+private fun packTiles(tiles: List<QuickAction>, sizes: Map<String, Int>): Pair<List<Placed>, Int> {
+    val occupied = ArrayList<BooleanArray>()
+    fun ensure(rows: Int) { while (occupied.size < rows) occupied += BooleanArray(COLUMNS) }
+    val placed = ArrayList<Placed>()
+    for (a in tiles) {
+        val (w, h) = quickSpan(sizes[a.name])
+        var r = 0
+        search@ while (true) {
+            ensure(r + h)
+            for (c in 0..COLUMNS - w) {
+                var free = true
+                for (dr in 0 until h) for (dc in 0 until w) if (occupied[r + dr][c + dc]) free = false
+                if (free) {
+                    for (dr in 0 until h) for (dc in 0 until w) occupied[r + dr][c + dc] = true
+                    placed += Placed(a, c, r, w, h)
+                    break@search
+                }
+            }
+            r++
+        }
+    }
+    return placed to occupied.indexOfLast { row -> row.any { it } } + 1
+}
+
+/** Three-column control grid; each button can be 1×1 up to 3×3 cells, horizontally and vertically. */
 @Composable
 internal fun QuickGrid(
     s: IslandSettings,
@@ -123,68 +159,64 @@ internal fun QuickGrid(
 ) {
     val tiles = actions.filter { it != QuickAction.TIMER }
     if (tiles.isEmpty()) return
-    val sizes = s.quickSizes
-    fun code(a: QuickAction) = sizes[a.name] ?: 0
-    val rows = ArrayList<List<QuickAction>>()
-    var current = ArrayList<QuickAction>()
-    var used = 0
-    for (a in tiles) {
-        val span = if (code(a) and WIDE != 0) 2 else 1
-        if (used + span > 2) {
-            rows += current
-            current = ArrayList()
-            used = 0
-        }
-        current += a
-        used += span
-    }
-    if (current.isNotEmpty()) rows += current
     val base = if (compact) 36.dp else 42.dp
+    val (placed, rows) = packTiles(tiles, s.quickSizes)
+    var selected by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    if (!editing && selected != null) selected = null
+    val density = androidx.compose.ui.platform.LocalDensity.current
 
-    fun move(a: QuickAction, by: Int) {
+    fun reorder(a: QuickAction, targetIndex: Int) {
         val list = tiles.toMutableList()
         val from = list.indexOf(a)
-        if (from < 0) return
-        val to = (from + by).coerceIn(0, list.lastIndex)
-        if (from == to) return
+        val to = targetIndex.coerceIn(0, list.lastIndex)
+        if (from < 0 || from == to) return
         list.add(to, list.removeAt(from))
         SettingsRepo.update {
             copy(quickActions = (if (QuickAction.TIMER in quickActions) listOf(QuickAction.TIMER) else emptyList()) + list)
         }
     }
-
-    fun resize(a: QuickAction, wide: Boolean?, tall: Boolean?) {
-        val old = code(a)
-        var next = old
-        if (wide != null) next = if (wide) next or WIDE else next and WIDE.inv()
-        if (tall != null) next = if (tall) next or TALL else next and TALL.inv()
+    fun resize(a: QuickAction, w: Int, h: Int) {
+        val next = w.coerceIn(1, COLUMNS) * 10 + h.coerceIn(1, COLUMNS)
+        val old = s.quickSizes[a.name]?.takeIf { it in 11..33 } ?: 11
         if (next != old) SettingsRepo.update { copy(quickSizes = quickSizes + (a.name to next)) }
     }
-
     fun remove(a: QuickAction) {
-        SettingsRepo.update {
-            copy(
-                quickActions = quickActions.filterNot { it == a },
-                quickSizes = quickSizes - a.name,
-            )
-        }
+        selected = null
+        SettingsRepo.update { copy(quickActions = quickActions.filterNot { it == a }, quickSizes = quickSizes - a.name) }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
-        rows.forEach { row ->
-            val tall = row.any { code(it) and TALL != 0 }
-            val rowHeight = if (tall) base * 2 + spacing else base
-            Row(Modifier.height(rowHeight), horizontalArrangement = Arrangement.spacedBy(spacing)) {
-                row.forEach { action ->
-                    val wide = code(action) and WIDE != 0
-                    Box(Modifier.weight(if (wide) 2f else 1f).height(rowHeight)) {
-                        EditableTile(
-                            action, context, compact, editing, rowHeight,
-                            onMove = { move(action, it) },
-                            onResize = { width, height -> resize(action, width, height) },
-                            onRemove = { remove(action) },
-                        )
-                    }
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val cellW = (maxWidth - spacing * (COLUMNS - 1)) / COLUMNS
+        val stepX = with(density) { (cellW + spacing).toPx() }
+        val stepY = with(density) { (base + spacing).toPx() }
+        Box(Modifier.fillMaxWidth().height(base * rows + spacing * (rows - 1).coerceAtLeast(0))) {
+            placed.forEach { p ->
+                androidx.compose.runtime.key(p.action) {
+                    val isSelected = editing && selected == p.action.name
+                    EditableTile(
+                        action = p.action, context = context, compact = compact, editing = editing, selected = isSelected,
+                        dimmed = editing && selected != null && !isSelected,
+                        x = cellW * p.col + spacing * p.col, y = base * p.row + spacing * p.row,
+                        width = cellW * p.w + spacing * (p.w - 1), height = base * p.h + spacing * (p.h - 1),
+                        cols = p.w, rowsSpan = p.h,
+                        stepX = stepX, stepY = stepY,
+                        onSelect = { selected = p.action.name },
+                        onDrop = { cx, cy ->
+                            // Dropped over another button: take its place in the order.
+                            val dropCol = (cx / stepX).toInt().coerceIn(0, COLUMNS - 1)
+                            val dropRow = (cy / stepY).toInt().coerceAtLeast(0)
+                            val hit = placed.firstOrNull { o ->
+                                o.action != p.action && dropCol in o.col until o.col + o.w && dropRow in o.row until o.row + o.h
+                            }
+                            when {
+                                hit != null -> reorder(p.action, tiles.indexOf(hit.action))
+                                dropRow > placed.maxOf { it.row + it.h - 1 } -> reorder(p.action, tiles.lastIndex)
+                                dropRow < 1 && dropCol == 0 -> reorder(p.action, 0)
+                            }
+                        },
+                        onResize = { w, h -> resize(p.action, w, h) },
+                        onRemove = { remove(p.action) },
+                    )
                 }
             }
         }
@@ -197,92 +229,131 @@ private fun EditableTile(
     context: Context,
     compact: Boolean,
     editing: Boolean,
+    selected: Boolean,
+    dimmed: Boolean,
+    x: androidx.compose.ui.unit.Dp,
+    y: androidx.compose.ui.unit.Dp,
+    width: androidx.compose.ui.unit.Dp,
     height: androidx.compose.ui.unit.Dp,
-    onMove: (Int) -> Unit,
-    onResize: (Boolean?, Boolean?) -> Unit,
+    cols: Int,
+    rowsSpan: Int,
+    stepX: Float,
+    stepY: Float,
+    onSelect: () -> Unit,
+    onDrop: (Float, Float) -> Unit,
+    onResize: (Int, Int) -> Unit,
     onRemove: () -> Unit,
 ) {
-    val move by rememberUpdatedState(onMove)
     val resize by rememberUpdatedState(onResize)
-    val moveThreshold = with(androidx.compose.ui.platform.LocalDensity.current) { 36.dp.toPx() }
-    val resizeThreshold = with(androidx.compose.ui.platform.LocalDensity.current) { 14.dp.toPx() }
-    // iOS-style edit mode: each tile gently rocks independently while it remains directly draggable.
+    val drop by rememberUpdatedState(onDrop)
+    val select by rememberUpdatedState(onSelect)
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    var dragOffset by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(Offset.Zero) }
+    var preview by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Pair<Int, Int>?>(null) }
+    // Only the chosen button rocks; the rest hold still and dim, so editing is one button at a time.
     val wobble = rememberInfiniteTransition(label = "tileWobble")
     val tilt by wobble.animateFloat(
-        initialValue = -0.65f,
-        targetValue = 0.65f,
+        initialValue = -0.8f, targetValue = 0.8f,
         animationSpec = infiniteRepeatable(tween(190, delayMillis = 35), repeatMode = RepeatMode.Reverse),
         label = "tileTilt",
     )
-
-    Box(Modifier.fillMaxWidth().height(height).graphicsLayer { rotationZ = if (editing) tilt else 0f }) {
-        QuickButton(action, context, Modifier.matchParentSize(), compact = compact)
+    Box(
+        Modifier
+            .androidx_offset(x, y)
+            .size(width, height)
+            .graphicsLayer {
+                rotationZ = if (selected) tilt else 0f
+                translationX = dragOffset.x
+                translationY = dragOffset.y
+                alpha = if (dimmed) 0.55f else 1f
+                val lift = if (dragOffset != Offset.Zero) 1.04f else 1f
+                scaleX = lift; scaleY = lift
+            },
+    ) {
+        QuickButton(action, context, Modifier.fillMaxSize(), compact = compact)
         if (editing) {
-            // The tile surface is a reorder drag target; the resize handle is a separate top hit target.
-            Box(
-                Modifier.matchParentSize()
-                    .consumeEditDrag(action) { delta ->
-                        when {
-                            abs(delta.x) >= abs(delta.y) && abs(delta.x) > moveThreshold ->
-                                move(if (delta.x > 0f) 1 else -1)
-                            abs(delta.y) > moveThreshold * 0.8f ->
-                                move(if (delta.y > 0f) 2 else -2)
-                        }
-                    }
-                    .background(Color.White.copy(alpha = 0.055f), CircleShape),
-            )
-            // iOS Control Center-style corner grip: a compact curved glass sweep.
-            // Keep its full transparent hit target so the resize gesture remains easy to grab.
-            Box(
-                Modifier.align(Alignment.BottomEnd).size(36.dp)
-                    .consumeEditDrag(action) { delta ->
-                        val width = if (abs(delta.x) > resizeThreshold) delta.x > 0f else null
-                        val tall = if (abs(delta.y) > resizeThreshold) delta.y > 0f else null
-                        if (width != null || tall != null) resize(width, tall)
-                    }
-                    .drawBehind {
-                        val curve = androidx.compose.ui.graphics.Path().apply {
-                            moveTo(size.width - 3.dp.toPx(), size.height - 18.dp.toPx())
-                            cubicTo(
-                                size.width - 3.dp.toPx(), size.height - 7.dp.toPx(),
-                                size.width - 7.dp.toPx(), size.height - 3.dp.toPx(),
-                                size.width - 18.dp.toPx(), size.height - 3.dp.toPx(),
-                            )
-                        }
-                        drawPath(
-                            curve,
-                            Color.White.copy(alpha = 0.24f),
-                            style = androidx.compose.ui.graphics.drawscope.Stroke(
-                                width = 8.dp.toPx(),
-                                cap = androidx.compose.ui.graphics.StrokeCap.Round,
-                            ),
-                        )
-                        drawPath(
-                            curve,
-                            Color.White.copy(alpha = 0.68f),
-                            style = androidx.compose.ui.graphics.drawscope.Stroke(
-                                width = 1.2.dp.toPx(),
-                                cap = androidx.compose.ui.graphics.StrokeCap.Round,
-                            ),
-                        )
-                    },
-            )
-            // Small translucent minus badge at the upper-left, matching the iOS remove affordance.
-            Box(
-                Modifier.align(Alignment.TopStart)
-                    .size(23.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xB31C2028))
-                    .border(1.dp, Color.White.copy(alpha = 0.48f), CircleShape)
-                    .clickable(onClick = onRemove),
-                contentAlignment = Alignment.Center,
-            ) {
+            if (!selected) {
+                // Tap to choose which button to edit.
+                Box(Modifier.fillMaxSize().pointerInput(action) {
+                    androidx.compose.foundation.gestures.detectTapGestures { select() }
+                })
+            } else {
+                // The chosen button: drag its body to move it.
                 Box(
-                    Modifier.size(width = 9.dp, height = 1.6.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.96f)),
+                    Modifier.fillMaxSize()
+                        .border(1.5.dp, Color.White.copy(alpha = 0.85f), CircleShape)
+                        .background(Color.White.copy(alpha = 0.06f), CircleShape)
+                        .editDrag(action, onMove = { dragOffset = it }, onEnd = { total ->
+                            val cx = with(density) { x.toPx() } + total.x + with(density) { width.toPx() } / 2f
+                            val cy = with(density) { y.toPx() } + total.y + with(density) { height.toPx() } / 2f
+                            dragOffset = Offset.Zero
+                            if (abs(total.x) > 8f || abs(total.y) > 8f) drop(cx, cy)
+                        }),
                 )
+                // Corner grip: drag out to span more cells, in to span fewer, in both directions at once.
+                Box(
+                    Modifier.align(Alignment.BottomEnd).size(40.dp)
+                        .editDrag(action, onMove = { d ->
+                            val w = (cols + kotlin.math.round(d.x / stepX).toInt()).coerceIn(1, COLUMNS)
+                            val h = (rowsSpan + kotlin.math.round(d.y / stepY).toInt()).coerceIn(1, COLUMNS)
+                            preview = w to h
+                        }, onEnd = { _ ->
+                            preview?.let { (w, h) -> resize(w, h) }
+                            preview = null
+                        })
+                        .drawBehind { drawGrip() },
+                )
+                // Size read-out while resizing.
+                preview?.let { (w, h) ->
+                    Box(Modifier.align(Alignment.Center).clip(CircleShape).background(Color(0xCC000000)).padding(horizontal = 8.dp, vertical = 3.dp)) {
+                        Text("$w×$h", color = Color.White, fontSize = 12.sp)
+                    }
+                }
+                Box(
+                    Modifier.align(Alignment.TopStart).size(23.dp).clip(CircleShape)
+                        .background(Color(0xB31C2028)).border(1.dp, Color.White.copy(alpha = 0.48f), CircleShape)
+                        .clickable(onClick = onRemove),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.size(width = 9.dp, height = 1.6.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.96f)))
+                }
             }
         }
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGrip() {
+    val curve = androidx.compose.ui.graphics.Path().apply {
+        moveTo(size.width - 3.dp.toPx(), size.height - 18.dp.toPx())
+        cubicTo(
+            size.width - 3.dp.toPx(), size.height - 7.dp.toPx(),
+            size.width - 7.dp.toPx(), size.height - 3.dp.toPx(),
+            size.width - 18.dp.toPx(), size.height - 3.dp.toPx(),
+        )
+    }
+    drawPath(curve, Color.White.copy(alpha = 0.24f),
+        style = androidx.compose.ui.graphics.drawscope.Stroke(8.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+    drawPath(curve, Color.White.copy(alpha = 0.68f),
+        style = androidx.compose.ui.graphics.drawscope.Stroke(1.2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+}
+
+private fun Modifier.androidx_offset(x: androidx.compose.ui.unit.Dp, y: androidx.compose.ui.unit.Dp): Modifier =
+    this.then(Modifier.offset(x, y))
+
+/** Reports the running displacement of a finger, consuming it first so the card never scrolls or swipes. */
+private fun Modifier.editDrag(key: Any, onMove: (Offset) -> Unit, onEnd: (Offset) -> Unit): Modifier = pointerInput(key) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        down.consume()
+        var total = Offset.Zero
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+            total += change.position - change.previousPosition
+            change.consume()
+            if (!change.pressed) break
+            onMove(total)
+        }
+        onEnd(total)
     }
 }

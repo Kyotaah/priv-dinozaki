@@ -40,12 +40,13 @@ internal fun PlayerIndicator(
     val beats = if (followTrack && s.trackRhythmEqualizer) {
         TrackRhythm.beats.collectAsState().value?.takeIf { it.trackKey == media.key }
     } else null
+    val liveBeat = followTrack && s.liveAudioBeats && com.akira.island.service.LiveBeat.active.collectAsState().value
     val timing = remember(beats) { beats?.let { EqualizerTiming(it.positionsMs) } }
     Box(modifier.semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
         when {
             egg && !media.loading -> SoulHeart(Modifier.fillMaxHeight().aspectRatio(1f))
             media.loading -> ProgressRing(null, tint, Modifier.size(14.dp), stroke = 1.7.dp, animate = !s.reduceEffects)
-            media.playing -> Equalizer(accent, true, s.liveEqualizer, Modifier.fillMaxSize(), media = media, timing = timing,
+            media.playing -> Equalizer(accent, true, s.liveEqualizer, Modifier.fillMaxSize(), media = media, timing = timing, live = liveBeat,
                 // Only when the colour really comes from the artwork, not a user-picked accent.
                 secondary = media.artworkSecondaryAccent?.takeUnless { it == Color.Unspecified || accent != media.accent },
                 vivid = s.gradientVividness / 100f)

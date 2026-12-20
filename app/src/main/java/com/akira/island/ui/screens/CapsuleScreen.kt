@@ -99,6 +99,10 @@ import com.akira.island.ui.readableAccent
 @Composable
 fun CapsuleScreen(open: (Screen) -> Unit) {
     val s by SettingsRepo.state.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val audioPermission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { granted -> if (granted) SettingsRepo.update { copy(liveAudioBeats = true) } }
     Page(tr("Оформление", "Appearance"), action = { SettingsSearchAction(open) }) {
         IslandPreview()
 
@@ -301,6 +305,14 @@ fun EffectsScreen(onBack: () -> Unit) {
                 tr("Полоски у музыки и звонка пляшут. Выключено — стоят ровно, так экономнее",
                     "The music and call bars dance. Off — they stand still, which saves power"),
                 s.fxEqualizer, color = Tile.Pink) { v -> SettingsRepo.update { copy(fxEqualizer = v) } }
+            GroupToggle(Pos.Middle, Icons.Rounded.GraphicEq, tr("Живой ритм звука", "Live audio beat"),
+                tr("Бит и полоски берутся из реально играющего звука — для любой песни, без интернета. Нужно разрешение на аудио; ничего не записывается",
+                    "Beats and bars follow the sound that is really playing, for any song, offline. Needs the audio permission; nothing is recorded"),
+                s.liveAudioBeats, color = Tile.Pink) { enabled ->
+                if (!enabled) SettingsRepo.update { copy(liveAudioBeats = false) }
+                else if (com.akira.island.service.LiveBeat.hasPermission(context)) SettingsRepo.update { copy(liveAudioBeats = true) }
+                else audioPermission.launch(android.Manifest.permission.RECORD_AUDIO)
+            }
             GroupToggle(Pos.Middle, Icons.Rounded.GraphicEq, tr("Ритм трека из каталога", "Track rhythm from catalog"),
                 tr("MusicBrainz ищет точную запись. Архив AcousticBrainz содержит только ранее проанализированные треки; для остальных остаётся обычная анимация.",
                     "MusicBrainz matches the recording. The AcousticBrainz archive only contains previously analyzed tracks; unmatched songs keep the standard animation."),

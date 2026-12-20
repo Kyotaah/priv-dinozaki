@@ -109,6 +109,7 @@ class MediaMonitor(private val context: Context) {
         started = true
         scope.launch { loadArtwork() }
         scope.launch { TrackRhythm.monitor() }
+        scope.launch { LiveBeat.monitor(context) }
         try {
             manager?.addOnActiveSessionsChangedListener(sessionsListener, component, handler)
             bind(manager?.getActiveSessions(component).orEmpty())

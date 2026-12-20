@@ -338,7 +338,7 @@ fun rememberHaptic(): () -> Unit {
 /** Draws playback-synced pulses without recomposing the island each frame. */
 @Composable
 internal fun Equalizer(color: Color, playing: Boolean, animate: Boolean, modifier: Modifier = Modifier, bars: Int = 5,
-    media: MediaInfo? = null, timing: EqualizerTiming? = null, secondary: Color? = null, vivid: Float = 0f) {
+    media: MediaInfo? = null, timing: EqualizerTiming? = null, secondary: Color? = null, vivid: Float = 0f, live: Boolean = false) {
     val moving = playing && animate
     val time = rememberFxClock(moving)
     val tint = remember(color, vivid) { equalizerTint(vividColor(color, vivid)) }
@@ -365,6 +365,14 @@ internal fun Equalizer(color: Color, playing: Boolean, animate: Boolean, modifie
             timing.pulseAt(media.positionAt(SystemClock.elapsedRealtime())) else null
         for (i in 0 until bars) {
             val h = when {
+                moving && live -> {
+                    // Real spectrum: spread the eight measured bands over however many bars there are.
+                    val pos = if (bars > 1) i * (com.akira.island.service.LiveBeat.BANDS - 1f) / (bars - 1f) else 0f
+                    val lo = pos.toInt().coerceIn(0, com.akira.island.service.LiveBeat.BANDS - 1)
+                    val hi = (lo + 1).coerceAtMost(com.akira.island.service.LiveBeat.BANDS - 1)
+                    val level = com.akira.island.service.LiveBeat.bands[lo] * (1f - (pos - lo)) + com.akira.island.service.LiveBeat.bands[hi] * (pos - lo)
+                    0.16f + 0.84f * level.coerceIn(0f, 1f)
+                }
                 moving -> {
                     val motion = stableEqualizerBar(frame, i)
                     if (pulse == null) motion else {

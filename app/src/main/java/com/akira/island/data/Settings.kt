@@ -479,6 +479,8 @@ data class IslandSettings(
     val fxEqualizer: Boolean = true,
     /** Загружать метки ударов из каталога для текущей записи. */
     val trackRhythmEqualizer: Boolean = false,
+    /** Beats and bars from the audio that is really playing (works for every song; asks for the audio permission) */
+    val liveAudioBeats: Boolean = false,
     /** Частота кадров эквалайзера и свечения: 60 — плавно и вдвое легче, чем 120 у экрана */
     val fxRate: FxRate = FxRate.SMOOTH,
     /** Мягкое свечение цвета обложки вокруг острова, пока играет музыка */
