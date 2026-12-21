@@ -854,7 +854,7 @@ internal fun IslandBody(
     val backdropMotion = !s.reduceEffects && !resizingNow.value
     val playerBackdrop = wavesArtworkBackdrop(waveArtwork, animate = backdropMotion, rotation = cardRotation)
         .then(
-            if (s.ambientGlow) ambientGlow(gradientMedia, s.usesBackdropBlur(large), animated = backdropMotion, vivid = s.gradientVividness / 100f)
+            if (s.ambientGlow) ambientGlow(gradientMedia, s.usesBackdropBlur(large), animated = backdropMotion, vivid = s.gradientVividness / 100f, rotation = cardRotation)
             else playerGradient(gradientMedia, s.usesBackdropBlur(large), animated = backdropMotion, rotation = cardRotation, vivid = s.gradientVividness / 100f),
         )
     val playerHighlight = if (gradientMedia != null)

@@ -209,7 +209,7 @@ private fun RoomContent(m: MediaInfo, s: IslandSettings) {
         Row(Modifier.fillMaxSize().padding(horizontal = 36.dp, vertical = 22.dp), horizontalArrangement = Arrangement.spacedBy(36.dp)) {
             Column(Modifier.fillMaxHeight().weight(0.42f), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 val art = m.art
-                Box(Modifier.fillMaxWidth(0.74f).aspectRatio(1f).clip(RoundedCornerShape(18.dp)).background(Color.Black.copy(alpha = 0.25f))) {
+                Box(Modifier.weight(1f, fill = false).aspectRatio(1f).clip(RoundedCornerShape(18.dp)).background(Color.Black.copy(alpha = 0.25f))) {
                     if (art != null) Image(art, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 }
                 Spacer(Modifier.height(12.dp))

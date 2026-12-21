@@ -242,7 +242,7 @@ private fun shiftHue(color: Color, degrees: Float): Color {
  * Real audio level when live beats are on, a gentle breathing otherwise.
  */
 @Composable
-internal fun ambientGlow(media: MediaInfo?, glass: Boolean, animated: Boolean, vivid: Float): Modifier {
+internal fun ambientGlow(media: MediaInfo?, glass: Boolean, animated: Boolean, vivid: Float, rotation: Int = 0): Modifier {
     if (media == null) return Modifier
     val palette = remember(media.accent, media.artworkSecondaryAccent, vivid) {
         ambientGlowPalette(media.accent, media.artworkSecondaryAccent, vivid)
@@ -251,8 +251,12 @@ internal fun ambientGlow(media: MediaInfo?, glass: Boolean, animated: Boolean, v
     val time = rememberFxClock(animated && playing)
     val energy = remember { floatArrayOf(0.3f) }
     return Modifier.drawWithCache {
-        val w = size.width
-        val h = size.height
+        val cardW = size.width
+        val cardH = size.height
+        // The glow rises from the bottom of the SCREEN: in landscape the card is turned, so draw in a virtual upright
+        // canvas and turn it back onto the card.
+        val w = if (rotation == 0) cardW else cardH
+        val h = if (rotation == 0) cardH else cardW
         val base = PlayerBackdropDark.copy(alpha = if (glass) 0.40f else 0.93f)
         val a = palette[0]
         val b = palette[1]
@@ -280,7 +284,14 @@ internal fun ambientGlow(media: MediaInfo?, glass: Boolean, animated: Boolean, v
                 1f to lerp(a, pale, 0.78f).copy(alpha = strength),
                 startY = top, endY = h,
             )
-            drawRect(gradient, topLeft = Offset(0f, top), size = androidx.compose.ui.geometry.Size(w, rise))
+            val paint: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit = {
+                drawRect(gradient, topLeft = Offset(0f, top), size = androidx.compose.ui.geometry.Size(w, rise))
+            }
+            when (rotation) {
+                90 -> translate(0f, cardH) { androidx.compose.ui.graphics.drawscope.rotate(-90f, Offset.Zero) { paint() } }
+                -90 -> translate(cardW, 0f) { androidx.compose.ui.graphics.drawscope.rotate(90f, Offset.Zero) { paint() } }
+                else -> paint()
+            }
         }
     }
 }
