@@ -519,7 +519,7 @@ class MediaMonitor(private val context: Context) {
         fun publishLyrics(found: FoundLyrics?): Boolean {
             if (lyricsRequest != request || IslandBus.media.value?.key != m.key || !SettingsRepo.current.lyricsEnabled) return false
             if (found != null && found.lines.isNotEmpty()) {
-                IslandBus.lyrics.value = Lyrics(m.key, found.lines, found.synced)
+                IslandBus.lyrics.value = Lyrics(m.key, found.lines, found.synced, found.provider)
                 IslandBus.lyricsStatus.value = m.key to LyricsStatus.FOUND
             } else {
                 IslandBus.lyricsStatus.value = m.key to LyricsStatus.MISSING
