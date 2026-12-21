@@ -1,5 +1,6 @@
 package com.akira.island.lyrics
 
+import com.akira.island.BuildConfig
 import com.akira.island.core.LyricLine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +35,8 @@ data class FoundLyrics(
 object LyricsRepo {
     private const val UA = "Dinozaki/1.7.4 (+https://github.com/Kyotaah/priv-dinozaki/issues)"
     private const val LRC_RED = "https://lrc.red"
+    @Volatile internal var lrcRedContactEmailOverrideForTests: String? = null
+    private val contactEmailPattern = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
     private val isrcPattern = Regex("^[A-Z0-9]{12}$")
 
     private val cache = LyricsCache()
@@ -83,9 +86,14 @@ object LyricsRepo {
             var failed = false
             var plain: String? = null
             var plainProvider: String? = null
-            val wordTimed = attempt({ failed = true }) {
-                lookupContext.ensureActive()
-                lrcRed(t, mainArtist, durationMs)
+            val contactEmail = (lrcRedContactEmailOverrideForTests ?: BuildConfig.LRC_RED_CONTACT_EMAIL)
+                .trim()
+                .takeIf { contactEmailPattern.matches(it) }
+            val wordTimed = contactEmail?.let { email ->
+                attempt({ failed = true }) {
+                    lookupContext.ensureActive()
+                    lrcRed(t, mainArtist, durationMs, email)
+                }
             }
             if (wordTimed?.hasWordTiming == true) {
                 cache.put(key, wordTimed)
@@ -203,11 +211,11 @@ object LyricsRepo {
 
     // lrc.red provides real word/line boundaries as TTML. Never derive word times from LRC line times.
 
-    private fun lrcRed(title: String, artist: String, durationMs: Long): FoundLyrics? {
+    private fun lrcRed(title: String, artist: String, durationMs: Long, contactEmail: String): FoundLyrics? {
         if (title.isBlank() || artist.isBlank()) return null
         val query = URLEncoder.encode("${artist.trim()} ${title.trim()}", "UTF-8")
         val headers = mapOf(
-            "User-Agent" to UA,
+            "User-Agent" to "Dinozaki/1.7.4 (https://github.com/Kyotaah/priv-dinozaki; $contactEmail)",
             "Accept" to "application/json, application/ttml+xml, application/xml",
         )
         val searchBody = get("$LRC_RED/search.json?q=$query", headers = headers) ?: return null
