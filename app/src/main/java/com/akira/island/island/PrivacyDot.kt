@@ -35,18 +35,24 @@ internal fun Modifier.privacyDot(use: PrivacyUse?, card: Boolean, animate: Boole
             0f, 1f, infiniteRepeatable(tween(1600, easing = LinearEasing), RepeatMode.Reverse), label = "dot",
         ).value
     } else 0.5f
-    val tint = last.tint
+    val tints = last.tints.ifEmpty { listOf(last.tint) }
     return drawWithContent {
         drawContent()
         val p = presence.value.coerceAtLeast(0f)
         val r = 3.5.dp.toPx() * p
-        val center = if (card) Offset(size.width - 16.dp.toPx(), 16.dp.toPx())
-        else Offset(size.width + 8.dp.toPx(), size.height / 2f)
-        val halo = (r * (2.4f + 1.2f * pulse)).coerceAtLeast(0.01f)
-        drawCircle(
-            Brush.radialGradient(listOf(tint.copy(alpha = 0.5f), Color.Transparent), center, halo),
-            radius = halo, center = center,
-        )
-        drawCircle(tint, r, center)
+        val gap = 10.dp.toPx()
+        // Several uses at once show as separate dots side by side — iOS folds them into one.
+        tints.forEachIndexed { i, tint ->
+            val center = if (card) Offset(size.width - 16.dp.toPx() - i * gap, 16.dp.toPx())
+            else Offset(size.width + 8.dp.toPx() + i * gap, size.height / 2f)
+            // Each dot breathes a little out of step with the others.
+            val wave = if (tints.size > 1 && i % 2 == 1) 1f - pulse else pulse
+            val halo = (r * (2.4f + 1.2f * wave)).coerceAtLeast(0.01f)
+            drawCircle(
+                Brush.radialGradient(listOf(tint.copy(alpha = 0.5f), Color.Transparent), center, halo),
+                radius = halo, center = center,
+            )
+            drawCircle(tint, r, center)
+        }
     }
 }

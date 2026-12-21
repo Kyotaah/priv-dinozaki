@@ -622,6 +622,8 @@ data class IslandSettings(
     val evHotspot: Boolean = false,
     /** A dot beside the island, plus the app's name, while another app uses the camera or the microphone. */
     val privacyIndicators: Boolean = true,
+    /** Also show a blue dot while an app is getting a GPS fix (asks for the location permission) */
+    val privacyLocation: Boolean = false,
     val evDebugging: Boolean = false,
     /** -1 preserves the automatic capsule/card radius. */
     val cornerRadius: Int = -1,

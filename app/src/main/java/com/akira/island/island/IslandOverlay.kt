@@ -25,6 +25,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.drawOutline
@@ -1867,24 +1868,48 @@ internal fun groupedProgress(items: List<com.akira.island.core.ProgressInfo>): c
         indeterminate = unknown, transferDetails = null)
 }
 
-/** A strip over the system status bar that fades in while a card is open, hiding its icons. */
+/**
+ * Makes the status bar icons melt away while a card is open: a strip in the colour of the app behind the bar
+ * (sampled from the screen as the card opens) fades in over them, and its lower edge feathers into the app,
+ * so it reads as the bar simply thinning out rather than a black box.
+ */
 @Composable
 private fun StatusBarFade(visible: Boolean, s: IslandSettings) {
     val alpha by androidx.compose.animation.core.animateFloatAsState(
         if (visible) 1f else 0f,
-        androidx.compose.animation.core.tween(if (visible) 220 else 160, easing = LinearEasing),
+        androidx.compose.animation.core.tween(if (visible) 260 else 200, easing = androidx.compose.animation.core.FastOutSlowInEasing),
         label = "statusBarFade",
     )
+    val tint by IslandBus.statusBarTint.collectAsState()
     if (alpha <= 0.01f) return
     androidx.compose.foundation.layout.Box(
-        Modifier.fillMaxSize().drawBehind {
-            val res = android.content.res.Resources.getSystem()
-            val id = res.getIdentifier("status_bar_height", "dimen", "android")
-            val bar = if (id > 0) res.getDimensionPixelSize(id).toFloat() else 24.dp.toPx()
-            // The window starts a little below the screen top; cover only what it can reach.
-            val windowTop = (s.topOffsetDp - ISLAND_PAD_DP).dp.toPx()
-            val h = (bar - windowTop).coerceAtLeast(0f)
-            if (h > 0f) drawRect(Color.Black.copy(alpha = alpha), size = androidx.compose.ui.geometry.Size(size.width, h))
-        },
+        Modifier.fillMaxSize()
+            .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+            .drawBehind {
+                val res = android.content.res.Resources.getSystem()
+                val id = res.getIdentifier("status_bar_height", "dimen", "android")
+                val bar = if (id > 0) res.getDimensionPixelSize(id).toFloat() else 24.dp.toPx()
+                // The window starts a little below the screen top; cover only what it can reach.
+                val windowTop = (s.topOffsetDp - ISLAND_PAD_DP).dp.toPx()
+                val h = (bar - windowTop).coerceAtLeast(0f)
+                if (h <= 0f) return@drawBehind
+                val fallback = Color(s.color)
+                val c = tint?.map { Color(it) } ?: List(4) { fallback }
+                val feather = 7.dp.toPx()
+                // Colour: the app's own colour across the bar, blended towards the island's near the middle.
+                drawRect(
+                    Brush.horizontalGradient(
+                        0f to c[0], 0.3f to c[1], 0.5f to lerp(c[1], c[2], 0.5f), 0.7f to c[2], 1f to c[3],
+                    ),
+                    size = androidx.compose.ui.geometry.Size(size.width, h + feather),
+                )
+                // Opacity: solid over the icons, then a soft edge into the app.
+                drawRect(
+                    Brush.verticalGradient(0f to Color.Black.copy(alpha = alpha), (h / (h + feather)) to Color.Black.copy(alpha = alpha), 1f to Color.Transparent,
+                        endY = h + feather),
+                    size = androidx.compose.ui.geometry.Size(size.width, h + feather),
+                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                )
+            },
     )
 }

@@ -69,6 +69,7 @@ import java.util.Calendar
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -475,6 +476,9 @@ class IslandService : AccessibilityService() {
         keyguardShown = keyguard?.isKeyguardLocked == true
         torch = TorchController(this).also { runCatching { it.start() } }
         privacy = PrivacyMonitor(this).also { runCatching { it.start() } }
+        scope.launch {
+            SettingsRepo.state.map { it.privacyLocation }.distinctUntilChanged().drop(1).collect { privacy?.registerLocation() }
+        }
         alarm = TimerAlarm(this, scope).also { runCatching { it.start() } }
         calls = CallMonitor(this, scope).also { runCatching { it.start() } }
         navReader = NavScreenReader(this, scope)
@@ -697,10 +701,60 @@ class IslandService : AccessibilityService() {
 
         val touchRoot = TouchRoot(this, { display }, { x, y -> onOutsideTouch(x, y) })
         runCatching { wm?.addView(touchRoot, touchParams) }.onSuccess { touch = touchRoot }
+        // The faded status bar takes the colour of the app behind it, sampled just as a card opens.
+        scope.launch {
+            combine(SettingsRepo.state, IslandBus.expanded) { st, open -> open && st.fadeStatusBar && !st.expandBelowStatusBar }
+                .distinctUntilChanged().collect { if (it) sampleStatusBar() }
+        }
         scope.launch {
             combine(SettingsRepo.state, IslandBus.expanded, IslandBus.screenOn, IslandBus.powerSave, IslandBus.locked) {
                     _, _, _, _, _ -> Unit
             }.collect { scheduleBackdrop() }
+        }
+    }
+
+    private var lastStatusShot = 0L
+
+    /** Reads four colours from the row just under the status bar, away from the island itself. */
+    private fun sampleStatusBar() {
+        if (android.os.Build.VERSION.SDK_INT < 30) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastStatusShot < 700) return
+        lastStatusShot = now
+        runCatching {
+            takeScreenshot(android.view.Display.DEFAULT_DISPLAY, mainExecutor, object : android.accessibilityservice.AccessibilityService.TakeScreenshotCallback {
+                override fun onSuccess(result: android.accessibilityservice.AccessibilityService.ScreenshotResult) {
+                    val buffer = result.hardwareBuffer
+                    val space = result.colorSpace
+                    scope.launch(kotlinx.coroutines.Dispatchers.Default) {
+                        val colors = runCatching {
+                            val hw = android.graphics.Bitmap.wrapHardwareBuffer(buffer, space) ?: return@runCatching null
+                            val soft = hw.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+                            hw.recycle()
+                            val res = resources
+                            val id = res.getIdentifier("status_bar_height", "dimen", "android")
+                            val bar = if (id > 0) res.getDimensionPixelSize(id) else (24 * res.displayMetrics.density).toInt()
+                            val y = (bar + 2).coerceIn(0, soft.height - 3)
+                            val out = IntArray(4)
+                            floatArrayOf(0.05f, 0.22f, 0.78f, 0.95f).forEachIndexed { i, fx ->
+                                val x = (soft.width * fx).toInt().coerceIn(6, soft.width - 7)
+                                var r = 0; var g = 0; var b = 0; var n = 0
+                                for (dx in -6..6 step 3) for (dy in 0..2) {
+                                    val c = soft.getPixel(x + dx, y + dy)
+                                    r += android.graphics.Color.red(c); g += android.graphics.Color.green(c); b += android.graphics.Color.blue(c); n++
+                                }
+                                out[i] = android.graphics.Color.rgb(r / n, g / n, b / n)
+                            }
+                            soft.recycle()
+                            out
+                        }.getOrNull()
+                        runCatching { buffer.close() }
+                        if (colors != null) IslandBus.statusBarTint.value = colors
+                    }
+                }
+
+                override fun onFailure(errorCode: Int) = Unit
+            })
         }
     }
 

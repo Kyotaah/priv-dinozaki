@@ -71,6 +71,9 @@ import kotlin.math.roundToInt
 fun EventsScreen(onBack: () -> Unit) {
     val strings = settingsStrings()
     val context = LocalContext.current
+    val locationPermission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { granted -> if (granted) SettingsRepo.update { copy(privacyLocation = true) } }
     val notices = remember(context) { SystemEventNotices(context) }
     val s by SettingsRepo.state.collectAsState()
     val readings by SystemEventObservation.state.collectAsState()
@@ -151,9 +154,17 @@ fun EventsScreen(onBack: () -> Unit) {
                 s.evVpn, color = Tile.Connection) { on -> set { copy(evVpn = on) } }
             GroupToggle(Pos.Middle, Icons.Rounded.WifiTethering, strings.getString(R.string.events_hotspot), strings.getString(R.string.events_hotspot_hint),
                 s.evHotspot, color = Tile.Connection) { on -> set { copy(evHotspot = on) } }
-            GroupToggle(Pos.Last, Icons.Rounded.Videocam, tr("Индикаторы приватности", "Privacy indicators"),
+            GroupToggle(Pos.Middle, Icons.Rounded.Videocam, tr("Индикаторы приватности", "Privacy indicators"),
                 tr("Точка и название приложения, когда камера или микрофон используются", "A dot and the app's name while the camera or microphone is in use"),
                 s.privacyIndicators, color = Tile.Connection) { on -> set { copy(privacyIndicators = on) } }
+            GroupToggle(Pos.Last, Icons.Rounded.Videocam, tr("Точка геолокации", "Location dot"),
+                tr("Синяя точка, пока какое-либо приложение получает GPS. Нужно разрешение на геолокацию.", "A blue dot while any app is getting a GPS fix. Needs the location permission."),
+                s.privacyLocation, color = Tile.Connection) { on ->
+                if (!on) set { copy(privacyLocation = false) }
+                else if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED)
+                    set { copy(privacyLocation = true) }
+                else locationPermission.launch(android.Manifest.permission.ACCESS_FINE_LOCATION)
+            }
         }
         HeadsetBatteryExamples(selectExample)
         if (!readings.observing) SettingsHint(strings.getString(R.string.events_inactive))
