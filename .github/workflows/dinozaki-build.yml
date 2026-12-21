@@ -33,9 +33,11 @@ jobs:
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
       - name: Build debug APK
+        env:
+          LRC_RED_CONTACT_EMAIL: ${{ secrets.LRC_RED_CONTACT_EMAIL }}
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon assembleDebug
+          ./gradlew --no-daemon -PlrcRedContactEmail="$LRC_RED_CONTACT_EMAIL" assembleDebug
 
       - name: Upload Dinozaki APK
         uses: actions/upload-artifact@v4
