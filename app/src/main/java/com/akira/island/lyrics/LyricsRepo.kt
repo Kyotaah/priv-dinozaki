@@ -231,7 +231,7 @@ object LyricsRepo {
 
         for (candidate in candidates) {
             val ttml = get("$LRC_RED/s/${candidate.isrc}.ttml", headers = headers) ?: continue
-            val lines = runCatching { TtmlLyricsParser.parse(ttml, durationMs) }.getOrNull()
+            val lines = runCatching { TtmlLyricsParser.parse(ttml) }.getOrNull()
                 ?.takeIf { parsed -> parsed.any { it.text.isNotBlank() } }
                 ?: continue
             return FoundLyrics(lines, synced = true, provider = "lrc.red")
