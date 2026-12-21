@@ -529,6 +529,7 @@ private data class KaraokeLineContent(
     val text: String,
     val startMs: Long,
     val endMs: Long,
+    val wordEndMs: Long?,
     val words: List<com.akira.island.core.LyricWord>,
 )
 
@@ -566,6 +567,8 @@ private fun KaraokeLine(
             text = text,
             startMs = start,
             endMs = end,
+            wordEndMs = activeEntry?.endTimeMs?.takeIf { it > start }
+                ?: lyrics.lines.getOrNull(index + 1)?.timeMs?.takeIf { it > start },
             words = activeEntry?.words.orEmpty(),
         )
     }
@@ -594,6 +597,7 @@ private fun KaraokeLine(
             current = line.key == lyrics.key && line.index == index,
             settings = s,
             words = line.words,
+            wordEndMs = line.wordEndMs,
             positionProvider = playbackPosition,
         )
     }
