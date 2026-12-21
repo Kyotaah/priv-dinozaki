@@ -18,15 +18,23 @@ import com.akira.island.security.openTrustedHttps
 import com.akira.island.security.readUtf8Bounded
 import kotlin.math.abs
 
-/** Найденный текст: [synced] — с настоящими метками времени; иначе обычный текст без караоке. */
-data class FoundLyrics(val lines: List<LyricLine>, val synced: Boolean)
+/** A result keeps its timing quality and attribution all the way to the player UI. */
+data class FoundLyrics(
+    val lines: List<LyricLine>,
+    val synced: Boolean,
+    val provider: String? = null,
+) {
+    val hasWordTiming: Boolean get() = lines.any { it.words.isNotEmpty() }
+}
 
 /**
- * Текст песен: сначала LRCLIB (https://lrclib.net), как в ПК-версии острова,
- * потом NetEase — там много русской и азиатской музыки.
+ * Word-timed TTML is preferred when available; LRCLIB and NetEase remain the
+ * synchronized-line fallbacks, followed by plain text.
  */
 object LyricsRepo {
-    private const val UA = "DynamicIslandAndroid/1.2 (https://github.com/Akira9021/Dynamic-Island-)"
+    private const val UA = "Dinozaki/1.7.4 (+https://github.com/Kyotaah/priv-dinozaki/issues)"
+    private const val LRC_RED = "https://lrc.red"
+    private val isrcPattern = Regex("^[A-Z0-9]{12}$")
 
     private val cache = LyricsCache()
     private val backoff = LyricsProviderBackoff()
@@ -64,22 +72,39 @@ object LyricsRepo {
             val lookupContext = currentCoroutineContext()
             lookupContext.ensureActive()
             val (t, mainArtist, key) = lookup(title, artist, album, durationMs)
-            cache.get(key, refreshUnsynced)?.let { return@withContext it.lyrics }
+            val cached = cache.get(key, refreshUnsynced)?.lyrics
+            if (cached?.hasWordTiming == true) return@withContext cached
 
             var failed = false
             var plain: String? = null
+            var plainProvider: String? = null
+            val wordTimed = attempt({ failed = true }) {
+                lookupContext.ensureActive()
+                lrcRed(t, mainArtist, durationMs)
+            }
+            if (wordTimed?.hasWordTiming == true) {
+                cache.put(key, wordTimed)
+                return@withContext wordTimed
+            }
+
+            // A cached line-synced result is a fast fallback, but first give the word-timed
+            // provider a chance to upgrade it for this recording.
+            cached?.takeIf { it.synced }?.let { return@withContext it }
+
             val found = attempt({ failed = true }) {
                 lrclib(t, mainArtist, album, durationMs,
-                    onPlain = { plain = plain ?: it }, onError = { failed = true },
+                    onPlain = { if (plain == null) { plain = it; plainProvider = "LRCLIB" } },
+                    onError = { failed = true },
                     checkActive = { lookupContext.ensureActive() })
             }
                 ?: attempt({ failed = true }) {
                     lookupContext.ensureActive()
                     netease(t, mainArtist, durationMs)
                 }
-                ?: plain?.let { FoundLyrics(LyricTiming.plain(it), synced = false) }
+                ?: wordTimed
+                ?: plain?.let { FoundLyrics(LyricTiming.plain(it), synced = false, provider = plainProvider) }
             currentCoroutineContext().ensureActive()
-            // Сетевую ошибку не кешируем — попробуем при следующем включении трека
+            // Network failures are not cached as missing results; a later playback may recover.
             if (found?.synced == true || !failed) cache.put(key, found)
             found
         }
@@ -117,7 +142,7 @@ object LyricsRepo {
                 val body = get("https://lrclib.net/api/get?" + encode(params)) ?: return@attempt null
                 val o = JSONObject(body)
                 val lines = synced(o)?.let(::parse)?.takeIf { it.any { line -> line.text.isNotBlank() } }
-                if (lines != null) FoundLyrics(lines, true) else {
+                if (lines != null) FoundLyrics(lines, true, "LRCLIB") else {
                     plainOf(o)?.let(onPlain)
                     null
                 }
@@ -162,7 +187,7 @@ object LyricsRepo {
                 bestScore = score
             }
         }
-        return best?.let { parse(it) }?.takeIf { it.any { line -> line.text.isNotBlank() } }?.let { FoundLyrics(it, true) }
+        return best?.let { parse(it) }?.takeIf { it.any { line -> line.text.isNotBlank() } }?.let { FoundLyrics(it, true, "LRCLIB") }
     }
 
     private fun synced(o: JSONObject): String? =
@@ -170,6 +195,47 @@ object LyricsRepo {
 
     private fun plainOf(o: JSONObject): String? =
         if (o.isNull("plainLyrics")) null else o.optString("plainLyrics").takeIf { it.isNotBlank() }
+
+    // lrc.red provides real word/line boundaries as TTML. Never derive word times from LRC line times.
+
+    private fun lrcRed(title: String, artist: String, durationMs: Long): FoundLyrics? {
+        if (title.isBlank() || artist.isBlank()) return null
+        val query = URLEncoder.encode("${artist.trim()} ${title.trim()}", "UTF-8")
+        val headers = mapOf(
+            "User-Agent" to UA,
+            "Accept" to "application/json, application/ttml+xml, application/xml",
+        )
+        val searchBody = get("$LRC_RED/search.json?q=$query", headers = headers) ?: return null
+        val hits = JSONObject(searchBody).optJSONArray("hits") ?: return null
+        data class Candidate(val isrc: String, val durationDelta: Double)
+
+        val wantedTitle = LyricTiming.normalized(title)
+        val wantedArtist = LyricTiming.normalized(artist)
+        val candidates = (0 until hits.length()).mapNotNull { index ->
+            val hit = hits.optJSONObject(index) ?: return@mapNotNull null
+            val isrc = hit.optString("isrc").uppercase()
+            val candidateTitle = LyricTiming.normalized(hit.optString("title"))
+            val candidateArtist = LyricTiming.normalized(hit.optString("artist"))
+            if (!isrcPattern.matches(isrc) || candidateTitle != wantedTitle ||
+                candidateArtist.isEmpty() || !candidateArtist.contains(wantedArtist)
+            ) return@mapNotNull null
+            val candidateDuration = hit.optDouble("duration", Double.NaN)
+            val delta = if (durationMs > 0 && candidateDuration.isFinite()) {
+                abs(candidateDuration - durationMs / 1000.0)
+            } else Double.MAX_VALUE
+            if (delta != Double.MAX_VALUE && delta > MAX_DIFF_S) return@mapNotNull null
+            Candidate(isrc, delta)
+        }.sortedBy { it.durationDelta }
+
+        for (candidate in candidates) {
+            val ttml = get("$LRC_RED/s/${candidate.isrc}.ttml", headers = headers) ?: continue
+            val lines = runCatching { TtmlLyricsParser.parse(ttml, durationMs) }.getOrNull()
+                ?.takeIf { parsed -> parsed.any { it.text.isNotBlank() } }
+                ?: continue
+            return FoundLyrics(lines, synced = true, provider = "lrc.red")
+        }
+        return null
+    }
 
     // NetEase
 
@@ -193,7 +259,7 @@ object LyricsRepo {
                 ?: continue
             val lrc = JSONObject(lyric).optJSONObject("lrc")?.optString("lyric").orEmpty()
             val lines = parse(lrc).filterNot { isCredit(it.text) }
-            if (lines.size >= 4) return FoundLyrics(lines, true)
+            if (lines.size >= 4) return FoundLyrics(lines, true, "NetEase")
         }
         return null
     }
@@ -209,13 +275,18 @@ object LyricsRepo {
     private fun encode(params: Map<String, String>) =
         params.entries.joinToString("&") { (k, v) -> "$k=" + URLEncoder.encode(v, "UTF-8") }
 
-    private fun get(url: String, netease: Boolean = false): String? {
+    private fun get(
+        url: String,
+        netease: Boolean = false,
+        headers: Map<String, String> = emptyMap(),
+    ): String? {
         val provider = URI(url).host
         if (backoff.remainingMillis(provider) > 0) throw ProviderBackoffException()
-        val headers = if (netease) mapOf("Referer" to "https://music.163.com",
-            "User-Agent" to "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
-        else mapOf("User-Agent" to UA)
-        val c = openTrustedHttps(url, 6000, 8000, headers)
+        val requestHeaders = (if (netease) mapOf(
+            "Referer" to "https://music.163.com",
+            "User-Agent" to "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36",
+        ) else mapOf("User-Agent" to UA)) + headers
+        val c = openTrustedHttps(url, 6000, 8000, requestHeaders)
         return try {
             val status = c.responseCode
             val retryAfter = c.getHeaderField("Retry-After")
