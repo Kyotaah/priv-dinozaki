@@ -72,8 +72,11 @@ object LyricsRepo {
             val lookupContext = currentCoroutineContext()
             lookupContext.ensureActive()
             val (t, mainArtist, key) = lookup(title, artist, album, durationMs)
-            val cached = cache.get(key, refreshUnsynced)?.lyrics
-            if (cached?.hasWordTiming == true || (cached?.synced == true && cached.provider != null)) {
+            val cachedEntry = cache.get(key, refreshUnsynced)
+            val cached = cachedEntry?.lyrics
+            // Keep the existing instant-cache contract: missing/plain results are revalidated
+            // only when the playback monitor explicitly asks for a refresh.
+            if (cachedEntry != null && (!refreshUnsynced || cached?.synced == true)) {
                 return@withContext cached
             }
 
@@ -208,7 +211,7 @@ object LyricsRepo {
             "Accept" to "application/json, application/ttml+xml, application/xml",
         )
         val searchBody = get("$LRC_RED/search.json?q=$query", headers = headers) ?: return null
-        val hits = JSONObject(searchBody).optJSONArray("hits") ?: return null
+        val hits = runCatching { JSONObject(searchBody).optJSONArray("hits") }.getOrNull() ?: return null
         data class Candidate(val isrc: String, val durationDelta: Double)
 
         val wantedTitle = LyricTiming.normalized(title)
