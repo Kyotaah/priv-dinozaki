@@ -73,7 +73,9 @@ object LyricsRepo {
             lookupContext.ensureActive()
             val (t, mainArtist, key) = lookup(title, artist, album, durationMs)
             val cached = cache.get(key, refreshUnsynced)?.lyrics
-            if (cached?.hasWordTiming == true) return@withContext cached
+            if (cached?.hasWordTiming == true || (cached?.synced == true && cached.provider != null)) {
+                return@withContext cached
+            }
 
             var failed = false
             var plain: String? = null
