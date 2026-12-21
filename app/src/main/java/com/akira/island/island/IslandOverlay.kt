@@ -853,7 +853,10 @@ internal fun IslandBody(
     // The album-art and controls remain; only decorative motion waits until the new size settles.
     val backdropMotion = !s.reduceEffects && !resizingNow.value
     val playerBackdrop = wavesArtworkBackdrop(waveArtwork, animate = backdropMotion, rotation = cardRotation)
-        .then(playerGradient(gradientMedia, s.usesBackdropBlur(large), animated = backdropMotion, rotation = cardRotation, vivid = s.gradientVividness / 100f))
+        .then(
+            if (s.ambientGlow) ambientGlow(gradientMedia, s.usesBackdropBlur(large), animated = backdropMotion, vivid = s.gradientVividness / 100f)
+            else playerGradient(gradientMedia, s.usesBackdropBlur(large), animated = backdropMotion, rotation = cardRotation, vivid = s.gradientVividness / 100f),
+        )
     val playerHighlight = if (gradientMedia != null)
         Modifier.playerTouchHighlight(gradientMedia, playerTouch, s.reduceEffects) else Modifier
 

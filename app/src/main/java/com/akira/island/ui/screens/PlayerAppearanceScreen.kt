@@ -56,6 +56,9 @@ fun PlayerAppearanceScreen(onBack: () -> Unit, initiallyExpanded: Boolean = true
                     s.playerGradient, color = Tile.Purple, newFeature = NewFeature.PLAYER_GRADIENT) { enabled ->
                     SettingsRepo.update { copy(playerGradient = enabled) }
                 }
+                GroupToggle(Pos.Middle, Icons.Rounded.Gradient, tr("Эмбиент-свет", "Ambient light"),
+                    tr("Чёрная карточка, снизу поднимается свет цветов обложки и пульсирует в такт музыке", "A black card with album-coloured light rising from the bottom and moving with the music"),
+                    s.ambientGlow, color = Tile.Purple) { SettingsRepo.update { copy(ambientGlow = it) } }
                 GroupSlider(Pos.Middle, Icons.Rounded.Gradient, tr("Яркость градиентов", "Gradient brightness"),
                     s.gradientVividness.toFloat(), 0f..100f, "${s.gradientVividness}%", color = Tile.Purple) { v ->
                     SettingsRepo.update { copy(gradientVividness = v.toInt()) }

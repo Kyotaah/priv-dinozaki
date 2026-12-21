@@ -665,6 +665,8 @@ data class IslandSettings(
     val mediaAllowedApps: Set<String> = emptySet(),
     val idleNetworkRate: Boolean = false,
     val playerGradient: Boolean = true,
+    /** Black music card with album-coloured light rising from the bottom edge and following the music */
+    val ambientGlow: Boolean = true,
     /** 0–100: how bright and saturated the player gradient and equalizer colours are */
     val gradientVividness: Int = 60,
 

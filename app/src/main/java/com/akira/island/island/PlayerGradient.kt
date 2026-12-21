@@ -219,3 +219,80 @@ internal fun Modifier.trackPlayerLight(touch: MutableState<PlayerLightTouch>) = 
         }
     }
 }
+
+/** Colours for the ambient glow: the artwork's own two accents, two neighbours on the colour wheel and a pale rim. */
+internal fun ambientGlowPalette(accent: Color, secondary: Color?, vivid: Float): List<Color> {
+    val a = vividColor(accent.takeUnless { it == Color.Unspecified } ?: Color(0xFFC6C3F7), 0.35f + 0.65f * vivid)
+    val b = vividColor(secondary?.takeUnless { it == Color.Unspecified } ?: shiftHue(a, 38f), 0.35f + 0.65f * vivid)
+    return listOf(a, b, shiftHue(a, -34f), shiftHue(b, 30f), lerp(a, Color.White, 0.62f))
+}
+
+private fun shiftHue(color: Color, degrees: Float): Color {
+    val srgb = color.convert(ColorSpaces.Srgb)
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(
+        android.graphics.Color.rgb((srgb.red * 255).toInt(), (srgb.green * 255).toInt(), (srgb.blue * 255).toInt()), hsv)
+    hsv[0] = (hsv[0] + degrees + 360f) % 360f
+    return Color(android.graphics.Color.HSVToColor(hsv))
+}
+
+/**
+ * "Ambient light" behind the music card: a deep black card with soft, album-coloured light welling up from the bottom edge.
+ * Several blurred colour blobs drift sideways, and the glow rises and falls with the music (real audio level when
+ * live beats are on, a gentle breathing otherwise). Cached brushes; only translations change per frame.
+ */
+@Composable
+internal fun ambientGlow(media: MediaInfo?, glass: Boolean, animated: Boolean, vivid: Float): Modifier {
+    if (media == null) return Modifier
+    val palette = remember(media.accent, media.artworkSecondaryAccent, vivid) {
+        ambientGlowPalette(media.accent, media.artworkSecondaryAccent, vivid)
+    }
+    val playing = media.playing
+    val time = rememberFxClock(animated && playing)
+    val energy = remember { floatArrayOf(0.35f) }
+    return Modifier.drawWithCache {
+        val w = size.width
+        val h = size.height
+        val blobRadius = floatArrayOf(0.58f, 0.52f, 0.5f, 0.46f, 0.7f).map { it * maxOf(w, h * 1.4f) }
+        val brushes = palette.mapIndexed { i, c ->
+            val r = blobRadius[i]
+            Brush.radialGradient(
+                0f to c.copy(alpha = 0.95f), 0.5f to c.copy(alpha = 0.42f), 1f to c.copy(alpha = 0f),
+                center = Offset.Zero, radius = r,
+            )
+        }
+        val rim = Brush.verticalGradient(
+            0f to Color.Transparent,
+            0.62f to Color.Transparent,
+            1f to lerp(palette[0], Color.White, 0.55f).copy(alpha = if (glass) 0.55f else 0.85f),
+        )
+        val base = PlayerBackdropDark.copy(alpha = if (glass) 0.40f else 0.93f)
+        val speeds = floatArrayOf(0.00031f, -0.00042f, 0.00052f, -0.00027f, 0.00036f)
+        val phases = floatArrayOf(0f, 1.7f, 3.1f, 4.4f, 5.6f)
+        val homes = floatArrayOf(0.08f, 0.30f, 0.52f, 0.76f, 0.5f)
+        onDrawBehind {
+            drawRect(base)
+            val t = time.value.toFloat()
+            val live = com.akira.island.service.LiveBeat.active.value
+            val target = when {
+                !playing -> 0.18f
+                live -> (0.25f + com.akira.island.service.LiveBeat.level() * 1.1f + com.akira.island.service.LiveBeat.pulse() * 0.35f).coerceIn(0f, 1f)
+                else -> 0.5f + 0.3f * sin(t * 0.0021f) + 0.2f * sin(t * 0.0057f + 1f)
+            }
+            // Rises quickly on a beat and settles slowly, like a light with some weight.
+            val e = energy[0] + (target - energy[0]) * (if (target > energy[0]) 0.35f else 0.08f)
+            energy[0] = e
+            val alpha = if (glass) 0.62f else 1f
+            for (i in brushes.indices) {
+                val wave = 0.75f + 0.25f * sin(t * (0.0009f + i * 0.00018f) + phases[i])
+                val cx = w * (homes[i] + 0.10f * sin(t * speeds[i] * 6.28f + phases[i]))
+                val rise = (0.12f + 0.30f * e) * wave
+                val cy = h * (1.06f - rise - (if (i == 4) 0f else 0.04f * i.coerceAtMost(2)))
+                translate(cx, cy) {
+                    drawCircle(brushes[i], center = Offset.Zero, radius = blobRadius[i] * (0.85f + 0.3f * e), alpha = alpha * (0.7f + 0.3f * e))
+                }
+            }
+            drawRect(rim)
+        }
+    }
+}
