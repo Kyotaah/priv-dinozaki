@@ -7,3 +7,6 @@
 -keepclasseswithmembers class com.akira.island.data.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
+
+-keep class com.akira.island.xposed.** { *; }
+-dontwarn de.robv.android.xposed.**

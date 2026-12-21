@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "Dinozaki"
 include(":app")
+include(":xposed-stub")

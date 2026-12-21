@@ -699,11 +699,17 @@ class IslandService : AccessibilityService() {
             }
         }
 
+        // With the LSPosed module active, the real status bar icons fade out and back (no overlay strip).
+        scope.launch {
+            combine(SettingsRepo.state, IslandBus.expanded) { st, open -> st.rootStatusFade && st.fadeStatusBar && !st.expandBelowStatusBar && open }
+                .distinctUntilChanged().drop(1).collect { hidden -> sendStatusFade(if (hidden) 0f else 1f) }
+        }
+
         val touchRoot = TouchRoot(this, { display }, { x, y -> onOutsideTouch(x, y) })
         runCatching { wm?.addView(touchRoot, touchParams) }.onSuccess { touch = touchRoot }
         // The faded status bar takes the colour of the app behind it, sampled just as a card opens.
         scope.launch {
-            combine(SettingsRepo.state, IslandBus.expanded) { st, open -> open && st.fadeStatusBar && !st.expandBelowStatusBar }
+            combine(SettingsRepo.state, IslandBus.expanded) { st, open -> open && st.fadeStatusBar && !st.rootStatusFade && !st.expandBelowStatusBar }
                 .distinctUntilChanged().collectLatest { on ->
                     if (!on) { IslandBus.statusBarTint.value = null; return@collectLatest }
                     // Live: keep following whatever is under the bar (scrolling, videos, page changes) while the card is open.
@@ -714,6 +720,13 @@ class IslandService : AccessibilityService() {
             combine(SettingsRepo.state, IslandBus.expanded, IslandBus.screenOn, IslandBus.powerSave, IslandBus.locked) {
                     _, _, _, _, _ -> Unit
             }.collect { scheduleBackdrop() }
+        }
+    }
+
+    private fun sendStatusFade(alpha: Float) {
+        runCatching {
+            sendBroadcast(android.content.Intent("com.dinozaki.island.STATUS_FADE").setPackage("com.android.systemui")
+                .putExtra("alpha", alpha).putExtra("duration", 220L))
         }
     }
 
@@ -1384,6 +1397,7 @@ class IslandService : AccessibilityService() {
         events?.stop()
         torch?.stop()
         privacy?.stop()
+        sendStatusFade(1f)
         alarm?.stop()
         calls?.stop()
         navReader?.stop()

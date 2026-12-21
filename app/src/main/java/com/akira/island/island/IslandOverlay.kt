@@ -556,7 +556,7 @@ fun IslandOverlay(
         // Пасхалка: свечение за островом, вспышки и звёзды поверх
         if (eggOn) EggGlow { body.value }
         // Expanded card: the status bar behind it fades out smoothly (instead of the card dropping below it)
-        if (s.fadeStatusBar && !s.expandBelowStatusBar && !calibrating) StatusBarFade(showExpanded, s)
+        if (s.fadeStatusBar && !s.rootStatusFade && !s.expandBelowStatusBar && !calibrating) StatusBarFade(showExpanded, s)
         // Gooey merge: while the second activity slides out of (or back into) the island, a neck of the
         // same colour stretches between them and pinches off, like blobs of liquid.
         if (!calibrating && !s.notch && !s.reduceEffects && s.expandStyle != ExpandStyle.INSTANT && s.bubble) {

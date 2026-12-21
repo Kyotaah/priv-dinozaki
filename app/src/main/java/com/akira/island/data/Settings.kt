@@ -355,6 +355,8 @@ data class IslandSettings(
     val hiddenNotifApps: Set<String> = emptySet(),
     /** Fade the system status bar behind an expanded card, instead of dropping the card below it */
     val fadeStatusBar: Boolean = false,
+    /** Fade the real status bar icons through the optional LSPosed module (scope: System UI) instead of drawing over them */
+    val rootStatusFade: Boolean = false,
     /** Навигация, такси и доставка — «живые активности» из постоянных уведомлений */
     val cardLive: Boolean = true,
     /** Launch an offline mini-game collection from the expanded idle card. */

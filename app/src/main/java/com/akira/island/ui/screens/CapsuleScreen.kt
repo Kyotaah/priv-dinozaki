@@ -225,10 +225,14 @@ fun AnimScreen(onBack: () -> Unit) {
         GroupToggle(Pos.Single, Icons.Rounded.Height, tr("Карточки под строкой состояния", "Cards below the status bar"),
             tr("В портретной ориентации опускает широкие карточки ниже выреза", "Move wide cards below the cutout in portrait"),
             s.expandBelowStatusBar, color = Tile.Blue) { SettingsRepo.update { copy(expandBelowStatusBar = it) } }
-        GroupToggle(Pos.Single, Icons.Rounded.Height, tr("Скрывать строку состояния", "Fade the status bar"),
+        GroupToggle(Pos.First, Icons.Rounded.Height, tr("Скрывать строку состояния", "Fade the status bar"),
             tr("Раскрытая карточка плавно гасит строку состояния вместо того, чтобы опускаться ниже. Лучше всего на тёмных экранах",
                 "An expanded card fades the status bar out instead of dropping below it. Works best on dark screens"),
             s.fadeStatusBar, color = Tile.Teal) { SettingsRepo.update { copy(fadeStatusBar = it) } }
+        GroupToggle(Pos.Last, Icons.Rounded.Height, tr("Настоящая строка состояния (LSPosed)", "Fade the real status bar (LSPosed)"),
+            tr("Плавно гасит сами значки и часы, а не рисует поверх. Включите модуль в LSPosed с областью «Интерфейс системы» и перезапустите её",
+                "Fades the actual icons and clock instead of drawing over them. Enable this module in LSPosed with the System UI scope, then restart it"),
+            s.rootStatusFade, color = Tile.Teal) { SettingsRepo.update { copy(rootStatusFade = it) } }
         SectionHeader(tr("Движение", "Motion"))
         Group {
             GroupItem(Pos.First, Icons.Rounded.Animation, tr("Стиль раскрытия", "Expansion style"), s.expandStyle.title, color = Tile.Purple,

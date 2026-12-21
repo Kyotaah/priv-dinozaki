@@ -47,6 +47,8 @@ android {
 }
 
 dependencies {
+    // Xposed API stubs: the framework supplies the real classes inside SystemUI, so they are never packaged.
+    compileOnly(project(":xposed-stub"))
     implementation(libs.shizuku.api)
     implementation(libs.shizuku.provider)
 
