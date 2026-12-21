@@ -49,8 +49,8 @@ internal object TtmlLyricsParser {
             setFeatureIfSupported("http://xml.org/sax/features/external-general-entities", false)
             setFeatureIfSupported("http://xml.org/sax/features/external-parameter-entities", false)
             setFeatureIfSupported("http://apache.org/xml/features/nonvalidating/load-external-dtd", false)
-            setAttributeIfSupported(XMLConstants.ACCESS_EXTERNAL_DTD, "")
-            setAttributeIfSupported(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "")
+            setAttributeIfSupported("http://javax.xml.XMLConstants/property/accessExternalDTD", "")
+            setAttributeIfSupported("http://javax.xml.XMLConstants/property/accessExternalSchema", "")
         }
         val builder = factory.newDocumentBuilder().apply {
             setEntityResolver { _, _ -> throw org.xml.sax.SAXException("External XML entities are not supported") }
