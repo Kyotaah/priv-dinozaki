@@ -61,7 +61,9 @@ jobs:
 
       # Gradle собирает APK без подписи: ключ ему не нужен, и сторонний код сборки его не увидит
       - name: Сборка
-        run: ./gradlew --no-daemon --max-workers=4 testDebugUnitTest lintDebug assembleRelease
+        env:
+          LRC_RED_CONTACT_EMAIL: ${{ secrets.LRC_RED_CONTACT_EMAIL }}
+        run: ./gradlew --no-daemon --max-workers=4 -PlrcRedContactEmail="$LRC_RED_CONTACT_EMAIL" testDebugUnitTest lintDebug assembleRelease
 
       # Подпись — отдельным шагом: ключ из секретов есть только здесь и сразу удаляется
       - name: Подпись
