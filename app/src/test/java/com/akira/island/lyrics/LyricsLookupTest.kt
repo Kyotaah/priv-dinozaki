@@ -20,8 +20,17 @@ import java.time.format.DateTimeFormatter
 import java.util.Collections
 
 class LyricsLookupTest {
-    @Before fun prepare() { Stub.responder = null; Stub.requests.clear(); resetLookup() }
-    @After fun cleanUp() { Stub.responder = null; resetLookup() }
+    @Before fun prepare() {
+        Stub.responder = null
+        Stub.requests.clear()
+        LyricsRepo.lrcRedContactEmailOverrideForTests = "lyrics-test@example.com"
+        resetLookup()
+    }
+    @After fun cleanUp() {
+        Stub.responder = null
+        LyricsRepo.lrcRedContactEmailOverrideForTests = null
+        resetLookup()
+    }
 
     @Test fun `lrc red word timed TTML is preferred over line synced providers`() = runBlocking {
         val ttml = """
