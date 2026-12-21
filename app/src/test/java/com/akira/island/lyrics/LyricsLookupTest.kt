@@ -23,6 +23,39 @@ class LyricsLookupTest {
     @Before fun prepare() { Stub.responder = null; Stub.requests.clear(); resetLookup() }
     @After fun cleanUp() { Stub.responder = null; resetLookup() }
 
+    @Test fun `lrc red word timed TTML is preferred over line synced providers`() = runBlocking {
+        val ttml = """
+            <tt xmlns="http://www.w3.org/ns/ttml">
+              <body><div>
+                <p begin="00:00:11.440" end="00:00:13.000">
+                  <span begin="00:00:11.440" end="00:00:12.000">Hello </span>
+                  <span begin="00:00:12.000" end="00:00:13.000">world</span>
+                </p>
+              </div></body>
+            </tt>
+        """.trimIndent()
+        Stub.responder = { u ->
+            when {
+                u.host == "lrc.red" && u.path == "/search.json" -> Reply(body = JSONObject()
+                    .put("hits", JSONArray().put(JSONObject()
+                        .put("isrc", "USABC1234567")
+                        .put("title", TITLE)
+                        .put("artist", ARTIST)
+                        .put("duration", 193.0)))
+                    .toString())
+                u.host == "lrc.red" && u.path == "/s/USABC1234567.ttml" -> Reply(body = ttml)
+                else -> Reply(404)
+            }
+        }
+        val found = find()!!
+        assertEquals("lrc.red", found.provider)
+        assertTrue(found.hasWordTiming)
+        assertEquals(listOf("Hello", "world"), found.lines.single().words.map { it.text })
+        assertEquals(listOf(11_440L, 12_000L), found.lines.single().words.map { it.startMs })
+        assertEquals(listOf(12_000L, 13_000L), found.lines.single().words.map { it.endMs })
+        assertFalse(Stub.requests.any { it.host == "lrclib.net" })
+    }
+
     @Test fun `failed exact endpoint still searches synchronized lyrics`() = runBlocking {
         Stub.responder = { u -> when (u.host + u.path) {
             "lrclib.net/api/get" -> Reply(503)
@@ -47,7 +80,7 @@ class LyricsLookupTest {
             else -> Reply(503)
         } }
         assertTrue(find()?.synced == true)
-        assertEquals(3, Stub.requests.size)
+        assertEquals(4, Stub.requests.size)
     }
 
     @Test fun `network failure keeps plain text without caching the failed lookup`() = runBlocking {
