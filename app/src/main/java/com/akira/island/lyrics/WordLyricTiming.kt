@@ -15,18 +15,28 @@ internal fun lyricWordSweepOffset(
     if (finalWord.endMs == null && (lineEndMs == null || lineEndMs <= finalWord.startMs)) return null
 
     data class Range(val start: Int, val end: Int, val startMs: Long, val endMs: Long?)
-    val ranges = ArrayList<Range>(words.size)
+    val usableWords = words.filter { it.text.isNotBlank() }
+    if (usableWords.isEmpty()) return null
+    val ranges = ArrayList<Range>(usableWords.size)
     var searchFrom = 0
-    for (word in words) {
+    var previousStart = Long.MIN_VALUE
+    var previousEnd = Long.MIN_VALUE
+    for (word in usableWords) {
         val spoken = word.text.trim()
-        if (spoken.isEmpty()) continue
         val start = text.indexOf(spoken, searchFrom)
-        if (start < 0) continue
+        if (start < 0) return null
         val end = start + spoken.length
-        ranges += Range(start, end, word.startMs, word.endMs)
+        val wordEnd = word.endMs
+        // Badly ordered, overlapping, or backwards source timings are not safe to animate.
+        if (word.startMs < previousStart || (wordEnd != null && wordEnd <= word.startMs) ||
+            word.startMs < previousEnd
+        ) return null
+        ranges += Range(start, end, word.startMs, wordEnd)
         searchFrom = end
+        previousStart = word.startMs
+        previousEnd = wordEnd ?: word.startMs
     }
-    if (ranges.isEmpty()) return null
+    if (ranges.size != usableWords.size) return null
 
     val first = ranges.first()
     if (positionMs < first.startMs) return 0f
