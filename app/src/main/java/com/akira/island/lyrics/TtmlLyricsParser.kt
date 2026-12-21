@@ -19,10 +19,10 @@ import kotlin.math.roundToLong
  */
 internal object TtmlLyricsParser {
     private const val MAX_DOCUMENT_CHARS = 2_000_000
-    private val unsafeXml = Regex("""<!\\s*(?:DOCTYPE|ENTITY)\\b""", RegexOption.IGNORE_CASE)
-    private val whitespace = Regex("""\\s+""")
-    private val clockTime = Regex("""^(?:(\\d+):)?(\\d{1,2}):(\\d{2})(?:\\.(\\d{1,3}))?$""")
-    private val unitTime = Regex("""^(\\d+(?:\\.\\d+)?)(ms|s|m|h)$""", RegexOption.IGNORE_CASE)
+    private val unsafeXml = Regex("""<!\s*(?:DOCTYPE|ENTITY)\b""", RegexOption.IGNORE_CASE)
+    private val whitespace = Regex("""\s+""")
+    private val clockTime = Regex("""^(?:(\d+):)?(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?$""")
+    private val unitTime = Regex("""^(\d+(?:\.\d+)?)(ms|s|m|h)$""", RegexOption.IGNORE_CASE)
 
     private data class RawWord(
         val text: String,
@@ -81,10 +81,7 @@ internal object TtmlLyricsParser {
 
                 val lineText = paragraph.textContent.normalized()
                 if (lineText.isEmpty()) null
-                else {
-                    val lineWords = resolveWordClockOrigin(timedSpans, start, declaredEnd)
-                    RawLine(start, declaredEnd, lineText, lineWords)
-                }
+                else RawLine(start, declaredEnd, lineText, timedSpans)
             }
             .sortedBy { it.timeMs }
             .toList()
@@ -97,8 +94,11 @@ internal object TtmlLyricsParser {
                 ?: nextStart?.takeIf { it > line.timeMs }
                 ?: trackDurationMs.takeIf { it > line.timeMs }
 
-            val words = line.words.mapIndexed { wordIndex, word ->
-                val nextWordStart = line.words.getOrNull(wordIndex + 1)?.beginMs
+            // Resolve relative span clocks after the next paragraph is known, because it can
+            // supply the missing paragraph end and validate the relative-time interpretation.
+            val timedWords = resolveWordClockOrigin(line.words, line.timeMs, end)
+            val words = timedWords.mapIndexed { wordIndex, word ->
+                val nextWordStart = timedWords.getOrNull(wordIndex + 1)?.beginMs
                 val wordEnd = word.endMs?.takeIf { it > word.beginMs }
                     ?: nextWordStart?.takeIf { it > word.beginMs }
                     ?: end?.takeIf { it > word.beginMs }
@@ -120,16 +120,16 @@ internal object TtmlLyricsParser {
         lineEndMs: Long?,
     ): List<RawWord> {
         if (words.isEmpty()) return emptyList()
-        val absoluteFits = lineEndMs != null && words.all { word ->
+        val absoluteFits = words.all { word ->
             word.beginMs >= lineStartMs &&
-                (word.endMs == null || word.endMs <= lineEndMs)
+                (lineEndMs == null || word.endMs == null || word.endMs <= lineEndMs)
         }
         if (absoluteFits) return words
 
-        val relativeFits = lineEndMs != null && words.all { word ->
+        val relativeFits = words.all { word ->
             word.beginMs >= 0L &&
-                safeAdd(lineStartMs, word.beginMs) >= lineStartMs &&
-                (word.endMs == null || safeAdd(lineStartMs, word.endMs) <= lineEndMs)
+                (lineEndMs == null || safeAdd(lineStartMs, word.beginMs) < lineEndMs) &&
+                (lineEndMs == null || word.endMs == null || safeAdd(lineStartMs, word.endMs) <= lineEndMs)
         }
         val offset = if (relativeFits) lineStartMs else 0L
         return words.map { word ->
@@ -172,10 +172,10 @@ internal object TtmlLyricsParser {
             val seconds = match.groupValues[3].toLongOrNull() ?: return null
             val fraction = match.groupValues[4].padEnd(3, '0').toLongOrNull() ?: 0L
             if (minutes >= 60L || seconds >= 60L) return null
-            return safeAdd(
-                safeAdd(hours * 3_600_000L, minutes * 60_000L),
-                seconds * 1_000L + fraction,
-            )
+            if (hours > Long.MAX_VALUE / 3_600_000L) return null
+            val hourMs = hours * 3_600_000L
+            val minuteMs = minutes * 60_000L
+            return safeAdd(safeAdd(hourMs, minuteMs), seconds * 1_000L + fraction)
         }
 
         // TTML media-time values without a unit are interpreted as seconds.
