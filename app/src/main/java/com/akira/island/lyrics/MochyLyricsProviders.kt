@@ -1,6 +1,7 @@
 package com.akira.island.lyrics
 
 import android.util.Xml
+import com.akira.island.BuildConfig
 import com.akira.island.security.openTrustedHttpsRequest
 import com.akira.island.security.readUtf8Bounded
 import kotlinx.coroutines.CancellationException
@@ -29,6 +30,8 @@ internal data class ExternalLyricsCandidate(
 
 internal object MochyLyricsProviders {
     private const val USER_AGENT = "Dinozaki-Android (https://github.com/Kyotaah/priv-dinozaki)"
+    private val lrcRedContactEmail: String get() = BuildConfig.LRC_RED_CONTACT_EMAIL.trim()
+    private val validContactEmail = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
     private const val PROVIDER_TIMEOUT_MS = 8_500L
     private val requestGate = Semaphore(5)
     private val retryAfterByHost = ConcurrentHashMap<String, Long>()
@@ -381,8 +384,11 @@ internal object MochyLyricsProviders {
     }
 
     private suspend fun lrcRed(title: String, artist: String, durationMs: Long): ExternalLyricsCandidate? {
-        if (title.isBlank()) return null
-        val body = get("https://lrc.red/search.json?" + query(mapOf("q" to (title + " " + artist)))) ?: return null
+        if (title.isBlank() || !validContactEmail.matches(lrcRedContactEmail)) return null
+        val lrcRedHeaders = mapOf(
+            "User-Agent" to "Dinozaki/1.7.4 (https://github.com/Kyotaah/priv-dinozaki; $lrcRedContactEmail)",
+        )
+        val body = getLrcRed("https://lrc.red/search.json?" + query(mapOf("q" to (title + " " + artist))), lrcRedHeaders) ?: return null
         val hits = JSONObject(body).optJSONArray("hits") ?: return null
         for (index in 0 until hits.length()) {
             val hit = hits.optJSONObject(index) ?: continue
@@ -390,7 +396,7 @@ internal object MochyLyricsProviders {
             if (!matchesTrack(title, artist, durationMs, hit.optString("title"), hit.optString("artist"), duration)) continue
             val isrc = hit.optString("isrc")
             if (isrc.isBlank()) continue
-            val ttml = get("https://lrc.red/s/" + encode(isrc) + ".ttml") ?: continue
+            val ttml = getLrcRed("https://lrc.red/s/" + encode(isrc) + ".ttml", lrcRedHeaders) ?: continue
             fromTtml("LrcRed", ttml)?.let { return it }
         }
         return null
@@ -550,6 +556,9 @@ internal object MochyLyricsProviders {
     private fun encode(value: String): String = URLEncoder.encode(value, "UTF-8")
 
     private fun get(url: String): String? = request(url, "GET", null, emptyMap())
+
+    private fun getLrcRed(url: String, headers: Map<String, String>): String? =
+        request(url, "GET", null, headers)
 
     private fun getYoutube(url: String): String? = request(url, "GET", null, emptyMap()) { host ->
         host.equals("youtube.com", true) || host.endsWith(".youtube.com", true)
