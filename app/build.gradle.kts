@@ -1,5 +1,11 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
+val lrcRedContactEmail = providers.gradleProperty("lrcRedContactEmail")
+    .orElse(providers.environmentVariable("LRC_RED_CONTACT_EMAIL"))
+    .getOrElse("")
+    .replace("\\", "\\\\")
+    .replace("\"", "\\\"")
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -23,6 +29,7 @@ android {
         targetSdk = 35
         versionCode = 59
         versionName = "1.7.4-dinozaki.6"
+        buildConfigField("String", "LRC_RED_CONTACT_EMAIL", "\"$lrcRedContactEmail\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -41,6 +48,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures {
+        buildConfig = true
         compose = true
         aidl = true
     }
