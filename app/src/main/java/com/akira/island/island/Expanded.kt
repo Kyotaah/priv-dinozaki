@@ -104,6 +104,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -370,17 +371,35 @@ private fun MediaExpanded(m: MediaInfo, s: IslandSettings, lyrics: Lyrics?, batt
 @Composable
 private fun MediaTimeline(m: MediaInfo, s: IslandSettings, lyrics: Lyrics?, secondaryText: Color) {
     val clock = rememberNowState(if (s.reduceEffects) 1_000 else 100, active = m.playing)
-    MediaLyrics(m, s, lyrics, clock)
+    val playbackPosition = remember(m.key, m.positionMs, m.positionTime, m.speed, m.playing) {
+        { m.positionAt(SystemClock.elapsedRealtime()) }
+    }
+    MediaLyrics(m, s, lyrics, clock, playbackPosition)
     if (m.durationMs > 0) MediaSeek(m, clock, secondaryText, s)
 }
 
 @Composable
-private fun MediaLyrics(m: MediaInfo, s: IslandSettings, lyrics: Lyrics?, clock: State<Long>) {
+private fun MediaLyrics(
+    m: MediaInfo,
+    s: IslandSettings,
+    lyrics: Lyrics?,
+    clock: State<Long>,
+    playbackPosition: () -> Long,
+) {
     val lines = lyrics?.takeIf { it.key == m.key && s.lyricsEnabled && it.lines.isNotEmpty() }
     val status by IslandBus.lyricsStatus.collectAsState()
     if (lines != null) {
         Spacer(Modifier.height(14.dp))
-        KaraokeLine(lines, m.positionAt(clock.value), s, m.playing, m.durationMs)
+        KaraokeLine(lines, m.positionAt(clock.value), s, m.playing, m.durationMs, playbackPosition)
+        if (lines.provider == "lrc.red") {
+            val uriHandler = LocalUriHandler.current
+            Text(
+                "Lyrics by lrc.red",
+                color = Color.White.copy(alpha = 0.35f),
+                fontSize = 10.sp,
+                modifier = Modifier.clickable { runCatching { uriHandler.openUri("https://lrc.red") } },
+            )
+        }
     } else if (s.lyricsEnabled && status?.first == m.key) {
         Spacer(Modifier.height(12.dp))
         Text(if (status?.second == LyricsStatus.LOADING) tr("Ищу текст песни…", "Looking for lyrics…") else tr("Текст песни не найден", "No lyrics found"),
@@ -502,22 +521,58 @@ private fun CallExpanded(c: CallInfo) {
 }
 
 /**
- * Мягкая непрерывная подсветка внутри строки и плавная смена по настоящим LRC-меткам.
+ * Compact snapshot of a lyric row so an outgoing row keeps its own word timing during transitions.
+ */
+private data class KaraokeLineContent(
+    val key: String,
+    val index: Int,
+    val text: String,
+    val startMs: Long,
+    val endMs: Long,
+    val words: List<com.akira.island.core.LyricWord>,
+)
+
+/**
+ * Timed lyrics: exact word boundaries drive the karaoke head; line-only LRC keeps the
+ * existing line sweep. Plain lyrics remain static and never receive synthetic timestamps.
  */
 @Composable
-private fun KaraokeLine(lyrics: Lyrics, pos: Long, s: IslandSettings, playing: Boolean, durationMs: Long) {
+private fun KaraokeLine(
+    lyrics: Lyrics,
+    pos: Long,
+    s: IslandSettings,
+    playing: Boolean,
+    durationMs: Long,
+    playbackPosition: () -> Long,
+) {
     if (!lyrics.synced) {
         Text(tr("Текст без синхронизации", "Unsynced lyrics"), color = Dim, fontSize = 11.sp)
-        Text(lyrics.lines.joinToString("\n") { it.text }, color = Color.White.copy(alpha = 0.8f),
+        Text(lyrics.lines.joinToString("\\n") { it.text }, color = Color.White.copy(alpha = 0.8f),
             fontSize = 14.sp, lineHeight = 19.sp,
             modifier = Modifier.fillMaxWidth().heightIn(max = 120.dp).verticalScroll(rememberScrollState()))
         return
     }
     val index = lyrics.indexAt(pos)
-    val text = lyrics.lines.getOrNull(index)?.text?.ifBlank { null } ?: "• • •"
+    val activeEntry = lyrics.lines.getOrNull(index)
+    val text = activeEntry?.text?.ifBlank { null } ?: "• • •"
+    val content = remember(lyrics.key, index, text, activeEntry) {
+        val start = activeEntry?.timeMs ?: 0L
+        val end = activeEntry?.endTimeMs?.takeIf { it > start }
+            ?: lyrics.lines.getOrNull(index + 1)?.timeMs?.takeIf { it > start }
+            ?: durationMs
+        KaraokeLineContent(
+            key = lyrics.key,
+            index = index,
+            text = text,
+            startMs = start,
+            endMs = end,
+            words = activeEntry?.words.orEmpty(),
+        )
+    }
+
     AnimatedContent(
-        // Snapshot the outgoing text too: a new track can have the same line index.
-        targetState = Triple(lyrics.key, index, text),
+        // Snapshot outgoing text and its own word timestamps; a new track can reuse the same line index.
+        targetState = content,
         transitionSpec = {
             val duration = if (s.reduceEffects) 0 else 260
             val transition = if (s.reduceEffects) {
@@ -530,13 +585,17 @@ private fun KaraokeLine(lyrics: Lyrics, pos: Long, s: IslandSettings, playing: B
         },
         label = "lyrics",
     ) { line ->
-        val interval = remember(line) {
-            val start = lyrics.lines.getOrNull(line.second)?.timeMs ?: 0L
-            val end = if (line.second < 0) start else lyrics.lines.getOrNull(line.second + 1)?.timeMs ?: durationMs
-            start to end
-        }
-        SmoothKaraokeText(line.third, pos, interval.first, interval.second, playing,
-            current = line.first == lyrics.key && line.second == index, settings = s)
+        SmoothKaraokeText(
+            text = line.text,
+            positionMs = pos,
+            startMs = line.startMs,
+            endMs = line.endMs,
+            playing = playing,
+            current = line.key == lyrics.key && line.index == index,
+            settings = s,
+            words = line.words,
+            positionProvider = playbackPosition,
+        )
     }
 }
 
