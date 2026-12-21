@@ -36,6 +36,28 @@ class LyricSweepTest {
         }
     }
 
+    @Test fun `word sweep follows supplied word intervals and text positions`() {
+        val words = listOf(
+            com.akira.island.core.LyricWord("Hello", 1_000, 1_500),
+            com.akira.island.core.LyricWord("there", 1_500, 2_500),
+        )
+        assertEquals(0f, lyricWordSweepOffset("Hello there", words, 1_000)!!, 0f)
+        assertEquals(2.5f, lyricWordSweepOffset("Hello there", words, 1_250)!!, 0.0001f)
+        assertEquals(6f, lyricWordSweepOffset("Hello there", words, 1_500)!!, 0.0001f)
+        assertEquals(8.5f, lyricWordSweepOffset("Hello there", words, 2_000)!!, 0.0001f)
+        assertEquals(11f, lyricWordSweepOffset("Hello there", words, 2_500)!!, 0.0001f)
+    }
+
+    @Test fun `word sweep eases across real pauses without fabricating word durations`() {
+        val words = listOf(
+            com.akira.island.core.LyricWord("one", 0, 1_000),
+            com.akira.island.core.LyricWord("two", 2_000, 3_000),
+        )
+        assertEquals(3f, lyricWordSweepOffset("one two", words, 1_000)!!, 0.0001f)
+        assertEquals(3.5f, lyricWordSweepOffset("one two", words, 1_500)!!, 0.0001f)
+        assertNull(lyricWordSweepOffset("different text", words, 1_500))
+    }
+
     @Test fun `ordinary playing updates interpolate`() {
         assertFalse(animateLyricSweep(12_000, 12_000, true))
         assertTrue(animateLyricSweep(12_000, 12_100, true))
