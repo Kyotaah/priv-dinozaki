@@ -1880,7 +1880,24 @@ private fun StatusBarFade(visible: Boolean, s: IslandSettings) {
         androidx.compose.animation.core.tween(if (visible) 260 else 200, easing = androidx.compose.animation.core.FastOutSlowInEasing),
         label = "statusBarFade",
     )
-    val tint by IslandBus.statusBarTint.collectAsState()
+    val sampled by IslandBus.statusBarTint.collectAsState()
+    // Follow the app underneath smoothly: each new sample eases in instead of snapping.
+    val shown = remember { androidx.compose.runtime.mutableStateOf<List<Color>?>(null) }
+    val fade = remember { androidx.compose.animation.core.Animatable(1f) }
+    val from = remember { androidx.compose.runtime.mutableStateOf<List<Color>?>(null) }
+    LaunchedEffect(sampled) {
+        val next = sampled?.map { Color(it) }
+        val cur = shown.value
+        if (next == null) { shown.value = null; return@LaunchedEffect }
+        if (cur == null || cur.size != next.size) { shown.value = next; return@LaunchedEffect }
+        from.value = cur
+        fade.snapTo(0f)
+        fade.animateTo(1f, androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.LinearEasing)) {
+            shown.value = cur.indices.map { lerp(cur[it], next[it], value) }
+        }
+        shown.value = next
+    }
+    val tint = shown.value
     if (alpha <= 0.01f) return
     androidx.compose.foundation.layout.Box(
         Modifier.fillMaxSize()
@@ -1894,12 +1911,15 @@ private fun StatusBarFade(visible: Boolean, s: IslandSettings) {
                 val h = (bar - windowTop).coerceAtLeast(0f)
                 if (h <= 0f) return@drawBehind
                 val fallback = Color(s.color)
-                val c = tint?.map { Color(it) } ?: List(4) { fallback }
+                val c = tint ?: List(12) { fallback }
                 val feather = 7.dp.toPx()
                 // Colour: the app's own colour across the bar, blended towards the island's near the middle.
                 drawRect(
                     Brush.horizontalGradient(
-                        0f to c[0], 0.3f to c[1], 0.5f to lerp(c[1], c[2], 0.5f), 0.7f to c[2], 1f to c[3],
+                        colorStops = Array(c.size) { i ->
+                            val fx = if (c.size == 12) floatArrayOf(0.02f, 0.07f, 0.13f, 0.19f, 0.25f, 0.31f, 0.69f, 0.75f, 0.81f, 0.87f, 0.93f, 0.98f)[i] else i / (c.size - 1f)
+                            fx to c[i]
+                        },
                     ),
                     size = androidx.compose.ui.geometry.Size(size.width, h + feather),
                 )

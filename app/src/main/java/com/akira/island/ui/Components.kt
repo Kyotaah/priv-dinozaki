@@ -107,8 +107,14 @@ private val LocalSettingsGroup = staticCompositionLocalOf { false }
 private val SettingsGroupShape = RoundedCornerShape(20.dp)
 
 @Composable
-private fun Modifier.settingsSurface() = clip(SettingsGroupShape)
-    .background(Ui.Card).border(1.dp, Ui.CardBorder, SettingsGroupShape)
+private fun Modifier.settingsSurface(): Modifier {
+    // A faint sheen on top and a rim that is brighter at the top edge, like glass catching light.
+    val top = lerp(Ui.Card, if (Ui.isLight) Color.White else Ui.Primary, if (Ui.isLight) 0.5f else 0.06f)
+    val rimTop = lerp(Ui.CardBorder, if (Ui.isLight) Color.White else Ui.Primary, if (Ui.isLight) 0.4f else 0.22f)
+    return clip(SettingsGroupShape)
+        .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(top, Ui.Card)))
+        .border(1.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(rimTop, Ui.CardBorder)), SettingsGroupShape)
+}
 
 @Composable
 private fun IslandSwitch(checked: Boolean, enabled: Boolean = true) {
@@ -335,7 +341,10 @@ fun ItemIcon(icon: ImageVector, color: Color?, size: Dp = 32.dp) {
     val accent = color ?: Ui.Sub
     val tint = if (Ui.isLight && color != null) lerp(color, Ui.Text, 0.41f) else accent
     Box(
-        Modifier.size(size).background(lerp(Ui.IconBg, accent, 0.11f), RoundedCornerShape(10.dp)),
+        Modifier.size(size)
+            .clip(RoundedCornerShape(10.dp))
+            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(lerp(Ui.IconBg, accent, 0.24f), lerp(Ui.IconBg, accent, 0.07f))))
+            .border(0.7.dp, accent.copy(alpha = 0.22f), RoundedCornerShape(10.dp)),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, null, tint = tint, modifier = Modifier.size(if (size == 32.dp) 20.dp else size * 0.62f))

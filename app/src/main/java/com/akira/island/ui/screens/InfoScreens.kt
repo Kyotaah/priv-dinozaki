@@ -248,7 +248,8 @@ private fun AppHeader(version: String, update: UpdateState) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // Как значок приложения на рабочем столе: капсула на сиреневом
-        Box(Modifier.size(84.dp).clip(RoundedCornerShape(24.dp)).background(colorResource(R.color.launcher_bg)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(84.dp).clip(RoundedCornerShape(24.dp)), contentAlignment = Alignment.Center) {
+            Image(ImageVector.vectorResource(R.drawable.ic_launcher_background), null, Modifier.requiredSize(126.dp))
             Image(ImageVector.vectorResource(R.drawable.ic_launcher_foreground), null, Modifier.requiredSize(126.dp))
         }
         Spacer(Modifier.height(14.dp))

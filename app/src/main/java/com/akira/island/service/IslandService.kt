@@ -704,7 +704,11 @@ class IslandService : AccessibilityService() {
         // The faded status bar takes the colour of the app behind it, sampled just as a card opens.
         scope.launch {
             combine(SettingsRepo.state, IslandBus.expanded) { st, open -> open && st.fadeStatusBar && !st.expandBelowStatusBar }
-                .distinctUntilChanged().collect { if (it) sampleStatusBar() }
+                .distinctUntilChanged().collectLatest { on ->
+                    if (!on) { IslandBus.statusBarTint.value = null; return@collectLatest }
+                    // Live: keep following whatever is under the bar (scrolling, videos, page changes) while the card is open.
+                    while (true) { sampleStatusBar(); kotlinx.coroutines.delay(260) }
+                }
         }
         scope.launch {
             combine(SettingsRepo.state, IslandBus.expanded, IslandBus.screenOn, IslandBus.powerSave, IslandBus.locked) {
@@ -714,12 +718,14 @@ class IslandService : AccessibilityService() {
     }
 
     private var lastStatusShot = 0L
+    private val STATUS_FX = floatArrayOf(0.02f, 0.07f, 0.13f, 0.19f, 0.25f, 0.31f, 0.69f, 0.75f, 0.81f, 0.87f, 0.93f, 0.98f)
+    private val STATUS_SAMPLES get() = STATUS_FX.size
 
     /** Reads four colours from the row just under the status bar, away from the island itself. */
     private fun sampleStatusBar() {
         if (android.os.Build.VERSION.SDK_INT < 30) return
         val now = android.os.SystemClock.elapsedRealtime()
-        if (now - lastStatusShot < 700) return
+        if (now - lastStatusShot < 240) return
         lastStatusShot = now
         runCatching {
             takeScreenshot(android.view.Display.DEFAULT_DISPLAY, mainExecutor, object : android.accessibilityservice.AccessibilityService.TakeScreenshotCallback {
@@ -735,8 +741,9 @@ class IslandService : AccessibilityService() {
                             val id = res.getIdentifier("status_bar_height", "dimen", "android")
                             val bar = if (id > 0) res.getDimensionPixelSize(id) else (24 * res.displayMetrics.density).toInt()
                             val y = (bar + 2).coerceIn(0, soft.height - 3)
-                            val out = IntArray(4)
-                            floatArrayOf(0.05f, 0.22f, 0.78f, 0.95f).forEachIndexed { i, fx ->
+                            // The middle is where the island sits, so sample both sides and let the strip join them.
+                            val out = IntArray(STATUS_SAMPLES)
+                            STATUS_FX.forEachIndexed { i, fx ->
                                 val x = (soft.width * fx).toInt().coerceIn(6, soft.width - 7)
                                 var r = 0; var g = 0; var b = 0; var n = 0
                                 for (dx in -6..6 step 3) for (dy in 0..2) {
