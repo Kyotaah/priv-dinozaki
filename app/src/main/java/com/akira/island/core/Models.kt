@@ -45,12 +45,30 @@ internal fun isPlaybackLoading(state: Int?): Boolean =
 /** Своя кнопка плеера: что отправить ему и включена ли она уже (трек уже нравится). */
 data class PlayerAction(val action: String, val on: Boolean, val notificationIntent: PendingIntent? = null)
 
-data class LyricLine(val timeMs: Long, val text: String)
+/** A real source-provided word or syllable interval. A missing end stays unknown. */
+data class LyricWord(
+    val text: String,
+    val startMs: Long,
+    val endMs: Long? = null,
+)
+
+data class LyricLine(
+    val timeMs: Long,
+    val text: String,
+    val words: List<LyricWord> = emptyList(),
+    val endTimeMs: Long? = null,
+)
 
 enum class LyricsStatus { LOADING, MISSING, FOUND }
 
 /** [synced] = false — обычный текст без временных меток; его нельзя показывать как караоке. */
-data class Lyrics(val key: String, val lines: List<LyricLine>, val synced: Boolean = true) {
+data class Lyrics(
+    val key: String,
+    val lines: List<LyricLine>,
+    val synced: Boolean = true,
+    val provider: String? = null,
+) {
+    val hasWordTiming: Boolean get() = lines.any { it.words.isNotEmpty() }
     /** Индекс строки, которая поётся в момент [pos], или -1 до первой строки. */
     fun indexAt(pos: Long): Int {
         var lo = 0
