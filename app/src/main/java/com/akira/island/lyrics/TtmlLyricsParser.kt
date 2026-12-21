@@ -37,7 +37,7 @@ internal object TtmlLyricsParser {
         val words: List<RawWord>,
     )
 
-    fun parse(documentText: String, trackDurationMs: Long = 0L): List<LyricLine> {
+    fun parse(documentText: String): List<LyricLine> {
         require(documentText.length <= MAX_DOCUMENT_CHARS) { "TTML document is too large" }
         require(!unsafeXml.containsMatchIn(documentText)) { "DTD and entity declarations are not supported" }
 
@@ -92,7 +92,6 @@ internal object TtmlLyricsParser {
             val nextStart = rawLines.getOrNull(index + 1)?.timeMs
             val end = line.declaredEndMs?.takeIf { it > line.timeMs }
                 ?: nextStart?.takeIf { it > line.timeMs }
-                ?: trackDurationMs.takeIf { it > line.timeMs }
 
             // Resolve relative span clocks after the next paragraph is known, because it can
             // supply the missing paragraph end and validate the relative-time interpretation.
