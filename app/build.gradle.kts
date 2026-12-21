@@ -1,16 +1,16 @@
-val lrcRedContactEmail = providers.gradleProperty("lrcRedContactEmail")
-    .orElse(providers.environmentVariable("LRC_RED_CONTACT_EMAIL"))
-    .getOrElse("")
-    .trim()
-    .replace("\\", "\\\\")
-    .replace("\"", "\\\"")
-
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
 }
+
+val lrcRedContactEmail = providers.gradleProperty("lrcRedContactEmail")
+    .orElse(providers.environmentVariable("LRC_RED_CONTACT_EMAIL"))
+    .getOrElse("")
+    .trim()
+    .replace("\\", "\\\\")
+    .replace("\"", "\\\"")
 
 android {
     namespace = "com.akira.island"
