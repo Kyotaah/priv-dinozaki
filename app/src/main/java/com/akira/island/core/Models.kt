@@ -155,7 +155,13 @@ data class PlayerAction(val action: String, val on: Boolean, val notificationInt
 
 data class LyricWord(val timeMs: Long, val text: String, val endTimeMs: Long = 0L)
 
-data class LyricLine(val timeMs: Long, val text: String, val words: List<LyricWord> = emptyList())
+data class LyricLine(
+    val timeMs: Long,
+    val text: String,
+    val words: List<LyricWord> = emptyList(),
+    /** Native TTML paragraph end, when the source supplies one. */
+    val endTimeMs: Long? = null,
+)
 
 enum class LyricsStatus { LOADING, MISSING, FOUND }
 

@@ -3,10 +3,11 @@ package com.akira.island.island
 import kotlin.math.abs
 
 /**
- * Display clock that follows the stabilized media-session anchor without ever stepping backwards
- * during normal playback. A re-anchor that lands behind us (player jitter, Bluetooth, repeated
- * samples) is absorbed by running slower for a moment; one that lands ahead is caught up quickly,
- * so the lyric highlight neither rewinds nor trails. Real seeks and pauses snap immediately.
+ * Frame clock following the stabilized media-session anchor.
+ *
+ * Small backward anchor corrections are treated as stale/jitter: the display keeps advancing at
+ * the real playback rate instead of entering slow motion. Small forward corrections are applied
+ * immediately so lyrics do not trail the singer. Large discontinuities, pauses and seeks re-anchor.
  */
 internal class PlaybackFollower {
     private var position = Double.NaN
@@ -22,20 +23,20 @@ internal class PlaybackFollower {
             lastNow = now
             return targetMs
         }
+
         val rate = speed.takeIf { it.isFinite() && it > 0f } ?: 1f
         val advance = (now - lastNow).coerceIn(0L, 100L) * rate.toDouble()
         lastNow = now
-        position += advance
-        val error = targetMs - position
-        position += if (error > 0) error * CATCH_UP else (error * EASE_BACK).coerceAtLeast(-advance * MAX_SLOWDOWN)
+        val predicted = position + advance
+
+        // Never reduce playback rate to follow a slightly stale session sample.
+        // If the source is ahead, follow it immediately; if it is behind, keep real-time pace.
+        position = maxOf(predicted, targetMs.toDouble())
         return position.toLong()
     }
 
     companion object {
-        /** A gap this large is a seek, not jitter. */
+        /** A discontinuity this large is treated as a seek, not ordinary sample jitter. */
         const val SEEK_MS = 1_200L
-        private const val CATCH_UP = 0.5
-        private const val EASE_BACK = 0.15
-        private const val MAX_SLOWDOWN = 0.75
     }
 }

@@ -623,7 +623,9 @@ private fun KaraokeLine(lyrics: Lyrics, position: State<Long>, s: IslandSettings
     val activeLine = lyrics.lines.getOrNull(index)
     val text = activeLine?.text?.ifBlank { null } ?: "• • •"
     val startMs = activeLine?.timeMs ?: 0L
-    val endMs = lyrics.lines.getOrNull(index + 1)?.timeMs ?: durationMs
+    val endMs = activeLine?.endTimeMs?.takeIf { it > startMs }
+        ?: lyrics.lines.getOrNull(index + 1)?.timeMs?.takeIf { it > startMs }
+        ?: durationMs
     val before = s.lyricsStyle.before
     val after = s.lyricsStyle.after
     if (before + after > 0) {

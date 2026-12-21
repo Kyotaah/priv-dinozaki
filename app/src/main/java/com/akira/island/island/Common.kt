@@ -193,9 +193,9 @@ fun rememberPlaybackFrameClock(active: Boolean): State<Long> {
 
 /**
  * Samples the MediaMonitor's stabilized, monotonic playback anchor once per display frame.
- * MediaMonitor already rejects stale/repeated MediaSession samples; [PlaybackFollower] then keeps
- * the display clock forward-only (a late re-anchor can no longer rewind the highlight) while still
- * catching up at once when it is behind, so there is no extra trailing window.
+ * MediaMonitor already rejects stale/repeated MediaSession samples; [PlaybackFollower] keeps the
+ * display clock forward-only and never slows it to follow a slightly stale anchor. Forward
+ * corrections are applied immediately so the lyric highlight does not trail the singer.
  */
 @Composable
 fun rememberPlaybackTimeline(media: MediaInfo, active: Boolean): State<Long> {
