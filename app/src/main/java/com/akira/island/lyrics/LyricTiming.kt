@@ -1,29 +1,57 @@
 package com.akira.island.lyrics
 
 import com.akira.island.core.LyricLine
+import com.akira.island.core.LyricWord
 import java.util.Locale
 
 /** LRC timestamps belong to the recording; plain lyrics must never invent a clock. */
 internal object LyricTiming {
     private val timeTag = Regex("""\[(\d{1,3}):(\d{1,2}(?:[.:]\d{1,3})?)]""")
+    private val wordTag = Regex("""<(\d{1,3}):(\d{1,2}(?:[.:]\d{1,3})?)>""")
     private val offsetTag = Regex("""\[offset:\s*([+-]?\d+)\s*]""", RegexOption.IGNORE_CASE)
 
     fun parse(lrc: String): List<LyricLine> {
         val offset = offsetTag.find(lrc)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
         val out = ArrayList<LyricLine>()
         lrc.lineSequence().forEach { raw ->
-            val tags = timeTag.findAll(raw).toList()
-            if (tags.isEmpty()) return@forEach
-            val text = enhancedLrcText(raw.substring(tags.last().range.last + 1)).trim()
-            tags.forEach tag@ { m ->
-                val minutes = m.groupValues[1].toLongOrNull() ?: return@tag
-                val seconds = m.groupValues[2].replace(':', '.').toDoubleOrNull() ?: return@tag
-                if (seconds !in 0.0..<60.0) return@tag
-                // Positive LRC offset makes a line occur earlier relative to the player clock.
-                out += LyricLine((minutes * 60_000 + (seconds * 1000).toLong() - offset).coerceAtLeast(0L), text)
+            val lineTags = timeTag.findAll(raw).toList()
+            if (lineTags.isEmpty()) return@forEach
+            val content = raw.substring(lineTags.last().range.last + 1)
+            val cleanText = enhancedLrcText(content).trim()
+            if (cleanText.isEmpty()) return@forEach
+
+            val wordTags = wordTag.findAll(content).toList()
+            val parsedWords = wordTags.mapIndexedNotNull { index, tag ->
+                val nextStart = wordTags.getOrNull(index + 1)?.range?.first ?: content.length
+                val spoken = content.substring(tag.range.last + 1, nextStart).trim()
+                val start = parseTimestamp(tag.groupValues[1], tag.groupValues[2]) ?: return@mapIndexedNotNull null
+                if (spoken.isEmpty()) null else LyricWord(spoken, (start - offset).coerceAtLeast(0L))
+            }
+
+            val firstLineTime = parseTimestamp(lineTags.first().groupValues[1], lineTags.first().groupValues[2])
+                ?: return@forEach
+            lineTags.forEach { tag ->
+                val lineTime = parseTimestamp(tag.groupValues[1], tag.groupValues[2]) ?: return@forEach
+                val duplicateShift = lineTime - firstLineTime
+                val words = if (duplicateShift == 0L) parsedWords else parsedWords.map { word ->
+                    word.copy(startMs = (word.startMs + duplicateShift).coerceAtLeast(0L))
+                }
+                out += LyricLine(
+                    timeMs = (lineTime - offset).coerceAtLeast(0L),
+                    text = cleanText,
+                    words = words,
+                )
             }
         }
-        return out.distinct().sortedBy { it.timeMs }
+        return resolveLrcWordEnds(out.distinct().sortedBy { it.timeMs })
+    }
+
+    private fun parseTimestamp(minutesRaw: String, secondsRaw: String): Long? {
+        val minutes = minutesRaw.toLongOrNull() ?: return null
+        val seconds = secondsRaw.replace(':', '.').toDoubleOrNull() ?: return null
+        if (!seconds.isFinite() || seconds !in 0.0..<60.0) return null
+        val value = minutes.toDouble() * 60_000.0 + seconds * 1000.0
+        return if (value > Long.MAX_VALUE.toDouble()) null else value.toLong()
     }
 
     fun plain(text: String): List<LyricLine> = text.lineSequence().map(::enhancedLrcText).map(String::trim)
