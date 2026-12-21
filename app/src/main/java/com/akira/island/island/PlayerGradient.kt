@@ -19,6 +19,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.colorspace.ColorSpaces
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -288,8 +289,8 @@ internal fun ambientGlow(media: MediaInfo?, glass: Boolean, animated: Boolean, v
                 drawRect(gradient, topLeft = Offset(0f, top), size = androidx.compose.ui.geometry.Size(w, rise))
             }
             when (rotation) {
-                90 -> translate(0f, cardH) { androidx.compose.ui.graphics.drawscope.rotate(-90f, Offset.Zero) { paint() } }
-                -90 -> translate(cardW, 0f) { androidx.compose.ui.graphics.drawscope.rotate(90f, Offset.Zero) { paint() } }
+                90 -> translate(0f, cardH) { rotate(-90f, Offset.Zero) { paint() } }
+                -90 -> translate(cardW, 0f) { rotate(90f, Offset.Zero) { paint() } }
                 else -> paint()
             }
         }
