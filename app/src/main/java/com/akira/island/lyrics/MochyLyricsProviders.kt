@@ -1,8 +1,6 @@
 package com.akira.island.lyrics
 
 import android.util.Xml
-import com.akira.island.core.LyricLine
-import com.akira.island.core.LyricWord
 import com.akira.island.security.openTrustedHttpsRequest
 import com.akira.island.security.readUtf8Bounded
 import kotlinx.coroutines.CancellationException
@@ -496,113 +494,8 @@ internal object MochyLyricsProviders {
 
     private fun fromTtml(provider: String, ttml: String): ExternalLyricsCandidate? {
         if (ttml.isBlank()) return null
-        val lines = parseTtml(ttml)
+        val lines = runCatching { TtmlLyricsParser.parse(ttml) }.getOrDefault(emptyList())
         return lines.takeIf { it.isNotEmpty() }?.let { ExternalLyricsCandidate(provider, it, true) }
-    }
-
-    private fun parseTtml(ttml: String): List<LyricLine> = runCatching {
-        val parser = Xml.newPullParser()
-        parser.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
-        parser.setInput(StringReader(ttml))
-        val lines = ArrayList<LyricLine>()
-        var lineStart = -1L
-        var prefix = StringBuilder()
-        var pending = StringBuilder()
-        val words = ArrayList<LyricWord>()
-        var spanStart = -1L
-        var spanEnd = -1L
-        var spanText: StringBuilder? = null
-        var event = parser.eventType
-        while (event != XmlPullParser.END_DOCUMENT) {
-            when (event) {
-                XmlPullParser.START_TAG -> when (parser.name.substringAfter(':')) {
-                    "p" -> {
-                        lineStart = parseTtmlTime(attribute(parser, "begin"))
-                        prefix = StringBuilder()
-                        pending = StringBuilder()
-                        words.clear()
-                        spanEnd = -1L
-                        spanText = null
-                    }
-                    "span" -> if (lineStart >= 0L) {
-                        if (pending.isNotEmpty()) {
-                            if (words.isNotEmpty()) {
-                                val previous = words.removeAt(words.lastIndex)
-                                words += previous.copy(text = previous.text + pending)
-                            } else prefix.append(pending)
-                            pending = StringBuilder()
-                        }
-                        spanStart = parseTtmlTime(attribute(parser, "begin"))
-                        spanEnd = parseTtmlTime(attribute(parser, "end"))
-                        spanText = StringBuilder()
-                    }
-                }
-                XmlPullParser.TEXT, XmlPullParser.CDSECT -> {
-                    val value = parser.text.orEmpty()
-                    if (spanText != null) spanText?.append(value)
-                    else if (lineStart >= 0L) pending.append(value)
-                }
-                XmlPullParser.END_TAG -> when (parser.name.substringAfter(':')) {
-                    "span" -> {
-                        val value = spanText?.toString().orEmpty()
-                        if (value.isNotBlank() && spanStart >= 0L) {
-                            words += LyricWord(spanStart, value, spanEnd.takeIf { it > spanStart } ?: 0L)
-                        }
-                        spanStart = -1L
-                        spanEnd = -1L
-                        spanText = null
-                    }
-                    "p" -> {
-                        if (pending.isNotEmpty()) {
-                            if (words.isNotEmpty()) {
-                                val previous = words.removeAt(words.lastIndex)
-                                words += previous.copy(text = previous.text + pending)
-                            } else prefix.append(pending)
-                        }
-                        if (lineStart < 0L && words.isNotEmpty()) lineStart = words.first().timeMs
-                        val text = (prefix.toString() + words.joinToString("") { it.text }).trim()
-                        if (lineStart >= 0L && text.isNotBlank()) {
-                            val trimmed = if (words.isNotEmpty() && words.joinToString("") { it.text }.trim() == text) {
-                                words.toMutableList().also { list ->
-                                    list[0] = list[0].copy(text = list[0].text.trimStart())
-                                    list[list.lastIndex] = list.last().copy(text = list.last().text.trimEnd())
-                                }.filter { it.text.isNotEmpty() }
-                            } else emptyList()
-                            lines += LyricLine(lineStart, text, trimmed)
-                        }
-                        lineStart = -1L
-                        spanText = null
-                    }
-                }
-            }
-            event = parser.next()
-        }
-        lines.sortedBy { it.timeMs }
-    }.getOrDefault(emptyList())
-
-    private fun attribute(parser: XmlPullParser, wanted: String): String {
-        for (index in 0 until parser.attributeCount) {
-            if (parser.getAttributeName(index).substringAfter(':') == wanted) return parser.getAttributeValue(index).orEmpty()
-        }
-        return ""
-    }
-
-    private fun parseTtmlTime(value: String): Long {
-        val input = value.trim()
-        Regex("""^(\d{1,2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?$""").matchEntire(input)?.let { match ->
-            val hours = match.groupValues[1].toLongOrNull() ?: 0L
-            val minutes = match.groupValues[2].toLongOrNull() ?: 0L
-            val seconds = match.groupValues[3].toLongOrNull() ?: 0L
-            val millis = match.groupValues[4].padEnd(3, '0').take(3).toLongOrNull() ?: 0L
-            return (hours * 3600L + minutes * 60L + seconds) * 1000L + millis
-        }
-        Regex("""^(\d+(?:\.\d+)?)s$""").matchEntire(input)?.let {
-            return ((it.groupValues[1].toDoubleOrNull() ?: 0.0) * 1000.0).toLong()
-        }
-        Regex("""^(\d+(?:\.\d+)?)ms$""").matchEntire(input)?.let {
-            return (it.groupValues[1].toDoubleOrNull() ?: 0.0).toLong()
-        }
-        return -1L
     }
 
     private fun fromRaw(provider: String, raw: String): ExternalLyricsCandidate? {
