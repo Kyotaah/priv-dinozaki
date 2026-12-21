@@ -59,6 +59,7 @@ internal fun SmoothKaraokeText(
     current: Boolean,
     settings: IslandSettings,
     words: List<LyricWord> = emptyList(),
+    wordEndMs: Long? = null,
     positionProvider: () -> Long = { positionMs },
 ) {
     val wave = !settings.reduceEffects && endMs > startMs
@@ -95,7 +96,7 @@ internal fun SmoothKaraokeText(
     val mask = remember { LyricSweepMask() }
     val livePosition = { if (current && playing && wave) framePosition.longValue else positionMs }
     val wordOffset = {
-        lyricWordSweepOffset(text, words, livePosition(), endMs)
+        lyricWordSweepOffset(text, words, livePosition(), wordEndMs)
     }
     val sweep = {
         if (wave) progress.value else 1f
