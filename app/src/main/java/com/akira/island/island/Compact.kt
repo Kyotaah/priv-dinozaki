@@ -362,10 +362,26 @@ private fun CompactContentBody(act: Act, s: IslandSettings, wideWidth: Dp, below
             right = { VideoCompactLabel(act.v.playing) },
         )
 
-        // Every notification presentation uses the same landscape counter-rotation, including compact message pills.
-        is Act.NoticeA -> androidx.compose.runtime.CompositionLocalProvider(LocalGlyphTurn provides 0) {
-            Box(Modifier.uprightBlock(contentRotation, wideWidth)) {
-                NoticeCompact(act.n, s, wideWidth, belowStatusBar)
+        is Act.NoticeA -> {
+            val message = act.n.message
+            val detailRequested by IslandBus.messageDetail.collectAsState()
+            val compactMessagePill = act.n.style == NoticeStyle.MESSAGE &&
+                message != null &&
+                s.messageStyleFor(message.pkg) == MessageStyle.PILL &&
+                (!detailRequested || LocalIslandPreview.current)
+            if (compactMessagePill) {
+                // Keep the notification pill aligned with the landscape island.
+                // Only its avatar/app icon and text counter-rotate in place.
+                androidx.compose.runtime.CompositionLocalProvider(LocalGlyphTurn provides contentRotation) {
+                    NoticeCompact(act.n, s, wideWidth, belowStatusBar)
+                }
+            } else {
+                // Other notification presentations retain their existing whole-block counter-rotation.
+                androidx.compose.runtime.CompositionLocalProvider(LocalGlyphTurn provides 0) {
+                    Box(Modifier.uprightBlock(contentRotation, wideWidth)) {
+                        NoticeCompact(act.n, s, wideWidth, belowStatusBar)
+                    }
+                }
             }
         }
 
@@ -964,13 +980,13 @@ private fun MessagePill(n: Notice, m: AppMessage, s: IslandSettings) {
                 }
                 Text(
                     if (hidden) m.appName else n.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold.island,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.upright(),
                 )
             }
             Spacer(Modifier.width(compactGap(s)))
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 Text(m.appName, color = dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false))
+                    modifier = Modifier.weight(1f, fill = false).upright())
                 if (showIcon && iconPosition == MessageIconPosition.RIGHT) {
                     val icon = if (hidden || s.messageIconMode == MessageIconMode.APP) m.appIcon else m.avatar ?: m.appIcon
                     if (icon != null) {
@@ -991,7 +1007,8 @@ private fun MessagePill(n: Notice, m: AppMessage, s: IslandSettings) {
                 Text(
                     if (hidden) tr("Содержимое скрыто", "Content hidden") else m.text.ifEmpty { m.appName },
                     color = Color.White.copy(alpha = 0.88f), fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp),
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.upright().padding(start = 16.dp, end = 16.dp, top = 2.dp),
                 )
             }
         }
