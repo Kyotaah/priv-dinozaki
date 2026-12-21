@@ -1,3 +1,10 @@
+val lrcRedContactEmail = providers.gradleProperty("lrcRedContactEmail")
+    .orElse(providers.environmentVariable("LRC_RED_CONTACT_EMAIL"))
+    .getOrElse("")
+    .trim()
+    .replace("\\", "\\\\")
+    .replace("\"", "\\\"")
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -16,6 +23,7 @@ android {
         versionCode = 58
         versionName = "1.7.4-dinozaki.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "LRC_RED_CONTACT_EMAIL", "\"$lrcRedContactEmail\"")
     }
 
     // Ключ подписи в репозитории не хранится: релизный APK собирается без подписи,
@@ -37,6 +45,7 @@ android {
         jvmTarget = "17"
     }
     buildFeatures {
+        buildConfig = true
         compose = true
         aidl = true
     }
