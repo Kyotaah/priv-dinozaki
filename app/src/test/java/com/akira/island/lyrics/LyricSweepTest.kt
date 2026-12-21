@@ -48,6 +48,20 @@ class LyricSweepTest {
         assertEquals(11f, lyricWordSweepOffset("Hello there", words, 2_500)!!, 0.0001f)
     }
 
+    @Test fun `incomplete or out of order word lists fall back instead of partially highlighting`() {
+        val incomplete = listOf(
+            com.akira.island.core.LyricWord("hello", 0, 500),
+            com.akira.island.core.LyricWord("missing", 500, 1_000),
+        )
+        assertNull(lyricWordSweepOffset("hello world", incomplete, 250, 1_000))
+
+        val reversed = listOf(
+            com.akira.island.core.LyricWord("hello", 500, 1_000),
+            com.akira.island.core.LyricWord("world", 100, 400),
+        )
+        assertNull(lyricWordSweepOffset("hello world", reversed, 600, 1_500))
+    }
+
     @Test fun `word sweep eases across real pauses without fabricating word durations`() {
         val words = listOf(
             com.akira.island.core.LyricWord("one", 0, 1_000),
