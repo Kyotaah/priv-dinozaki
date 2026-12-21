@@ -548,7 +548,7 @@ private fun KaraokeLine(
 ) {
     if (!lyrics.synced) {
         Text(tr("Текст без синхронизации", "Unsynced lyrics"), color = Dim, fontSize = 11.sp)
-        Text(lyrics.lines.joinToString("\\n") { it.text }, color = Color.White.copy(alpha = 0.8f),
+        Text(lyrics.lines.joinToString("\n") { it.text }, color = Color.White.copy(alpha = 0.8f),
             fontSize = 14.sp, lineHeight = 19.sp,
             modifier = Modifier.fillMaxWidth().heightIn(max = 120.dp).verticalScroll(rememberScrollState()))
         return
@@ -594,7 +594,7 @@ private fun KaraokeLine(
             startMs = line.startMs,
             endMs = line.endMs,
             playing = playing,
-            current = line.key == lyrics.key && line.index == index,
+            current = line.key == lyrics.key && line.index == index && index in lyrics.lines.indices,
             settings = s,
             words = line.words,
             wordEndMs = line.wordEndMs,
