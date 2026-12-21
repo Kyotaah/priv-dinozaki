@@ -667,6 +667,14 @@ data class IslandSettings(
     val playerGradient: Boolean = true,
     /** Black music card with album-coloured light rising from the bottom edge and following the music */
     val ambientGlow: Boolean = true,
+    /** Lyrics Room: background (ARGB), whether it follows the artwork, lyric size %, alignment (0 left, 1 centre), how much the other lines dim % */
+    val roomBg: Int = 0xFF11131C.toInt(),
+    /** 0 solid colour, 1 gradient preset, 2 the artwork's gradient colours, 3 the artwork itself, slightly blurred */
+    val roomMode: Int = 2,
+    val roomPreset: Int = 0,
+    val roomTextScale: Int = 100,
+    val roomAlign: Int = 1,
+    val roomDim: Int = 62,
     /** 0–100: how bright and saturated the player gradient and equalizer colours are */
     val gradientVividness: Int = 60,
 

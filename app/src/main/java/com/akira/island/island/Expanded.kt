@@ -209,7 +209,7 @@ private fun ExpandedContentBody(
                 is Act.InboxA -> InboxExpanded(act.items)
                 is Act.VideoA -> Unit
                 // Зарядка раскрывается как пустой остров: часы, заряд и кнопки — зарядка не закрывает их собой
-                else -> IdleExpanded(s, battery)
+                else -> if (IslandBus.lyricsRoom.collectAsState().value) RoomSettings(s) else IdleExpanded(s, battery)
             }
         }
     }
@@ -486,9 +486,11 @@ private fun MediaControls(media: MediaInfo, settings: IslandSettings) {
     val controlDim = if (gradient) Color.White.copy(alpha = 0.78f) else Dim
     val constellationOn = settings.lyricsConstellation
     val constellationMotion = rememberInfiniteTransition(label = "constellation-toggle")
-    val constellationRotation by constellationMotion.animateFloat(
-        0f, 360f, infiniteRepeatable(tween(8_000, easing = LinearEasing)), label = "constellation-rotation",
-    )
+    // The highlight takes the artwork's own colours, the same ones as the player gradient.
+    val glowPalette = remember(media.accent, media.artworkSecondaryAccent, settings.gradientVividness) {
+        ambientGlowPalette(media.accent, media.artworkSecondaryAccent, settings.gradientVividness / 100f)
+    }
+    val roomOpen by IslandBus.lyricsRoom.collectAsState()
     val constellationPulse by constellationMotion.animateFloat(
         0.96f, 1.04f,
         infiniteRepeatable(tween(1_250, easing = FastOutSlowInEasing), RepeatMode.Reverse),
@@ -501,19 +503,28 @@ private fun MediaControls(media: MediaInfo, settings: IslandSettings) {
             Icons.Rounded.AutoAwesome,
             modifier = Modifier.graphicsLayer {
                 val animate = constellationOn && !settings.reduceEffects
-                rotationZ = if (animate) constellationRotation else 0f
                 val scale = if (animate) constellationPulse else 1f
                 scaleX = scale
                 scaleY = scale
             },
             size = 30.dp,
-            bg = if (constellationOn) Color(0xFF78AFFF).copy(alpha = 0.17f) else Color.Transparent,
-            fg = if (constellationOn) Color(0xFFB8D8FF) else controlDim,
+            bg = if (constellationOn) glowPalette[0].copy(alpha = 0.30f) else Color.Transparent,
+            fg = if (constellationOn) lerp(glowPalette[1], Color.White, 0.5f) else controlDim,
             iconScale = 0.68f,
             label = if (constellationOn) tr("Выключить созвездия", "Turn constellation off")
                 else tr("Включить созвездия", "Turn constellation on"),
         ) {
             SettingsRepo.update { copy(lyricsConstellation = !lyricsConstellation) }
+        }
+        RoundButton(
+            Icons.Rounded.MeetingRoom, size = 30.dp,
+            bg = if (roomOpen) glowPalette[0].copy(alpha = 0.30f) else Color.Transparent,
+            fg = if (roomOpen) lerp(glowPalette[1], Color.White, 0.5f) else controlDim,
+            iconScale = 0.68f,
+            label = if (roomOpen) tr("Настройки комнаты", "Room settings") else tr("Комната текстов", "Lyrics Room"),
+        ) {
+            // Inside the room this opens its settings on the idle card; otherwise it enters the room.
+            if (roomOpen) Controls.expand(Act.Idle.id) else com.akira.island.ui.RoomActivity.open(context)
         }
         media.like?.takeUnless { spotifyLocked }?.let { a ->
             RoundButton(if (a.on) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, size = 30.dp, bg = Color.Transparent,
