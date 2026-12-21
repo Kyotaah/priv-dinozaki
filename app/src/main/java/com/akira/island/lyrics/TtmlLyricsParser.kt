@@ -19,10 +19,10 @@ import kotlin.math.roundToLong
  */
 internal object TtmlLyricsParser {
     private const val MAX_DOCUMENT_CHARS = 2_000_000
-    private val unsafeXml = Regex("""<!\\s*(?:DOCTYPE|ENTITY)\\b""", RegexOption.IGNORE_CASE)
-    private val whitespace = Regex("""\\s+""")
-    private val clockTime = Regex("""^(?:(\\d+):)?(\\d{1,2}):(\\d{2})(?:\\.(\\d{1,3}))?$""")
-    private val unitTime = Regex("""^(\\d+(?:\\.\\d+)?)(ms|s|m|h)$""", RegexOption.IGNORE_CASE)
+    private val unsafeXml = Regex("""<!\s*(?:DOCTYPE|ENTITY)\b""", RegexOption.IGNORE_CASE)
+    private val whitespace = Regex("""\s+""")
+    private val clockTime = Regex("""^(?:(\d+):)?(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?$""")
+    private val unitTime = Regex("""^(\d+(?:\.\d+)?)(ms|s|m|h)$""", RegexOption.IGNORE_CASE)
 
     private data class RawWord(val text: String, val beginMs: Long, val endMs: Long?)
     private data class RawLine(
@@ -72,9 +72,7 @@ internal object TtmlLyricsParser {
                 val words = spanElements.mapNotNull { span ->
                     val begin = span.attrTime("begin") ?: return@mapNotNull null
                     val end = span.attrTime("end") ?: span.attrTime("dur")?.let { safeAdd(begin, it) }
-                    val wordText = span.textContent.orEmpty()
-                        .replace('\\u00A0', ' ')
-                        .trim()
+                    val wordText = span.textContent.orEmpty().replace('\u00A0', ' ').trim()
                     if (wordText.isEmpty()) null else RawWord(wordText, begin, end)
                 }
                 val text = paragraph.textContent.orEmpty().normalized()
@@ -94,7 +92,6 @@ internal object TtmlLyricsParser {
             val lineEnd = line.declaredEndMs?.takeIf { it > line.timeMs }
                 ?: nextStart?.takeIf { it > line.timeMs }
 
-            // Resolve relative span clocks after the paragraph interval is known.
             val timedWords = if (line.wordsCoverLine) {
                 resolveWordClockOrigin(line.words, line.timeMs, lineEnd)
             } else {
@@ -105,11 +102,7 @@ internal object TtmlLyricsParser {
                 val end = word.endMs?.takeIf { it > word.beginMs }
                     ?: nextWordStart?.takeIf { it > word.beginMs }
                     ?: lineEnd?.takeIf { it > word.beginMs }
-                LyricWord(
-                    timeMs = word.beginMs,
-                    text = word.text,
-                    endTimeMs = end ?: 0L,
-                )
+                LyricWord(word.beginMs, word.text, end ?: 0L)
             }.filter { it.timeMs >= line.timeMs && (lineEnd == null || it.timeMs < lineEnd) }
 
             LyricLine(
@@ -187,7 +180,6 @@ internal object TtmlLyricsParser {
             )
         }
 
-        // TTML media-time values without an explicit unit are seconds.
         return value.toDoubleOrNull()
             ?.takeIf { it.isFinite() && it >= 0.0 }
             ?.let { (it * 1_000.0).toLongSafely() }
@@ -202,7 +194,7 @@ internal object TtmlLyricsParser {
         else first + second
 
     private fun String.normalized(): String =
-        replace('\\u00A0', ' ').replace(whitespace, " ").trim()
+        replace('\u00A0', ' ').replace(whitespace, " ").trim()
 
     private fun Element.localTagName(): String =
         (localName ?: tagName.substringAfter(':')).lowercase(Locale.ROOT)
