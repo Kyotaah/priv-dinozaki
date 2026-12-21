@@ -30,8 +30,8 @@ internal object LyricTiming {
 
             val firstLineTime = parseTimestamp(lineTags.first().groupValues[1], lineTags.first().groupValues[2])
                 ?: return@forEach
-            lineTags.forEach { tag ->
-                val lineTime = parseTimestamp(tag.groupValues[1], tag.groupValues[2]) ?: return@forEach
+            lineTags.forEach lineTag@{ tag ->
+                val lineTime = parseTimestamp(tag.groupValues[1], tag.groupValues[2]) ?: return@lineTag
                 val duplicateShift = lineTime - firstLineTime
                 val words = if (duplicateShift == 0L) parsedWords else parsedWords.map { word ->
                     word.copy(startMs = (word.startMs + duplicateShift).coerceAtLeast(0L))
