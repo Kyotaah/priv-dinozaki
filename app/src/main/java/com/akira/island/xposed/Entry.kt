@@ -29,6 +29,7 @@ class Entry : IXposedHookLoadPackage {
         })
     }
 
+    @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag")
     private fun attach(view: View) {
         var receiver: BroadcastReceiver? = null
         view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
