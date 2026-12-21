@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -42,7 +44,7 @@ internal val ROOM_PRESETS: List<Pair<Int, Int>> = listOf(
 @Composable
 internal fun RoomSettings(s: IslandSettings) {
     fun set(block: IslandSettings.() -> IslandSettings) = SettingsRepo.update(block)
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(tr("Настройки комнаты", "Room settings"), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f))
@@ -55,7 +57,7 @@ internal fun RoomSettings(s: IslandSettings) {
             }
         }
         when (s.roomMode) {
-            0 -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
+            0 -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                 ROOM_SOLIDS.forEach { c -> Swatch(Brush.linearGradient(listOf(Color(c), Color(c))), s.roomBg == c) { set { copy(roomBg = c) } } }
             }
             1 -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

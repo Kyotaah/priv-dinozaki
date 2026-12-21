@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -74,6 +75,8 @@ import com.akira.island.core.formatDuration
 import com.akira.island.core.tr
 import com.akira.island.data.IslandSettings
 import com.akira.island.data.SeekBarStyle
+import com.akira.island.data.LyricsStyle
+import com.akira.island.island.SmoothKaraokeText
 import com.akira.island.data.SettingsRepo
 import com.akira.island.island.ROOM_PRESETS
 import com.akira.island.island.RoundButton
@@ -204,17 +207,17 @@ private fun RoomContent(m: MediaInfo, s: IslandSettings) {
         }
         val textColor = if (s.roomMode == 3) Color.White else ink
         Row(Modifier.fillMaxSize().padding(horizontal = 36.dp, vertical = 22.dp), horizontalArrangement = Arrangement.spacedBy(36.dp)) {
-            Column(Modifier.fillMaxHeight().weight(0.42f), verticalArrangement = Arrangement.Center) {
+            Column(Modifier.fillMaxHeight().weight(0.42f), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 val art = m.art
-                Box(Modifier.fillMaxWidth(0.62f).aspectRatio(1f).clip(RoundedCornerShape(18.dp)).background(Color.Black.copy(alpha = 0.25f))) {
+                Box(Modifier.fillMaxWidth(0.74f).aspectRatio(1f).clip(RoundedCornerShape(18.dp)).background(Color.Black.copy(alpha = 0.25f))) {
                     if (art != null) Image(art, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 }
                 Spacer(Modifier.height(12.dp))
-                Text(m.title, color = textColor, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(m.title, color = textColor, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                 Text(listOfNotNull(m.artist.takeIf { it.isNotBlank() }, m.album?.takeIf { it.isNotBlank() }).joinToString(" · "),
-                    color = textColor.copy(alpha = 0.7f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    color = textColor.copy(alpha = 0.7f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     RoundButton(Icons.Rounded.SkipPrevious, size = 42.dp, bg = Color.Transparent, fg = textColor, iconScale = 0.74f,
                         label = tr("Предыдущий трек", "Previous track")) { Controls.prev(m.pkg) }
                     RoundButton(if (m.playing || m.loading) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, size = 50.dp,
@@ -235,7 +238,7 @@ private fun RoomContent(m: MediaInfo, s: IslandSettings) {
                     RoomRepeat.LOOP -> tr("Повтор трека", "Repeat track")
                 }, color = textColor.copy(alpha = 0.6f), fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
                 Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     val pos = position.value
                     Text(formatDuration(pos), color = textColor.copy(alpha = 0.7f), fontSize = 11.sp, maxLines = 1)
                     SeekBar(
@@ -248,13 +251,13 @@ private fun RoomContent(m: MediaInfo, s: IslandSettings) {
                     Text(formatDuration(m.durationMs), color = textColor.copy(alpha = 0.7f), fontSize = 11.sp, maxLines = 1)
                 }
             }
-            LyricsPane(m, s, textColor, position.value, Modifier.fillMaxHeight().weight(0.58f))
+            LyricsPane(m, s, textColor, position, Modifier.fillMaxHeight().weight(0.58f))
         }
     }
 }
 
 @Composable
-private fun LyricsPane(m: MediaInfo, s: IslandSettings, ink: Color, position: Long, modifier: Modifier) {
+private fun LyricsPane(m: MediaInfo, s: IslandSettings, ink: Color, position: State<Long>, modifier: Modifier) {
     val lyrics by IslandBus.lyrics.collectAsState()
     val l = lyrics?.takeIf { it.key == m.key && it.lines.isNotEmpty() }
     if (l == null) {
@@ -264,13 +267,14 @@ private fun LyricsPane(m: MediaInfo, s: IslandSettings, ink: Color, position: Lo
         return
     }
     val index by remember(l, position, s.lyricsOffsetMs) {
-        derivedStateOf { if (l.synced) l.indexAt(position + s.lyricsOffsetMs) else -1 }
+        derivedStateOf { if (l.synced) l.indexAt(position.value + s.lyricsOffsetMs) else -1 }
     }
     val listState = rememberLazyListState()
     LaunchedEffect(l.key, index) {
         if (l.synced && index >= 0) listState.animateScrollToItem(index)
     }
     val scale = s.roomTextScale / 100f
+    val offsetPosition = remember(position, s.lyricsOffsetMs) { derivedStateOf { position.value + s.lyricsOffsetMs } }
     val dimAlpha = (1f - s.roomDim / 100f).coerceIn(0.12f, 1f)
     val align = if (s.roomAlign == 0) TextAlign.Start else TextAlign.Center
     BoxWithConstraints(modifier) {
@@ -280,15 +284,27 @@ private fun LyricsPane(m: MediaInfo, s: IslandSettings, ink: Color, position: Lo
                 val active = !l.synced || i == index
                 val a by animateFloatAsState(if (active) 1f else dimAlpha, tween(320), label = "line alpha")
                 val z by animateFloatAsState(if (active) 1f else 0.88f, tween(320), label = "line scale")
-                Text(
-                    line.text.ifBlank { "♪" }, color = ink, fontSize = (28 * scale).sp, lineHeight = (36 * scale).sp,
-                    fontWeight = FontWeight.Bold, textAlign = align,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
-                        .graphicsLayer {
-                            alpha = a; scaleX = z; scaleY = z
-                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (s.roomAlign == 0) 0f else 0.5f, 0.5f)
-                        },
-                )
+                val wrap = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+                    .graphicsLayer {
+                        alpha = a; scaleX = z; scaleY = z
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (s.roomAlign == 0) 0f else 0.5f, 0.5f)
+                    }
+                if (l.synced && i == index && line.text.isNotBlank()) {
+                    // The current line uses the same word-timed sweep fill as the card (Mochy-style head tracking).
+                    val end = l.lines.getOrNull(i + 1)?.timeMs ?: m.durationMs.takeIf { it > line.timeMs } ?: (line.timeMs + 4_000L)
+                    Box(wrap) {
+                        SmoothKaraokeText(
+                            line.text, offsetPosition, line.timeMs, end,
+                            s.copy(lyricsStyle = LyricsStyle.SWEEP, lyricsScroll = false), line.words, accent = ink,
+                            color = ink, fontSize = (28 * scale).sp, lineHeight = (36 * scale).sp, textAlign = align, maxLines = 6,
+                        )
+                    }
+                } else {
+                    Text(
+                        line.text.ifBlank { "♪" }, color = ink, fontSize = (28 * scale).sp, lineHeight = (36 * scale).sp,
+                        fontWeight = FontWeight.Bold, textAlign = align, modifier = wrap,
+                    )
+                }
             }
         }
     }

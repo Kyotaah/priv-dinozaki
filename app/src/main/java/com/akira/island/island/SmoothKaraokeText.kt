@@ -55,6 +55,11 @@ internal fun SmoothKaraokeText(
     settings: IslandSettings,
     words: List<LyricWord> = emptyList(),
     accent: Color = Color.White,
+    color: Color = Color.White,
+    fontSize: androidx.compose.ui.unit.TextUnit = 14.5.sp,
+    lineHeight: androidx.compose.ui.unit.TextUnit = 18.sp,
+    textAlign: androidx.compose.ui.text.style.TextAlign? = null,
+    maxLines: Int = 5,
 ) {
     // Keep only one ordinary separator between words. This removes provider padding while
     // preserving readable word boundaries and keeps the karaoke offsets mapped to this exact text.
@@ -101,14 +106,15 @@ internal fun SmoothKaraokeText(
 
     Text(
         displayText,
-        color = Color.White,
-        fontSize = 14.5.sp,
-        lineHeight = 18.sp,
+        color = color,
+        fontSize = fontSize,
+        lineHeight = lineHeight,
+        textAlign = textAlign,
         fontWeight = (if (style == LyricsStyle.FOCUS || style == LyricsStyle.FOCUS_STACK) FontWeight.Bold else FontWeight.SemiBold).island,
         style = if (glowing) androidx.compose.ui.text.TextStyle(
             shadow = androidx.compose.ui.graphics.Shadow(accent.copy(alpha = 0.95f), androidx.compose.ui.geometry.Offset.Zero, 26f),
         ) else androidx.compose.ui.text.TextStyle.Default,
-        maxLines = 5,
+        maxLines = maxLines,
         softWrap = true,
         overflow = TextOverflow.Clip,
         onTextLayout = { mask.layout = it },
