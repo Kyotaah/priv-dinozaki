@@ -4,29 +4,27 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PlaybackFollowerTest {
-    @Test fun lateReanchorBehindNeverRewindsTheClock() {
+    @Test fun smallBackwardAnchorCorrectionDoesNotSlowPlayback() {
         val f = PlaybackFollower()
         var now = 1_000L
-        var last = f.step(10_000, now, true, 1f)
-        // Real clock keeps pace, then the anchor drops 400 ms behind.
+        f.step(10_000, now, true, 1f)
+
+        // The source anchor briefly reports 400 ms behind. The visual clock must not slow down.
         for (i in 1..120) {
             now += 16
             val target = 10_000 + (now - 1_000) - if (i > 30) 400 else 0
-            val p = f.step(target, now, true, 1f)
-            assertTrue("rewound at frame $i: $p < $last", p >= last)
-            last = p
+            val actual = f.step(target, now, true, 1f)
+            val realTimePosition = 10_000 + (now - 1_000)
+            assertEquals("slow playback at frame $i", realTimePosition, actual)
         }
-        // It converges to the anchor instead of staying ahead forever.
-        assertEquals((10_000 + (now - 1_000) - 400).toDouble(), last.toDouble(), 30.0)
     }
 
-    @Test fun anchorAheadIsCaughtUpQuickly() {
+    @Test fun smallForwardAnchorCorrectionIsAppliedImmediately() {
         val f = PlaybackFollower()
-        var now = 0L
-        f.step(5_000, now, true, 1f)
-        var p = 0L
-        repeat(8) { now += 16; p = f.step(5_000 + now + 300, now, true, 1f) }
-        assertTrue(p >= 5_000 + now + 290)
+        f.step(5_000, 0, true, 1f)
+
+        val actual = f.step(5_316, 16, true, 1f)
+        assertEquals(5_316L, actual)
     }
 
     @Test fun seeksAndPausesSnap() {
