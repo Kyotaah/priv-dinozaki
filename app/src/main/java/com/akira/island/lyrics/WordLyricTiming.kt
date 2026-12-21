@@ -11,6 +11,8 @@ internal fun lyricWordSweepOffset(
     lineEndMs: Long? = null,
 ): Float? {
     if (text.isEmpty() || words.isEmpty()) return null
+    val finalWord = words.last()
+    if (finalWord.endMs == null && (lineEndMs == null || lineEndMs <= finalWord.startMs)) return null
 
     data class Range(val start: Int, val end: Int, val startMs: Long, val endMs: Long?)
     val ranges = ArrayList<Range>(words.size)
