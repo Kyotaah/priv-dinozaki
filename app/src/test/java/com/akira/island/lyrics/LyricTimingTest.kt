@@ -26,6 +26,17 @@ class LyricTimingTest {
         assertEquals(4500L, lines.single().timeMs)
     }
 
+    @Test fun `enhanced LRC preserves word starts and resolves only source-derived ends`() {
+        val lines = LyricTiming.parse(
+            "[offset:+100]\\n[00:01.000]<00:01.000>Hello <00:01.500>there\\n[00:03.000]Again"
+        )
+        assertEquals("Hello there", lines.first().text)
+        assertEquals(listOf("Hello", "there"), lines.first().words.map { it.text })
+        assertEquals(listOf(900L, 1_400L), lines.first().words.map { it.startMs })
+        assertEquals(listOf(1_400L, 2_900L), lines.first().words.map { it.endMs })
+        assertTrue(lines.last().words.isEmpty())
+    }
+
     @Test fun `plain text is retained without fabricated synchronization`() {
         val lines = LyricTiming.plain("\nFirst\n\n Second \n")
         assertEquals(listOf("First", "Second"), lines.map { it.text })
