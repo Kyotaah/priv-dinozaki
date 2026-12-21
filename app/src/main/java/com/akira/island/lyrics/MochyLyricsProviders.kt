@@ -2,6 +2,7 @@ package com.akira.island.lyrics
 
 import android.util.Xml
 import com.akira.island.BuildConfig
+import com.akira.island.core.LyricLine
 import com.akira.island.security.openTrustedHttpsRequest
 import com.akira.island.security.readUtf8Bounded
 import kotlinx.coroutines.CancellationException
