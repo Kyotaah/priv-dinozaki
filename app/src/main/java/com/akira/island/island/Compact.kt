@@ -4,7 +4,6 @@ package com.akira.island.island
 
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.basicMarquee
-import com.akira.island.data.LandscapeMode
 import com.akira.island.data.CompactTrackInfo
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -365,9 +364,10 @@ private fun CompactContentBody(act: Act, s: IslandSettings, wideWidth: Dp, below
 
         is Act.NoticeA -> {
             val detailRequested by IslandBus.messageDetail.collectAsState()
-            if (isCompactMessagePill(act, s) && (!detailRequested || LocalIslandPreview.current) && s.landscape == LandscapeMode.CAMERA) {
-                // The island body itself stands the pill upright (see IslandBody), so nothing is turned here.
-                androidx.compose.runtime.CompositionLocalProvider(LocalGlyphTurn provides 0) {
+            if (isCompactMessagePill(act, s) && (!detailRequested || LocalIslandPreview.current)) {
+                // The pill is vertical along the camera edge like every other compact island; only what is inside
+                // it (icon, name, app) counter-turns to stay upright.
+                androidx.compose.runtime.CompositionLocalProvider(LocalGlyphTurn provides contentRotation) {
                     NoticeCompact(act.n, s, wideWidth, belowStatusBar)
                 }
             } else {
