@@ -363,24 +363,11 @@ private fun CompactContentBody(act: Act, s: IslandSettings, wideWidth: Dp, below
         )
 
         is Act.NoticeA -> {
-            val message = act.n.message
-            val detailRequested by IslandBus.messageDetail.collectAsState()
-            val compactMessagePill = act.n.style == NoticeStyle.MESSAGE &&
-                message != null &&
-                s.messageStyleFor(message.pkg) == MessageStyle.PILL &&
-                (!detailRequested || LocalIslandPreview.current)
-            if (compactMessagePill) {
-                // Keep the notification pill aligned with the landscape island.
-                // Only its avatar/app icon and text counter-rotate in place.
-                androidx.compose.runtime.CompositionLocalProvider(LocalGlyphTurn provides contentRotation) {
+            // Every notification, the compact pill included, keeps its place at the camera and reads upright:
+            // the block turns against the landscape transform instead of being laid out along the island's edge.
+            androidx.compose.runtime.CompositionLocalProvider(LocalGlyphTurn provides 0) {
+                Box(Modifier.uprightBlock(contentRotation, wideWidth)) {
                     NoticeCompact(act.n, s, wideWidth, belowStatusBar)
-                }
-            } else {
-                // Other notification presentations retain their existing whole-block counter-rotation.
-                androidx.compose.runtime.CompositionLocalProvider(LocalGlyphTurn provides 0) {
-                    Box(Modifier.uprightBlock(contentRotation, wideWidth)) {
-                        NoticeCompact(act.n, s, wideWidth, belowStatusBar)
-                    }
                 }
             }
         }
