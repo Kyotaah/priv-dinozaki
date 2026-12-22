@@ -256,6 +256,16 @@ private fun RoomContent(m: MediaInfo, s: IslandSettings) {
 private fun RoomPanel(m: MediaInfo, s: IslandSettings, spec: RoomSpec, ink: Color, position: State<Long>, modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         val art = m.art
+        // The album name sits above the artwork; a single (album = the song itself, or "… - Single") or no album shows nothing.
+        val album = m.album?.trim()?.takeIf { a ->
+            a.isNotBlank() && !a.equals(m.title.trim(), ignoreCase = true) &&
+                !a.endsWith("- Single", ignoreCase = true) && !a.endsWith("(Single)", ignoreCase = true)
+        }
+        if (spec.art && album != null) {
+            Text(album, color = ink.copy(alpha = 0.75f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(8.dp))
+        }
         if (spec.art) {
             Box(Modifier.weight(1f, fill = false).fillMaxWidth(spec.artSize / 100f).aspectRatio(1f, matchHeightConstraintsFirst = true)
                 .clip(RoundedCornerShape(18.dp)).background(Color.Black.copy(alpha = 0.25f))) {
@@ -266,7 +276,7 @@ private fun RoomPanel(m: MediaInfo, s: IslandSettings, spec: RoomSpec, ink: Colo
         if (spec.info) {
             Text(m.title, color = ink, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-            Text(listOfNotNull(m.artist.takeIf { it.isNotBlank() }, m.album?.takeIf { it.isNotBlank() }).joinToString(" · "),
+            Text(m.artist,
                 color = ink.copy(alpha = 0.7f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(6.dp))

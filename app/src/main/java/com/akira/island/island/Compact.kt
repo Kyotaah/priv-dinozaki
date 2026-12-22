@@ -1385,9 +1385,10 @@ private fun MessageIcon(m: AppMessage, s: IslandSettings) {
     )
 }
 
-/** True for the short "name · app" notification pill (the compact message style). */
+/** True for the compact message styles: the "name · app" pill and the icon-and-count pill. */
 internal fun isCompactMessagePill(act: Act, s: IslandSettings): Boolean {
     val n = (act as? Act.NoticeA)?.n ?: return false
     val message = n.message ?: return false
-    return n.style == NoticeStyle.MESSAGE && s.messageStyleFor(message.pkg) == MessageStyle.PILL
+    val style = s.messageStyleFor(message.pkg)
+    return n.style == NoticeStyle.MESSAGE && (style == MessageStyle.PILL || style == MessageStyle.ICON)
 }
