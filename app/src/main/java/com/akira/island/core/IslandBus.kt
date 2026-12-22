@@ -28,6 +28,8 @@ object IslandBus {
     val expanded = MutableStateFlow(false)
     /** True while the Lyrics Room (landscape full-screen lyrics) is open; the idle card then shows the room settings */
     val lyricsRoom = MutableStateFlow(false)
+    /** True while the Lyrics Room is on screen (false when it is open but you are somewhere else) */
+    val roomFocused = MutableStateFlow(false)
   /** True while the idle-card editor owns pointer gestures; normal island swipes are suspended. */
   val idleEditing = MutableStateFlow(false)
     /** id активности, которую пользователь выбрал (например, кликом по пузырю) */

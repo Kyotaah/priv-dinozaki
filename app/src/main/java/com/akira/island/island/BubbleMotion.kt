@@ -15,6 +15,8 @@ object BubbleMotion {
     /** How far the bubble stands out when it is fully out, in dp. Set by the overlay. */
     val targetDp = MutableStateFlow(0f)
     @Volatile var bubbleOnLeft = false
+    /** The pill's bounds in window coordinates, so a dragged bubble knows how close it is. */
+    @Volatile var bodyRect: androidx.compose.ui.geometry.Rect = androidx.compose.ui.geometry.Rect.Zero
     private var fromBody = false
 
     fun startPull(fromBody: Boolean, startDp: Float) {

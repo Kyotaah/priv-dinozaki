@@ -1146,7 +1146,7 @@ class IslandService : AccessibilityService() {
     private fun windowBandDp(s: IslandSettings): Int = maxOf(
         (WINDOW_BAND_DP * maxOf(1f, s.contentScale / 100f)).toInt(),
         s.expandedMaxHeight.coerceIn(180, 480) + 2 * ISLAND_PAD_DP,
-    ) + (if (s.expandBelowStatusBar) 96 else 0) + 72 // 72: room for a notice popping up under an open card
+    ) + (if (s.expandBelowStatusBar) 96 else 0)
 
     private fun dp(v: Int): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()

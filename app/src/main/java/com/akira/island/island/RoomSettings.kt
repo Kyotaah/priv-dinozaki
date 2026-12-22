@@ -21,6 +21,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,15 +45,52 @@ internal val ROOM_PRESETS: List<Pair<Int, Int>> = listOf(
     0xFF0F2027 to 0xFF2C5364, 0xFFFFDEE9 to 0xFFB5FFFC, 0xFF3A1C1C to 0xFFB4452B,
 ).map { it.first.toInt() to it.second.toInt() }
 
+/** The layout the room actually draws: a preset, or the custom values. */
+internal data class RoomSpec(val panelRight: Boolean, val panelWidth: Int, val art: Boolean, val info: Boolean,
+                             val controls: Boolean, val seek: Boolean, val artSize: Int)
+
+internal fun IslandSettings.roomSpec(): RoomSpec = when (roomLayout) {
+    1 -> RoomSpec(true, 42, true, true, true, true, 100)
+    2 -> RoomSpec(false, 30, true, true, true, true, 80)
+    3 -> RoomSpec(false, 0, false, false, false, false, 100)
+    4 -> RoomSpec(roomPanelRight, roomPanelWidth, roomShowArt, roomShowInfo, roomShowControls, roomShowSeek, roomArtSize)
+    else -> RoomSpec(false, 42, true, true, true, true, 100)
+}
+
 /** What the idle card turns into while the Lyrics Room is open. Everything saves as soon as it changes. */
 @Composable
 internal fun RoomSettings(s: IslandSettings) {
     fun set(block: IslandSettings.() -> IslandSettings) = SettingsRepo.update(block)
+    var custom by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(tr("Настройки комнаты", "Room settings"), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f))
-            Chip(tr("Выйти", "Exit"), false) { com.akira.island.ui.RoomActivity.close() }
+            val inRoom by com.akira.island.core.IslandBus.roomFocused.collectAsState()
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            // Outside the room (you left to another app) the button brings you back instead of closing it.
+            if (inRoom) Chip(tr("Выйти", "Exit"), false) { com.akira.island.ui.RoomActivity.close() }
+            else Chip(tr("Вернуться", "Return"), true) { com.akira.island.ui.RoomActivity.open(ctx) }
+        }
+        if (custom) CustomLayout(s) { custom = false } else {
+        Label(tr("Макет", "Layout"))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+            listOf(tr("Слева", "Split"), tr("Справа", "Split right"), tr("Фокус", "Focus"), tr("Только текст", "Lyrics only")).forEachIndexed { i, t ->
+                Chip(t, s.roomLayout == i) { set { copy(roomLayout = i) } }
+            }
+            Chip(tr("Свой макет", "Custom layout"), s.roomLayout == 4) {
+                // Start from what is on screen now, then let the pieces be adjusted.
+                val cur = s.roomSpec()
+                set { copy(roomLayout = 4, roomPanelRight = cur.panelRight, roomPanelWidth = cur.panelWidth.coerceAtLeast(28),
+                    roomShowArt = cur.art || cur.panelWidth == 0, roomShowInfo = true, roomShowControls = true, roomShowSeek = true, roomArtSize = cur.artSize) }
+                custom = true
+            }
+        }
+        Label(tr("Подсветка слов", "Word highlight"))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(tr("Заливка", "Sweep"), tr("Свечение", "Glow"), tr("По словам", "Word focus")).forEachIndexed { i, t ->
+                Chip(t, s.roomHighlight == i) { set { copy(roomHighlight = i) } }
+            }
         }
         Label(tr("Фон", "Background"))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -77,6 +119,32 @@ internal fun RoomSettings(s: IslandSettings) {
         Label(tr("Затемнение остальных строк", "Dim the other lines"))
         Stepper("${s.roomDim}%", { set { copy(roomDim = (roomDim - 8).coerceIn(10, 85)) } }, { set { copy(roomDim = (roomDim + 8).coerceIn(10, 85)) } })
         Spacer(Modifier.height(2.dp))
+        }
+    }
+}
+
+@Composable
+private fun CustomLayout(s: IslandSettings, done: () -> Unit) {
+    fun set(block: IslandSettings.() -> IslandSettings) = SettingsRepo.update(block)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(tr("Свой макет", "Custom layout"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        Chip(tr("Готово", "Done"), true, done)
+    }
+    Label(tr("Панель", "Panel side"))
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Chip(tr("Слева", "Left"), !s.roomPanelRight) { set { copy(roomPanelRight = false) } }
+        Chip(tr("Справа", "Right"), s.roomPanelRight) { set { copy(roomPanelRight = true) } }
+    }
+    Label(tr("Ширина панели", "Panel width"))
+    Stepper("${s.roomPanelWidth}%", { set { copy(roomPanelWidth = (roomPanelWidth - 3).coerceIn(24, 56)) } }, { set { copy(roomPanelWidth = (roomPanelWidth + 3).coerceIn(24, 56)) } })
+    Label(tr("Размер обложки", "Artwork size"))
+    Stepper("${s.roomArtSize}%", { set { copy(roomArtSize = (roomArtSize - 10).coerceIn(40, 100)) } }, { set { copy(roomArtSize = (roomArtSize + 10).coerceIn(40, 100)) } })
+    Label(tr("Показывать", "Show"))
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+        Chip(tr("Обложка", "Artwork"), s.roomShowArt) { set { copy(roomShowArt = !roomShowArt) } }
+        Chip(tr("Название", "Info"), s.roomShowInfo) { set { copy(roomShowInfo = !roomShowInfo) } }
+        Chip(tr("Кнопки", "Controls"), s.roomShowControls) { set { copy(roomShowControls = !roomShowControls) } }
+        Chip(tr("Полоса", "Seekbar"), s.roomShowSeek) { set { copy(roomShowSeek = !roomShowSeek) } }
     }
 }
 

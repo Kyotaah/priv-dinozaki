@@ -19,7 +19,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,8 +40,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Text
@@ -79,6 +83,8 @@ import com.akira.island.data.LyricsStyle
 import com.akira.island.island.SmoothKaraokeText
 import com.akira.island.data.SettingsRepo
 import com.akira.island.island.ROOM_PRESETS
+import com.akira.island.island.RoomSpec
+import com.akira.island.island.roomSpec
 import com.akira.island.island.RoundButton
 import com.akira.island.island.SeekBar
 import com.akira.island.island.ambientGlowPalette
@@ -108,8 +114,12 @@ class RoomActivity : ComponentActivity() {
         setContent { RoomScreen() }
     }
 
+    override fun onResume() { super.onResume(); IslandBus.roomFocused.value = true }
+    override fun onPause() { IslandBus.roomFocused.value = false; super.onPause() }
+
     override fun onDestroy() {
         IslandBus.lyricsRoom.value = false
+        IslandBus.roomFocused.value = false
         if (current?.get() === this) current = null
         super.onDestroy()
     }
@@ -125,39 +135,75 @@ class RoomActivity : ComponentActivity() {
     }
 }
 
-private enum class RoomRepeat { OFF, ONCE, LOOP }
-
 private val ROOM_QUOTES = listOf(
     "Dimming the lights…", "Tuning the walls to the key of the song…", "Finding the best seat in the house…",
     "Every song is a small room.", "Fluffing the cushions…", "Where the words slow down.",
     "Turning the volume of the world down…", "Warming up the vocal cords…", "Music is the shorthand of emotion.",
 )
 
+private const val ROOM_INTRO_MS = 3200
+
 @Composable
 private fun RoomScreen() {
     val s by SettingsRepo.state.collectAsState()
     val media by IslandBus.media.collectAsState()
-    var introDone by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { delay(2800); introDone = true }
+    val intro = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) { intro.animateTo(1f, tween(ROOM_INTRO_MS, easing = androidx.compose.animation.core.LinearEasing)) }
     val quote = remember { ROOM_QUOTES.random() }
     val m = media
+    val done = intro.value >= 1f
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (m == null) {
             Text(tr("Включите музыку, и она появится здесь", "Start some music and it will appear here"), color = Color.White.copy(alpha = 0.7f),
                 fontSize = 16.sp, modifier = Modifier.align(Alignment.Center))
         } else {
-            RoomContent(m, s)
+            // The room settles in as the intro lifts: a small zoom-out and fade.
+            val reveal = ((intro.value - 0.82f) / 0.18f).coerceIn(0f, 1f)
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = reveal; val k = 1.04f - 0.04f * reveal; scaleX = k; scaleY = k }) { RoomContent(m, s) }
         }
-        val introAlpha by animateFloatAsState(if (introDone) 0f else 1f, tween(700, easing = FastOutSlowInEasing), label = "room intro")
-        if (introAlpha > 0.01f) {
-            Box(Modifier.fillMaxSize().alpha(introAlpha).background(Color.Black), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(tr("ВХОДИМ В ВАШУ КОМНАТУ…", "ENTERING TO YOUR ROOM..."), color = Color.White, fontSize = 20.sp,
-                        fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp)
-                    Spacer(Modifier.height(10.dp))
-                    Text(quote, color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp, textAlign = TextAlign.Center)
+        if (!done) RoomIntro(m, intro.value, quote)
+    }
+}
+
+/** ENTERING TO YOUR ROOM...: the artwork lights up, the title types in, a thin line fills, then the room appears. */
+@Composable
+private fun RoomIntro(m: MediaInfo?, p: Float, quote: String) {
+    val palette = remember(m?.accent, m?.artworkSecondaryAccent) {
+        m?.let { ambientGlowPalette(it.accent, it.artworkSecondaryAccent, 0.5f) }
+    }
+    val a = palette?.get(0) ?: Color(0xFF6C6CFF)
+    val b = palette?.get(1) ?: Color(0xFF29D3E3)
+    val out = ((p - 0.82f) / 0.18f).coerceIn(0f, 1f)
+    val pop = FastOutSlowInEasing.transform((p * 3.2f).coerceIn(0f, 1f))
+    val title = tr("ВХОДИМ В ВАШУ КОМНАТУ…", "ENTERING TO YOUR ROOM...")
+    Box(
+        Modifier.fillMaxSize().alpha(1f - out)
+            .background(Brush.radialGradient(listOf(lerp(a, Color.Black, 0.72f), Color.Black), radius = 1400f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            val art = m?.art
+            if (art != null) {
+                Box(Modifier.graphicsLayer { val k = 0.78f + 0.22f * pop; scaleX = k; scaleY = k; alpha = pop }
+                    .size(92.dp).clip(RoundedCornerShape(22.dp)).background(a.copy(alpha = 0.25f))) {
+                    Image(art, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 }
+                Spacer(Modifier.height(18.dp))
+            }
+            // Letters arrive one after another, then settle.
+            Row {
+                title.forEachIndexed { i, ch ->
+                    val t = ((p * 1.5f * title.length) - i * 0.55f).coerceIn(0f, 1f)
+                    Text(ch.toString(), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp,
+                        modifier = Modifier.graphicsLayer { alpha = t; translationY = (1f - t) * 10.dp.toPx() })
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(quote, color = Color.White.copy(alpha = 0.62f * ((p - 0.22f) / 0.18f).coerceIn(0f, 1f)), fontSize = 14.sp, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(20.dp))
+            Box(Modifier.width(180.dp).height(3.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.12f))) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(p.coerceIn(0f, 1f)).background(Brush.horizontalGradient(listOf(a, b))))
             }
         }
     }
@@ -178,25 +224,10 @@ private fun RoomContent(m: MediaInfo, s: IslandSettings) {
         else -> 0.05f
     }
     // Text follows the background: dark ink on light colours, white on dark ones.
-    val ink = if (bgLuma > 0.45f) Color(0xFF14141A) else Color.White
+    val ink = if (s.roomMode != 3 && bgLuma > 0.45f) Color(0xFF14141A) else Color.White
     val position = rememberPlaybackTimeline(m, active = m.playing)
-    var repeat by remember { mutableStateOf(RoomRepeat.OFF) }
-
-    // Repeat: loop the track, or replay it once more. The player handles "play all" and "repeat all" itself.
-    LaunchedEffect(m.key, repeat) {
-        var cooldown = 0L
-        while (repeat != RoomRepeat.OFF) {
-            delay(250)
-            val cur = IslandBus.media.value ?: continue
-            val now = SystemClock.elapsedRealtime()
-            if (cur.key == m.key && cur.playing && cur.durationMs > 0 && now > cooldown &&
-                cur.positionAt(now) >= cur.durationMs - 900) {
-                cooldown = now + 2_500
-                Controls.seekTo(0, cur.pkg)
-                if (repeat == RoomRepeat.ONCE) repeat = RoomRepeat.OFF
-            }
-        }
-    }
+    val spec = s.roomSpec()
+    val hasPanel = spec.panelWidth > 0 && (spec.art || spec.info || spec.controls || spec.seek)
 
     Box(Modifier.fillMaxSize().background(brush)) {
         if (s.roomMode == 3 && m.art != null) {
@@ -205,56 +236,72 @@ private fun RoomContent(m: MediaInfo, s: IslandSettings) {
                 contentScale = ContentScale.Crop)
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.42f)))
         }
-        val textColor = if (s.roomMode == 3) Color.White else ink
-        Row(Modifier.fillMaxSize().padding(horizontal = 36.dp, vertical = 22.dp), horizontalArrangement = Arrangement.spacedBy(36.dp)) {
-            Column(Modifier.fillMaxHeight().weight(0.42f), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                val art = m.art
-                Box(Modifier.weight(1f, fill = false).aspectRatio(1f).clip(RoundedCornerShape(18.dp)).background(Color.Black.copy(alpha = 0.25f))) {
-                    if (art != null) Image(art, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                }
-                Spacer(Modifier.height(12.dp))
-                Text(m.title, color = textColor, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-                Text(listOfNotNull(m.artist.takeIf { it.isNotBlank() }, m.album?.takeIf { it.isNotBlank() }).joinToString(" · "),
-                    color = textColor.copy(alpha = 0.7f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    RoundButton(Icons.Rounded.SkipPrevious, size = 42.dp, bg = Color.Transparent, fg = textColor, iconScale = 0.74f,
-                        label = tr("Предыдущий трек", "Previous track")) { Controls.prev(m.pkg) }
-                    RoundButton(if (m.playing || m.loading) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, size = 50.dp,
-                        bg = textColor.copy(alpha = 0.16f), fg = textColor, iconScale = 0.62f,
-                        label = if (m.playing) tr("Приостановить", "Pause") else tr("Воспроизвести", "Play")) { Controls.playPause(m.pkg) }
-                    RoundButton(Icons.Rounded.SkipNext, size = 42.dp, bg = Color.Transparent, fg = textColor, iconScale = 0.74f,
-                        label = tr("Следующий трек", "Next track")) { Controls.next(m.pkg) }
-                    RoundButton(if (repeat == RoomRepeat.ONCE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, size = 42.dp,
-                        bg = if (repeat != RoomRepeat.OFF) textColor.copy(alpha = 0.18f) else Color.Transparent,
-                        fg = if (repeat != RoomRepeat.OFF) textColor else textColor.copy(alpha = 0.6f), iconScale = 0.62f,
-                        label = tr("Повтор", "Repeat")) {
-                        repeat = when (repeat) { RoomRepeat.OFF -> RoomRepeat.ONCE; RoomRepeat.ONCE -> RoomRepeat.LOOP; RoomRepeat.LOOP -> RoomRepeat.OFF }
-                    }
-                }
-                Text(when (repeat) {
-                    RoomRepeat.OFF -> tr("Играть всё", "Play all")
-                    RoomRepeat.ONCE -> tr("Повторить один раз", "Repeat once")
-                    RoomRepeat.LOOP -> tr("Повтор трека", "Repeat track")
-                }, color = textColor.copy(alpha = 0.6f), fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    val pos = position.value
-                    Text(formatDuration(pos), color = textColor.copy(alpha = 0.7f), fontSize = 11.sp, maxLines = 1)
-                    SeekBar(
-                        fraction = { if (m.durationMs > 0) (position.value.toFloat() / m.durationMs).coerceIn(0f, 1f) else 0f },
-                        accessibleFraction = if (m.durationMs > 0) (pos.toFloat() / m.durationMs).coerceIn(0f, 1f) else 0f,
-                        color = textColor, enabled = m.canSeek, style = SeekBarStyle.PILL,
-                        onSeek = { f -> Controls.seekTo((f * m.durationMs).toLong(), m.pkg) },
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(formatDuration(m.durationMs), color = textColor.copy(alpha = 0.7f), fontSize = 11.sp, maxLines = 1)
-                }
+        // Stay clear of the camera cut-out and the navigation bar, whichever way the phone is turned.
+        Row(
+            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets.systemBars))
+                .padding(horizontal = 32.dp, vertical = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(32.dp),
+        ) {
+            val panel: @Composable () -> Unit = {
+                if (hasPanel) RoomPanel(m, s, spec, ink, position, Modifier.fillMaxHeight().weight(spec.panelWidth / 100f))
             }
-            LyricsPane(m, s, textColor, position, Modifier.fillMaxHeight().weight(0.58f))
+            if (!spec.panelRight) panel()
+            LyricsPane(m, s, ink, position, Modifier.fillMaxHeight().weight(if (hasPanel) 1f - spec.panelWidth / 100f else 1f))
+            if (spec.panelRight) panel()
         }
     }
 }
+
+@Composable
+private fun RoomPanel(m: MediaInfo, s: IslandSettings, spec: RoomSpec, ink: Color, position: State<Long>, modifier: Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        val art = m.art
+        if (spec.art) {
+            Box(Modifier.weight(1f, fill = false).fillMaxWidth(spec.artSize / 100f).aspectRatio(1f, matchHeightConstraintsFirst = true)
+                .clip(RoundedCornerShape(18.dp)).background(Color.Black.copy(alpha = 0.25f))) {
+                if (art != null) Image(art, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+        if (spec.info) {
+            Text(m.title, color = ink, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            Text(listOfNotNull(m.artist.takeIf { it.isNotBlank() }, m.album?.takeIf { it.isNotBlank() }).joinToString(" · "),
+                color = ink.copy(alpha = 0.7f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(6.dp))
+        }
+        if (spec.controls) {
+            // Three buttons, evenly spaced with the play button the largest.
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                RoundButton(Icons.Rounded.SkipPrevious, size = 46.dp, bg = Color.Transparent, fg = ink, iconScale = 0.78f,
+                    label = tr("Предыдущий трек", "Previous track")) { Controls.prev(m.pkg) }
+                RoundButton(if (m.playing || m.loading) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, size = 58.dp,
+                    bg = ink.copy(alpha = 0.16f), fg = ink, iconScale = 0.62f,
+                    label = if (m.playing) tr("Приостановить", "Pause") else tr("Воспроизвести", "Play")) { Controls.playPause(m.pkg) }
+                RoundButton(Icons.Rounded.SkipNext, size = 46.dp, bg = Color.Transparent, fg = ink, iconScale = 0.78f,
+                    label = tr("Следующий трек", "Next track")) { Controls.next(m.pkg) }
+            }
+            Spacer(Modifier.height(4.dp))
+        }
+        if (spec.seek) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                val pos = position.value
+                Text(formatDuration(pos), color = ink.copy(alpha = 0.7f), fontSize = 11.sp, maxLines = 1)
+                SeekBar(
+                    fraction = { if (m.durationMs > 0) (position.value.toFloat() / m.durationMs).coerceIn(0f, 1f) else 0f },
+                    accessibleFraction = if (m.durationMs > 0) (pos.toFloat() / m.durationMs).coerceIn(0f, 1f) else 0f,
+                    color = ink, enabled = m.canSeek, style = SeekBarStyle.PILL,
+                    onSeek = { f -> Controls.seekTo((f * m.durationMs).toLong(), m.pkg) },
+                    modifier = Modifier.weight(1f),
+                )
+                Text(formatDuration(m.durationMs), color = ink.copy(alpha = 0.7f), fontSize = 11.sp, maxLines = 1)
+            }
+        }
+    }
+}
+
+private const val ROOM_LEAD_MS = 90L
 
 @Composable
 private fun LyricsPane(m: MediaInfo, s: IslandSettings, ink: Color, position: State<Long>, modifier: Modifier) {
@@ -266,23 +313,25 @@ private fun LyricsPane(m: MediaInfo, s: IslandSettings, ink: Color, position: St
         }
         return
     }
-    val index by remember(l, position, s.lyricsOffsetMs) {
-        derivedStateOf { if (l.synced) l.indexAt(position.value + s.lyricsOffsetMs) else -1 }
-    }
+    // A touch ahead of the player so the fill is already moving when the word is heard.
+    val offsetPosition = remember(position, s.lyricsOffsetMs) { derivedStateOf { position.value + s.lyricsOffsetMs + ROOM_LEAD_MS } }
+    val index by remember(l, offsetPosition) { derivedStateOf { if (l.synced) l.indexAt(offsetPosition.value) else -1 } }
     val listState = rememberLazyListState()
     LaunchedEffect(l.key, index) {
         if (l.synced && index >= 0) listState.animateScrollToItem(index)
     }
     val scale = s.roomTextScale / 100f
-    val offsetPosition = remember(position, s.lyricsOffsetMs) { derivedStateOf { position.value + s.lyricsOffsetMs } }
     val dimAlpha = (1f - s.roomDim / 100f).coerceIn(0.12f, 1f)
     val align = if (s.roomAlign == 0) TextAlign.Start else TextAlign.Center
+    val style = when (s.roomHighlight) { 0 -> LyricsStyle.SWEEP; 2 -> LyricsStyle.FOCUS; else -> LyricsStyle.GLOW }
     BoxWithConstraints(modifier) {
         LazyColumn(Modifier.fillMaxSize(), state = listState,
             contentPadding = androidx.compose.foundation.layout.PaddingValues(top = maxHeight * 0.34f, bottom = maxHeight * 0.55f)) {
             itemsIndexed(l.lines) { i, line ->
                 val active = !l.synced || i == index
-                val a by animateFloatAsState(if (active) 1f else dimAlpha, tween(320), label = "line alpha")
+                // The line about to be sung is a little brighter than the rest.
+                val target = when { active -> 1f; l.synced && i == index + 1 -> (dimAlpha + 0.18f).coerceAtMost(1f); else -> dimAlpha }
+                val a by animateFloatAsState(target, tween(320), label = "line alpha")
                 val z by animateFloatAsState(if (active) 1f else 0.88f, tween(320), label = "line scale")
                 val wrap = Modifier.fillMaxWidth().padding(vertical = 8.dp)
                     .graphicsLayer {
@@ -290,12 +339,11 @@ private fun LyricsPane(m: MediaInfo, s: IslandSettings, ink: Color, position: St
                         transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (s.roomAlign == 0) 0f else 0.5f, 0.5f)
                     }
                 if (l.synced && i == index && line.text.isNotBlank()) {
-                    // The current line uses the same word-timed sweep fill as the card (Mochy-style head tracking).
                     val end = l.lines.getOrNull(i + 1)?.timeMs ?: m.durationMs.takeIf { it > line.timeMs } ?: (line.timeMs + 4_000L)
                     Box(wrap) {
                         SmoothKaraokeText(
                             line.text, offsetPosition, line.timeMs, end,
-                            s.copy(lyricsStyle = LyricsStyle.SWEEP, lyricsScroll = false), line.words, accent = ink,
+                            s.copy(lyricsStyle = style, lyricsScroll = false), line.words, accent = ink,
                             color = ink, fontSize = (28 * scale).sp, lineHeight = (36 * scale).sp, textAlign = align, maxLines = 6,
                         )
                     }

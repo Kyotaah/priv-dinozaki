@@ -345,8 +345,6 @@ fun IslandOverlay(
     LaunchedEffect(expanded) {
         if (expanded) IslandBus.chargingPulse.value = null
     }
-    // With the video or music card open, a notice drops in under it instead of replacing the card
-    val underCard = notice != null && expanded && (focus == "media" || focus == "video") && !calibrating
     val acts = buildList {
         // Входящий звонок важнее всего, как на iPhone
         if (call != null && call.incoming && !callHidden) add(Act.CallA(call))
@@ -354,7 +352,7 @@ fun IslandOverlay(
             // Hide only the presentation while its source is in front. Do not cancel the Android
             // notification or remove history; returning before expiry can show the banner again.
             val source = n.message?.pkg ?: n.live?.pkg ?: n.openPkg ?: n.alarm?.pkg
-            if (!underCard && (!s.hideWhenSourceOpen || source == null || source != foreground)) add(Act.NoticeA(n))
+            if ((!s.hideWhenSourceOpen || source == null || source != foreground)) add(Act.NoticeA(n))
         }
 
         val persistent = mutableListOf<Act>()
@@ -537,6 +535,7 @@ fun IslandOverlay(
     val onBody = remember(onBodyBounds) {
         { r: Rect ->
             body.value = r
+            BubbleMotion.bodyRect = r
             onBodyBounds(if (hiddenNow.value) { if (timedHiddenNow.value) wakeBounds.value else Rect.Zero } else r)
         }
     }
@@ -581,10 +580,6 @@ fun IslandOverlay(
                 IslandRow(slot, s, primary, showExpanded, lyrics, battery, bubbleVisible, bubble, calibrating,
                     onBody, onBubble, onBackdropShape, onBackdropSampler, rotation, motionSettings = activitySettings)
             }
-        }
-        if (underCard && showExpanded) notice?.let { n ->
-            val source = n.message?.pkg ?: n.live?.pkg ?: n.openPkg ?: n.alarm?.pkg
-            if (!s.hideWhenSourceOpen || source == null || source != foreground) UnderCardNotice(n, s) { body.value }
         }
         if (timedHidden && !faceOnlyLockScreen) CameraWakeTarget(s, onBounds = { r ->
             wakeBounds.value = r
@@ -1589,6 +1584,8 @@ private fun BubbleContent(act: Act, s: IslandSettings, h: Dp) {
     val turn by IslandBus.contentRotation.collectAsState()
     // Grab the bubble and carry it across the island to put it on the other side.
     val dragX = remember { Animatable(0f) }
+    val dragY = remember { Animatable(0f) }
+    var nearPill by remember { mutableStateOf(false) }
     var crossed by remember { mutableStateOf(false) }
     var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val openLabel = tr("Открыть", "Open")
@@ -1603,7 +1600,8 @@ private fun BubbleContent(act: Act, s: IslandSettings, h: Dp) {
                 scaleX = 1f + 0.10f * q + 0.05f * fd + 0.03f * abs(fp.x)
                 scaleY = 1f - 0.14f * q + 0.03f * abs(fp.y)
                 translationX = fp.x * 3.dp.toPx() + dragX.value
-                translationY = fp.y * 3.dp.toPx()
+                translationY = fp.y * 3.dp.toPx() + dragY.value
+                if (nearPill) { scaleX *= 0.86f; scaleY *= 0.86f }
             }
             .islandSurface(s, false, CircleShape, act.surfaceAccent(), tilt = { previewTilt ?: tilt.value })
             .fingerLight(finger, liquid)
@@ -1616,14 +1614,52 @@ private fun BubbleContent(act: Act, s: IslandSettings, h: Dp) {
                 var startY = 0f
                 var dxRoot = 0f
                 var dyRoot = 0f
+                var homeX = 0f
+                var fingerX = 0f
                 fun root(p: Offset) = coords?.localToRoot(p) ?: p
+                // How close the dragged bubble's centre is to the pill, in px (0 when touching or inside it).
+                fun gapToPill(): Float {
+                    val body = BubbleMotion.bodyRect
+                    val c = coords?.let { it.localToRoot(Offset(it.size.width / 2f, it.size.height / 2f)) } ?: return Float.MAX_VALUE
+                    if (body == Rect.Zero) return Float.MAX_VALUE
+                    val dx = maxOf(body.left - c.x, 0f, c.x - body.right)
+                    val dy = maxOf(body.top - c.y, 0f, c.y - body.bottom)
+                    return kotlin.math.hypot(dx, dy)
+                }
                 detectDragGestures(
                     onDragStart = { p ->
-                        val r = root(p); startX = r.x; startY = r.y; dxRoot = 0f; dyRoot = 0f; crossed = false
+                        val r = root(p); startX = r.x; startY = r.y; dxRoot = 0f; dyRoot = 0f; crossed = false; fingerX = r.x
+                        homeX = coords?.let { it.localToRoot(Offset(it.size.width / 2f, 0f)).x - dragX.value } ?: r.x
+                        nearPill = false
                     },
                     onDragEnd = {
                         val target = currentAct
-                        if (crossed) {
+                        val wasNear = nearPill
+                        nearPill = false
+                        if (turn == 0) {
+                            val body = BubbleMotion.bodyRect
+                            if (wasNear) {
+                                // Let go near the pill, from any direction: the bubble tucks into it.
+                                haptic()
+                                BubbleMotion.merged.value = target.id
+                                scope.launch { dragX.snapTo(0f); dragY.snapTo(0f) }
+                            } else {
+                                val centreX = if (body == Rect.Zero) homeX else (body.left + body.right) / 2f
+                                val wantLeft = fingerX < centreX
+                                val flip = wantLeft != isLeft
+                                if (flip) {
+                                    haptic()
+                                    // The new home sits on the mirrored side; keep the bubble where it is and glide it there.
+                                    val shift = 2f * (centreX - homeX)
+                                    SettingsRepo.update { copy(bubbleSide = if (wantLeft) BubbleSide.LEFT else BubbleSide.RIGHT) }
+                                    scope.launch { dragX.snapTo(dragX.value - shift); dragX.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 380f)) }
+                                } else {
+                                    scope.launch { dragX.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 420f)) }
+                                    if (dyRoot > 36.dp.toPx() && dyRoot > abs(dxRoot)) { haptic(); Controls.expand(target.expansionTarget) }
+                                }
+                                scope.launch { dragY.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 420f)) }
+                            }
+                        } else if (crossed) {
                             haptic()
                             crossed = false
                             SettingsRepo.update { copy(bubbleSide = if (bubbleSide == BubbleSide.LEFT) BubbleSide.RIGHT else BubbleSide.LEFT) }
@@ -1639,7 +1675,9 @@ private fun BubbleContent(act: Act, s: IslandSettings, h: Dp) {
                     },
                     onDragCancel = {
                         crossed = false
+                        nearPill = false
                         scope.launch { dragX.animateTo(0f, spring(dampingRatio = 0.5f, stiffness = 400f)) }
+                        scope.launch { dragY.animateTo(0f, spring(dampingRatio = 0.5f, stiffness = 400f)) }
                         BubbleMotion.endPull(currentAct.id)
                         scope.launch { squash.animateTo(0f, spring(dampingRatio = 0.35f, stiffness = 420f)) }
                     },
@@ -1648,6 +1686,14 @@ private fun BubbleContent(act: Act, s: IslandSettings, h: Dp) {
                     val r = root(change.position)
                     dxRoot = r.x - startX
                     dyRoot = r.y - startY
+                    if (turn == 0) {
+                        // Free drag: the bubble follows the finger in every direction.
+                        fingerX = r.x
+                        scope.launch { dragX.snapTo(dxRoot); dragY.snapTo(dyRoot) }
+                        val near = kotlin.math.hypot(dxRoot, dyRoot) > 48.dp.toPx() && gapToPill() < 14.dp.toPx()
+                        if (near != nearPill) { nearPill = near; if (near) haptic() }
+                        return@detectDragGestures
+                    }
                     val inward = if (isLeft) dxRoot else -dxRoot
                     val target = BubbleMotion.targetDp.value
                     // Past the middle of the screen the bubble follows the finger and will switch sides on release.

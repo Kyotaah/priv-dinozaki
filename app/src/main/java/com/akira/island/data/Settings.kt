@@ -675,6 +675,17 @@ data class IslandSettings(
     val roomTextScale: Int = 100,
     val roomAlign: Int = 1,
     val roomDim: Int = 62,
+    /** 0 split (panel left), 1 split (panel right), 2 focus (narrow panel), 3 lyrics only, 4 custom */
+    val roomLayout: Int = 0,
+    val roomPanelRight: Boolean = false,
+    val roomPanelWidth: Int = 42,
+    val roomArtSize: Int = 100,
+    val roomShowArt: Boolean = true,
+    val roomShowInfo: Boolean = true,
+    val roomShowControls: Boolean = true,
+    val roomShowSeek: Boolean = true,
+    /** 0 sweep fill, 1 glowing sweep, 2 word focus */
+    val roomHighlight: Int = 1,
     /** 0–100: how bright and saturated the player gradient and equalizer colours are */
     val gradientVividness: Int = 60,
 
