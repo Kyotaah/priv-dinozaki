@@ -858,6 +858,8 @@ private fun TorchCard(t: TorchState, s: IslandSettings) {
     val flare = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val label = if (max > 1 && t.on) trf("Фонарик · {0}%", "Flashlight · {0}%", (share * 100).toInt()) else tr("Фонарик", "Flashlight")
+    val hint = if (!t.on) null else if (max > 1) trf("Яркость: {0} уровней — проведите вверх/вниз", "{0} brightness levels — swipe up/down", max)
+        else tr("Телефон не сообщает регулировку яркости", "This phone doesn't report brightness control")
 
     Box(
         Modifier
@@ -912,6 +914,10 @@ private fun TorchCard(t: TorchState, s: IslandSettings) {
             )
             Spacer(Modifier.height(14.dp))
             Text(label, color = Color.White.copy(alpha = 0.7f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold.island, maxLines = 1)
+            if (hint != null) {
+                Spacer(Modifier.height(4.dp))
+                Text(hint, color = Color.White.copy(alpha = 0.4f), fontSize = 11.sp, maxLines = 1)
+            }
         }
     }
 }
