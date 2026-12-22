@@ -1,5 +1,6 @@
 package com.akira.island.island
 
+import com.akira.island.data.LandscapeMode
 import com.akira.island.data.CompactTrackInfo
 import com.akira.island.data.PlayerStyle
 import androidx.compose.animation.core.animate
@@ -1032,8 +1033,18 @@ internal fun IslandBody(
         onBackdropSampler?.invoke { reportBackdrop() }
         onDispose { onBackdropSampler?.invoke(null) }
     }
+    // The compact notification pill is an ordinary horizontal pill in landscape: the whole body (shape and content)
+    // is turned back against the scene turn and slid out from the camera edge, instead of lying along it.
+    val sceneTurn by IslandBus.contentRotation.collectAsState()
+    val flatPill = !preview && !expanded && !detail && sceneTurn != 0 && s.landscape == LandscapeMode.CAMERA &&
+        isCompactMessagePill(primary, s)
     Box(
         Modifier
+            .then(if (flatPill) Modifier.graphicsLayer {
+                rotationZ = -sceneTurn.toFloat()
+                transformOrigin = TransformOrigin(0.5f, 0.5f)
+                translationY = (size.width - size.height) / 2f
+            } else Modifier)
             .onGloballyPositioned { onBounds(it.boundsInWindow()) }
             .trackFinger(finger, liquid)
             .graphicsLayer {

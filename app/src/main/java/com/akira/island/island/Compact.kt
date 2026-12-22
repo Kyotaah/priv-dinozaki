@@ -4,6 +4,7 @@ package com.akira.island.island
 
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.basicMarquee
+import com.akira.island.data.LandscapeMode
 import com.akira.island.data.CompactTrackInfo
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -363,11 +364,18 @@ private fun CompactContentBody(act: Act, s: IslandSettings, wideWidth: Dp, below
         )
 
         is Act.NoticeA -> {
-            // Every notification, the compact pill included, keeps its place at the camera and reads upright:
-            // the block turns against the landscape transform instead of being laid out along the island's edge.
-            androidx.compose.runtime.CompositionLocalProvider(LocalGlyphTurn provides 0) {
-                Box(Modifier.uprightBlock(contentRotation, wideWidth)) {
+            val detailRequested by IslandBus.messageDetail.collectAsState()
+            if (isCompactMessagePill(act, s) && (!detailRequested || LocalIslandPreview.current) && s.landscape == LandscapeMode.CAMERA) {
+                // The island body itself stands the pill upright (see IslandBody), so nothing is turned here.
+                androidx.compose.runtime.CompositionLocalProvider(LocalGlyphTurn provides 0) {
                     NoticeCompact(act.n, s, wideWidth, belowStatusBar)
+                }
+            } else {
+                // Other notifications keep their whole-block counter-rotation.
+                androidx.compose.runtime.CompositionLocalProvider(LocalGlyphTurn provides 0) {
+                    Box(Modifier.uprightBlock(contentRotation, wideWidth)) {
+                        NoticeCompact(act.n, s, wideWidth, belowStatusBar)
+                    }
                 }
             }
         }
@@ -1375,4 +1383,11 @@ private fun MessageIcon(m: AppMessage, s: IslandSettings) {
         right = { Box(Modifier.upright()) { Text(count.toString(), color = Color.White, fontSize = 15.sp, style = Digits,
             maxLines = 1, softWrap = false) } },
     )
+}
+
+/** True for the short "name · app" notification pill (the compact message style). */
+internal fun isCompactMessagePill(act: Act, s: IslandSettings): Boolean {
+    val n = (act as? Act.NoticeA)?.n ?: return false
+    val message = n.message ?: return false
+    return n.style == NoticeStyle.MESSAGE && s.messageStyleFor(message.pkg) == MessageStyle.PILL
 }
