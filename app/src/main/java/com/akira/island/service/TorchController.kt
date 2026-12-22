@@ -21,7 +21,6 @@ import com.akira.island.core.TorchState
 
 class TorchController(context: Context) {
     private val cm = context.getSystemService(CameraManager::class.java)
-    private val prefs = context.getSharedPreferences("torch", Context.MODE_PRIVATE)
     private val states = HashMap<String, Boolean>()
     private val handler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -51,8 +50,6 @@ class TorchController(context: Context) {
             val id = IslandBus.torch.value.cameraId
             if (id != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && level >= 1) {
                 runCatching { cm.turnOnTorchWithStrengthLevel(id, level) }
-                val max = IslandBus.torch.value.maxLevel
-                if (max > 1) prefs.edit().putFloat("share", level.toFloat() / max).apply()
             }
         }
     }
@@ -91,15 +88,7 @@ class TorchController(context: Context) {
             }
         }
         IslandBus.torch.value = TorchState(true, id, level, max)
-        if (!wasOn) {
-            // Вспоминаем последнюю яркость, если телефон умеет её менять
-            val saved = prefs.getFloat("share", 0f)
-            if (max > 1 && saved > 0f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                val want = Math.round(saved * max).coerceIn(1, max)
-                if (want != level) runCatching { cm.turnOnTorchWithStrengthLevel(id, want) }
-            }
-            showCard()
-        }
+        if (!wasOn) showCard()
     }
 
     /** Как на iPhone: включили фонарик — остров раскрывается в карточку с лучом и через пару секунд сворачивается. */
