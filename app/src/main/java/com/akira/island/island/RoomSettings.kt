@@ -93,8 +93,8 @@ internal fun RoomSettings(s: IslandSettings) {
             }
         }
         Label(tr("Фон", "Background"))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(tr("Цвет", "Colour"), tr("Градиент", "Gradient"), tr("Из обложки", "Artwork colours"), tr("Обложка", "Artwork")).forEachIndexed { i, t ->
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+            listOf(tr("Цвет", "Colour"), tr("Градиент", "Gradient"), tr("Из обложки", "Artwork colours"), tr("Обложка", "Artwork"), tr("Свет", "Ambient light")).forEachIndexed { i, t ->
                 Chip(t, s.roomMode == i) { set { copy(roomMode = i) } }
             }
         }

@@ -601,7 +601,31 @@ fun IslandOverlay(
 /** Draws the liquid neck between the island and its bubble while they separate or rejoin. */
 @Composable
 private fun GooBridge(body: () -> Rect, bubble: () -> Rect, progress: () -> Float, color: Color) {
+    val carried by BubbleMotion.dragCentre.collectAsState()
     androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+        val held = carried
+        if (held != null) {
+            // A finger carries the bubble: the neck stretches with it and snaps off when it is far enough away.
+            val b = body()
+            val home = bubble()
+            if (b.isEmpty || home.isEmpty) return@Canvas
+            val r1 = minOf(b.width, b.height) / 2f
+            val r2 = minOf(home.width, home.height) / 2f * 0.94f
+            val horizontal = abs(held.x - b.center.x) >= abs(held.y - b.center.y)
+            val c1 = if (horizontal) Offset(if (held.x > b.center.x) b.right - r1 else b.left + r1, b.center.y)
+            else Offset(b.center.x, if (held.y > b.center.y) b.bottom - r1 else b.top + r1)
+            val reach = (r1 + r2) * 2.3f
+            val d = (held - c1).getDistance()
+            val ease = (1f - ((d - (r1 + r2)) / (reach - (r1 + r2))).coerceIn(0f, 1f))
+            val n = metaballBridge(c1.x, c1.y, r1, held.x, held.y, r2, maxDistance = reach,
+                v = 0.5f - 0.2f * (1f - ease), handleRate = 2.4f + 0.6f * ease) ?: return@Canvas
+            val path = androidx.compose.ui.graphics.Path().apply {
+                moveTo(n[0], n[1]); cubicTo(n[2], n[3], n[4], n[5], n[6], n[7])
+                lineTo(n[8], n[9]); cubicTo(n[10], n[11], n[12], n[13], n[14], n[15]); close()
+            }
+            drawPath(path, color, alpha = (ease * 3f).coerceIn(0f, 1f))
+            return@Canvas
+        }
         val p = progress()
         // The neck lives only while they move: full at the start, gone before they settle.
         val t = ((p - 0.5f) / 0.45f).coerceIn(0f, 1f)
@@ -1055,6 +1079,8 @@ internal fun IslandBody(
                 reportBackdrop()
                 drawContent()
             } else Modifier)
+            // Outside the surface's clip, otherwise the dot beside the pill is cut off.
+            .privacyDot(privacyUse.takeIf { !calibrating && !preview }, large, animate = !s.reduceEffects)
             .then(if (s.fxGlow && !s.reduceEffects && !calibrating) Modifier.drawBehind {
                 // Glow is decorative; skip its halo passes while the card is resizing.
                 // This avoids expensive repeated overdraw on top of the size/shape animation.
@@ -1118,7 +1144,6 @@ internal fun IslandBody(
                     Modifier
                 },
             )
-            .privacyDot(privacyUse.takeIf { !calibrating && !preview }, large, animate = !s.reduceEffects)
             .then(
                 if (innerGlowOn) Modifier.musicInnerGlow(beat, innerTintA, innerTintB, corner, suppressed = resizingNow) else Modifier,
             )
@@ -1608,19 +1633,34 @@ private fun BubbleContent(act: Act, s: IslandSettings, h: Dp) {
             .then(wave)
             .onGloballyPositioned { coords = it }
             .then(if (gestures) Modifier.pointerInput(Unit) {
-                // Drag the bubble into the pill and it merges; the neck follows the finger. Positions are
-                // read in window coordinates because the bubble itself moves while it is dragged.
+                // Free drag in any direction, portrait or landscape. Positions are read in window coordinates because
+                // the bubble itself moves; they are turned into the island's own axes through the node's transform,
+                // so a rotated (landscape) scene works the same way.
                 var startX = 0f
                 var startY = 0f
                 var dxRoot = 0f
                 var dyRoot = 0f
-                var homeX = 0f
-                var fingerX = 0f
+                var homeLocalX = 0f
+                var fingerSide = 0f
+                var startCentre = Offset.Zero
+                var exX = 1f; var exY = 0f; var eyX = 0f; var eyY = 1f
                 fun root(p: Offset) = coords?.localToRoot(p) ?: p
+                fun readBasis() {
+                    val c = coords ?: return
+                    val o = c.localToRoot(Offset.Zero)
+                    val a = c.localToRoot(Offset(1f, 0f)) - o
+                    val b = c.localToRoot(Offset(0f, 1f)) - o
+                    val la = kotlin.math.hypot(a.x, a.y).coerceAtLeast(1e-3f)
+                    val lb = kotlin.math.hypot(b.x, b.y).coerceAtLeast(1e-3f)
+                    exX = a.x / la; exY = a.y / la; eyX = b.x / lb; eyY = b.y / lb
+                }
+                fun localX(dx: Float, dy: Float) = dx * exX + dy * exY
+                fun localY(dx: Float, dy: Float) = dx * eyX + dy * eyY
+                fun bubbleCentre() = coords?.let { it.localToRoot(Offset(it.size.width / 2f, it.size.height / 2f)) }
                 // How close the dragged bubble's centre is to the pill, in px (0 when touching or inside it).
                 fun gapToPill(): Float {
                     val body = BubbleMotion.bodyRect
-                    val c = coords?.let { it.localToRoot(Offset(it.size.width / 2f, it.size.height / 2f)) } ?: return Float.MAX_VALUE
+                    val c = bubbleCentre() ?: return Float.MAX_VALUE
                     if (body == Rect.Zero) return Float.MAX_VALUE
                     val dx = maxOf(body.left - c.x, 0f, c.x - body.right)
                     val dy = maxOf(body.top - c.y, 0f, c.y - body.bottom)
@@ -1628,57 +1668,49 @@ private fun BubbleContent(act: Act, s: IslandSettings, h: Dp) {
                 }
                 detectDragGestures(
                     onDragStart = { p ->
-                        val r = root(p); startX = r.x; startY = r.y; dxRoot = 0f; dyRoot = 0f; crossed = false; fingerX = r.x
-                        homeX = coords?.let { it.localToRoot(Offset(it.size.width / 2f, 0f)).x - dragX.value } ?: r.x
+                        readBasis()
+                        val r = root(p); startX = r.x; startY = r.y; dxRoot = 0f; dyRoot = 0f; crossed = false
+                        val body = BubbleMotion.bodyRect
+                        val c = bubbleCentre()
+                        homeLocalX = if (c == null || body == Rect.Zero) 0f
+                        else localX(c.x - body.center.x, c.y - body.center.y) - dragX.value
+                        fingerSide = homeLocalX
                         nearPill = false
+                        startCentre = c ?: Offset.Zero
+                        BubbleMotion.dragCentre.value = c
                     },
                     onDragEnd = {
                         val target = currentAct
                         val wasNear = nearPill
                         nearPill = false
-                        if (turn == 0) {
-                            val body = BubbleMotion.bodyRect
-                            if (wasNear) {
-                                // Let go near the pill, from any direction: the bubble tucks into it.
+                        BubbleMotion.dragCentre.value = null
+                        if (wasNear) {
+                            // Let go near the pill, from any direction: the bubble tucks into it.
+                            haptic()
+                            BubbleMotion.merged.value = target.id
+                            scope.launch { dragX.snapTo(0f); dragY.snapTo(0f) }
+                        } else {
+                            val wantLeft = fingerSide < 0f
+                            if (wantLeft != isLeft) {
                                 haptic()
-                                BubbleMotion.merged.value = target.id
-                                scope.launch { dragX.snapTo(0f); dragY.snapTo(0f) }
+                                // The new home sits on the mirrored side; keep the bubble where it is and glide it there.
+                                SettingsRepo.update { copy(bubbleSide = if (wantLeft) BubbleSide.LEFT else BubbleSide.RIGHT) }
+                                scope.launch { dragX.snapTo(dragX.value + 2f * homeLocalX); dragX.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 380f)) }
                             } else {
-                                val centreX = if (body == Rect.Zero) homeX else (body.left + body.right) / 2f
-                                val wantLeft = fingerX < centreX
-                                val flip = wantLeft != isLeft
-                                if (flip) {
-                                    haptic()
-                                    // The new home sits on the mirrored side; keep the bubble where it is and glide it there.
-                                    val shift = 2f * (centreX - homeX)
-                                    SettingsRepo.update { copy(bubbleSide = if (wantLeft) BubbleSide.LEFT else BubbleSide.RIGHT) }
-                                    scope.launch { dragX.snapTo(dragX.value - shift); dragX.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 380f)) }
-                                } else {
-                                    scope.launch { dragX.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 420f)) }
-                                    if (dyRoot > 36.dp.toPx() && dyRoot > abs(dxRoot)) { haptic(); Controls.expand(target.expansionTarget) }
-                                }
-                                scope.launch { dragY.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 420f)) }
+                                scope.launch { dragX.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 420f)) }
+                                val ly = localY(dxRoot, dyRoot)
+                                if (ly > 36.dp.toPx() && ly > abs(localX(dxRoot, dyRoot))) { haptic(); Controls.expand(target.expansionTarget) }
                             }
-                        } else if (crossed) {
-                            haptic()
-                            crossed = false
-                            SettingsRepo.update { copy(bubbleSide = if (bubbleSide == BubbleSide.LEFT) BubbleSide.RIGHT else BubbleSide.LEFT) }
-                            scope.launch { dragX.snapTo(0f) }
-                        } else if (BubbleMotion.pulling.value) {
-                            haptic()
-                            BubbleMotion.endPull(target.id)
-                        } else if (dyRoot > 36.dp.toPx() && dyRoot > abs(dxRoot)) {
-                            haptic()
-                            Controls.expand(target.expansionTarget)
+                            scope.launch { dragY.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 420f)) }
                         }
                         scope.launch { squash.animateTo(0f, spring(dampingRatio = 0.35f, stiffness = 420f)) }
                     },
                     onDragCancel = {
                         crossed = false
                         nearPill = false
+                        BubbleMotion.dragCentre.value = null
                         scope.launch { dragX.animateTo(0f, spring(dampingRatio = 0.5f, stiffness = 400f)) }
                         scope.launch { dragY.animateTo(0f, spring(dampingRatio = 0.5f, stiffness = 400f)) }
-                        BubbleMotion.endPull(currentAct.id)
                         scope.launch { squash.animateTo(0f, spring(dampingRatio = 0.35f, stiffness = 420f)) }
                     },
                 ) { change, _ ->
@@ -1686,31 +1718,13 @@ private fun BubbleContent(act: Act, s: IslandSettings, h: Dp) {
                     val r = root(change.position)
                     dxRoot = r.x - startX
                     dyRoot = r.y - startY
-                    if (turn == 0) {
-                        // Free drag: the bubble follows the finger in every direction.
-                        fingerX = r.x
-                        scope.launch { dragX.snapTo(dxRoot); dragY.snapTo(dyRoot) }
-                        val near = kotlin.math.hypot(dxRoot, dyRoot) > 48.dp.toPx() && gapToPill() < 14.dp.toPx()
-                        if (near != nearPill) { nearPill = near; if (near) haptic() }
-                        return@detectDragGestures
-                    }
-                    val inward = if (isLeft) dxRoot else -dxRoot
-                    val target = BubbleMotion.targetDp.value
-                    // Past the middle of the screen the bubble follows the finger and will switch sides on release.
-                    val middle = (coords?.findRootCoordinates()?.size?.width ?: 0) / 2f
-                    val beyond = if (isLeft) r.x - middle else middle - r.x
-                    val nowCrossed = turn == 0 && middle > 0f && beyond > 24.dp.toPx()
-                    if (nowCrossed != crossed) {
-                        crossed = nowCrossed
-                        if (nowCrossed) { haptic(); BubbleMotion.cancelPull() }
-                        else scope.launch { dragX.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 500f)) }
-                    }
-                    if (crossed) { scope.launch { dragX.snapTo(dxRoot) }; return@detectDragGestures }
-                    if (!BubbleMotion.pulling.value && inward > 6.dp.toPx() && abs(dxRoot) > abs(dyRoot)) {
-                        haptic()
-                        BubbleMotion.startPull(fromBody = false, startDp = target)
-                    }
-                    if (BubbleMotion.pulling.value) BubbleMotion.updatePull(target - inward / density)
+                    scope.launch { dragX.snapTo(localX(dxRoot, dyRoot)); dragY.snapTo(localY(dxRoot, dyRoot)) }
+                    val body = BubbleMotion.bodyRect
+                    val c = bubbleCentre()
+                    if (c != null && body != Rect.Zero) fingerSide = localX(c.x - body.center.x, c.y - body.center.y)
+                    BubbleMotion.dragCentre.value = Offset(startCentre.x + dxRoot, startCentre.y + dyRoot)
+                    val near = kotlin.math.hypot(dxRoot, dyRoot) > 48.dp.toPx() && gapToPill() < 14.dp.toPx()
+                    if (near != nearPill) { nearPill = near; if (near) haptic() }
                 }
             } else Modifier)
             .pointerInput(act.id) {

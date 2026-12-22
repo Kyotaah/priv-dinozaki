@@ -14,6 +14,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.animation.core.VectorConverter
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Where a finger is on a surface, smoothed by springs: [pos] is -1..1 from the centre,
@@ -33,10 +34,22 @@ internal fun Modifier.trackFinger(f: FingerState, enabled: Boolean): Modifier {
     if (!enabled) return this
     val scope = rememberCoroutineScope()
     return pointerInput(f) {
+        try {
         awaitPointerEventScope {
+            var held = false
             while (true) {
-                val e = awaitPointerEvent(PointerEventPass.Initial)
+                // A finger that never reports its lift (the window changed under it, the gesture was taken over)
+                // would leave the glow stuck on, so a held finger that goes quiet for a while is treated as lifted.
+                val e = (if (held) withTimeoutOrNull(1800L) { awaitPointerEvent(PointerEventPass.Initial) }
+                    else awaitPointerEvent(PointerEventPass.Initial))
+                if (e == null) {
+                    held = false
+                    scope.launch { f.down.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 300f)) }
+                    scope.launch { f.pos.animateTo(Offset.Zero, spring(dampingRatio = 0.6f, stiffness = 320f)) }
+                    continue
+                }
                 val c = e.changes.firstOrNull { it.pressed }
+                held = c != null
                 if (c != null) {
                     val w = size.width.coerceAtLeast(1)
                     val h = size.height.coerceAtLeast(1)
@@ -52,6 +65,10 @@ internal fun Modifier.trackFinger(f: FingerState, enabled: Boolean): Modifier {
                     scope.launch { f.pos.animateTo(Offset.Zero, spring(dampingRatio = 0.34f, stiffness = 320f)) }
                 }
             }
+        }
+        } finally {
+            // The surface left the screen or was rebuilt mid-touch: never keep the glow.
+            scope.launch(kotlinx.coroutines.NonCancellable) { f.down.snapTo(0f); f.pos.snapTo(Offset.Zero) }
         }
     }
 }

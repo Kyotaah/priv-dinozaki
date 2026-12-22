@@ -17,6 +17,8 @@ object BubbleMotion {
     @Volatile var bubbleOnLeft = false
     /** The pill's bounds in window coordinates, so a dragged bubble knows how close it is. */
     @Volatile var bodyRect: androidx.compose.ui.geometry.Rect = androidx.compose.ui.geometry.Rect.Zero
+    /** Centre of the bubble in window coordinates while a finger carries it, else null. Drives the liquid neck. */
+    val dragCentre = MutableStateFlow<androidx.compose.ui.geometry.Offset?>(null)
     private var fromBody = false
 
     fun startPull(fromBody: Boolean, startDp: Float) {

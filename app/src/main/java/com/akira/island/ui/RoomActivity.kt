@@ -87,6 +87,7 @@ import com.akira.island.island.RoomSpec
 import com.akira.island.island.roomSpec
 import com.akira.island.island.RoundButton
 import com.akira.island.island.SeekBar
+import com.akira.island.island.ambientGlow
 import com.akira.island.island.ambientGlowPalette
 import com.akira.island.island.rememberPlaybackTimeline
 import kotlinx.coroutines.delay
@@ -230,6 +231,9 @@ private fun RoomContent(m: MediaInfo, s: IslandSettings) {
     val hasPanel = spec.panelWidth > 0 && (spec.art || spec.info || spec.controls || spec.seek)
 
     Box(Modifier.fillMaxSize().background(brush)) {
+        // Ambient light: the same rising gradient as the music card, upright because the room is always landscape.
+        if (s.roomMode == 4) Box(Modifier.fillMaxSize().then(
+            ambientGlow(m, glass = false, animated = !s.reduceEffects, vivid = 0.7f, rotation = 0)))
         if (s.roomMode == 3 && m.art != null) {
             val blurModifier = if (Build.VERSION.SDK_INT >= 31) Modifier.blur(26.dp) else Modifier
             Image(m.art, null, Modifier.fillMaxSize().then(blurModifier).graphicsLayer { scaleX = 1.25f; scaleY = 1.25f },
