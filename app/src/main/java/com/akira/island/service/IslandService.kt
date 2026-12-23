@@ -529,6 +529,7 @@ class IslandService : AccessibilityService() {
                 setInputFocus(it != null)
             }
         }
+        scope.launch { IslandBus.textInput.collect { setInputFocus(it || IslandBus.reply.value != null) } }
         // Звонит таймер, будильник «Часов» или входящий вызов: экран включается и не гаснет, пока звонит
         scope.launch {
             combine(IslandBus.timer, IslandBus.calls, IslandBus.ringingAlarms, IslandBus.screenOn) { t, calls, alarms, on ->

@@ -5,6 +5,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -60,11 +61,13 @@ internal fun PopWordLine(text: String, head: () -> Float, accent: Color, wave: B
             style = TextStyle(shadow = Shadow(accent.copy(alpha = 0.8f), Offset.Zero, 24f)),
             onTextLayout = { mask.layout = it },
             modifier = Modifier
+                .glowBleed(24.dp)
                 .graphicsLayer {
                     scaleX = pop.value
                     scaleY = pop.value
                     if (wave) compositingStrategy = CompositingStrategy.Offscreen
                 }
+                .padding(24.dp)
                 .then(if (!wave) Modifier else Modifier.drawWithContent {
                     drawContent()
                     val local = (head() - wordStart).coerceAtLeast(0f)

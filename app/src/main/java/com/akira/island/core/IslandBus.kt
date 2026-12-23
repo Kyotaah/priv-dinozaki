@@ -69,6 +69,8 @@ object IslandBus {
     val inbox = MutableStateFlow<List<InboxItem>>(emptyList())
     /** Идёт ввод ответа на уведомление: окну острова нужен фокус, чтобы показать клавиатуру */
     val reply = MutableStateFlow<ReplyState?>(null)
+    /** A number box in the island wants the keyboard: the window must be focusable while it is true. */
+    val textInput = MutableStateFlow(false)
     /** Обе оси наклона от -1 до 1, в координатах острова. */
     val glassTilt = MutableStateFlow(GlassTilt.Zero)
     /** До какого момента (elapsedRealtime) показывать пример активности — пока двигают ползунок ширины */

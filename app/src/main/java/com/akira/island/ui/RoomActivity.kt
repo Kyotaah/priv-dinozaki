@@ -52,6 +52,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -335,7 +337,7 @@ private fun LyricsPane(m: MediaInfo, s: IslandSettings, ink: Color, position: St
         if (l.synced && index >= 0) listState.animateScrollToItem(index)
     }
     val scale = s.roomTextScale / 100f
-    val dimAlpha = (1f - s.roomDim / 100f).coerceIn(0.12f, 1f)
+    val dimAlpha = (1f - s.roomDim / 100f).coerceIn(0f, 1f)
     val align = if (s.roomAlign == 0) TextAlign.Start else TextAlign.Center
     val style = when (s.roomHighlight) { 0 -> LyricsStyle.SWEEP; 2 -> LyricsStyle.FOCUS; else -> LyricsStyle.GLOW }
     BoxWithConstraints(modifier) {
@@ -344,10 +346,16 @@ private fun LyricsPane(m: MediaInfo, s: IslandSettings, ink: Color, position: St
             itemsIndexed(l.lines) { i, line ->
                 val active = !l.synced || i == index
                 // The line about to be sung is a little brighter than the rest.
-                val target = when { active -> 1f; l.synced && i == index + 1 -> (dimAlpha + 0.18f).coerceAtMost(1f); else -> dimAlpha }
+                val target = when { active -> 1f; l.synced && i == index + 1 && dimAlpha > 0f -> (dimAlpha + 0.18f).coerceAtMost(1f); else -> dimAlpha }
                 val a by animateFloatAsState(target, tween(320), label = "line alpha")
                 val z by animateFloatAsState(if (active) 1f else 0.88f, tween(320), label = "line scale")
-                val wrap = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+                val canJump = l.synced && m.canSeek && m.durationMs > 0
+                val wrap = Modifier.fillMaxWidth()
+                    // Tap a line and the song jumps there.
+                    .clickable(remember { MutableInteractionSource() }, indication = null, enabled = canJump) {
+                        Controls.seekTo((line.timeMs - s.lyricsOffsetMs - ROOM_LEAD_MS + 20L).coerceAtLeast(0L), m.pkg)
+                    }
+                    .padding(vertical = 8.dp)
                     .graphicsLayer {
                         alpha = a; scaleX = z; scaleY = z
                         transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (s.roomAlign == 0) 0f else 0.5f, 0.5f)

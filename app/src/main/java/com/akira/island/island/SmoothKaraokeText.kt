@@ -1,5 +1,8 @@
 package com.akira.island.island
 
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.offset
+import androidx.compose.ui.layout.layout
 import android.graphics.Canvas as NativeCanvas
 import android.graphics.LinearGradient
 import android.graphics.Matrix
@@ -120,7 +123,11 @@ internal fun SmoothKaraokeText(
         onTextLayout = { mask.layout = it },
         modifier = Modifier.fillMaxWidth().then(
             if (!wave) Modifier else Modifier
+                // The offscreen layer is only as big as the text, which cut the glow off at its edge:
+                // give the layer room around the text and take the room back out of the layout.
+                .then(if (glowing) Modifier.glowBleed(GLOW_BLEED) else Modifier)
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .then(if (glowing) Modifier.padding(GLOW_BLEED) else Modifier)
                 .drawWithContent {
                     drawContent()
                     val offset = head()
@@ -284,4 +291,17 @@ internal class LyricSweepMask(tailAlpha: Int = 0x52) {
         paint.shader = null
         paint.color = android.graphics.Color.WHITE
     }
+}
+
+
+private val GLOW_BLEED = 24.dp
+
+/**
+ * Lets whatever is drawn inside spill [pad] past the edges without changing layout: the child is measured [pad] larger
+ * on every side and placed [pad] up and left, while the parent still sees the original size.
+ */
+internal fun Modifier.glowBleed(pad: androidx.compose.ui.unit.Dp): Modifier = this.layout { measurable, constraints ->
+    val p = pad.roundToPx()
+    val placeable = measurable.measure(constraints.offset(horizontal = 2 * p, vertical = 2 * p))
+    layout((placeable.width - 2 * p).coerceAtLeast(0), (placeable.height - 2 * p).coerceAtLeast(0)) { placeable.place(-p, -p) }
 }

@@ -34,6 +34,22 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.os.SystemClock
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import com.akira.island.core.IslandBus
+import kotlinx.coroutines.delay
 import com.akira.island.core.tr
 import com.akira.island.data.IslandSettings
 import com.akira.island.data.SettingsRepo
@@ -110,14 +126,14 @@ internal fun RoomSettings(s: IslandSettings) {
             else -> Unit
         }
         Label(tr("Размер текста", "Lyrics size"))
-        Stepper("${s.roomTextScale}%", { set { copy(roomTextScale = (roomTextScale - 10).coerceIn(60, 200)) } }, { set { copy(roomTextScale = (roomTextScale + 10).coerceIn(60, 200)) } })
+        Stepper(s.roomTextScale, 60..200, 10) { v -> set { copy(roomTextScale = v) } }
         Label(tr("Выравнивание", "Alignment"))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Chip(tr("Слева", "Left"), s.roomAlign == 0) { set { copy(roomAlign = 0) } }
             Chip(tr("По центру", "Centre"), s.roomAlign == 1) { set { copy(roomAlign = 1) } }
         }
         Label(tr("Затемнение остальных строк", "Dim the other lines"))
-        Stepper("${s.roomDim}%", { set { copy(roomDim = (roomDim - 8).coerceIn(10, 85)) } }, { set { copy(roomDim = (roomDim + 8).coerceIn(10, 85)) } })
+        Stepper(s.roomDim, 10..100, 5) { v -> set { copy(roomDim = v) } }
         Spacer(Modifier.height(2.dp))
         }
     }
@@ -136,9 +152,9 @@ private fun CustomLayout(s: IslandSettings, done: () -> Unit) {
         Chip(tr("Справа", "Right"), s.roomPanelRight) { set { copy(roomPanelRight = true) } }
     }
     Label(tr("Ширина панели", "Panel width"))
-    Stepper("${s.roomPanelWidth}%", { set { copy(roomPanelWidth = (roomPanelWidth - 3).coerceIn(24, 56)) } }, { set { copy(roomPanelWidth = (roomPanelWidth + 3).coerceIn(24, 56)) } })
+    Stepper(s.roomPanelWidth, 24..56, 3) { v -> set { copy(roomPanelWidth = v) } }
     Label(tr("Размер обложки", "Artwork size"))
-    Stepper("${s.roomArtSize}%", { set { copy(roomArtSize = (roomArtSize - 10).coerceIn(40, 100)) } }, { set { copy(roomArtSize = (roomArtSize + 10).coerceIn(40, 100)) } })
+    Stepper(s.roomArtSize, 40..100, 10) { v -> set { copy(roomArtSize = v) } }
     Label(tr("Показывать", "Show"))
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
         Chip(tr("Обложка", "Artwork"), s.roomShowArt) { set { copy(roomShowArt = !roomShowArt) } }
@@ -169,11 +185,62 @@ private fun Swatch(brush: Brush, selected: Boolean, onClick: () -> Unit) {
     )
 }
 
+/** − / + buttons around a value you can also tap and type in. */
 @Composable
-private fun Stepper(value: String, minus: () -> Unit, plus: () -> Unit) {
+private fun Stepper(value: Int, range: IntRange, step: Int, onSet: (Int) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Chip("−", false, minus)
-        Text(value, color = Color.White, fontSize = 15.sp, modifier = Modifier.width(52.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        Chip("+", false, plus)
+        Chip("−", false) { onSet((value - step).coerceIn(range)) }
+        NumberBox(value, range, onSet)
+        Chip("+", false) { onSet((value + step).coerceIn(range)) }
+    }
+}
+
+@Composable
+private fun NumberBox(value: Int, range: IntRange, onSet: (Int) -> Unit) {
+    var editing by remember { mutableStateOf(false) }
+    var text by remember(value) { mutableStateOf(value.toString()) }
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    var hadFocus by remember { mutableStateOf(false) }
+    fun commit() {
+        text.toIntOrNull()?.let { onSet(it.coerceIn(range)) }
+        editing = false
+        keyboard?.hide()
+    }
+    LaunchedEffect(editing) {
+        IslandBus.textInput.value = editing
+        if (editing) {
+            hadFocus = false
+            // The window takes focus a moment after it becomes focusable, so ask a few times.
+            repeat(3) {
+                delay(180)
+                runCatching { focus.requestFocus() }
+                keyboard?.show()
+            }
+        }
+    }
+    DisposableEffect(Unit) { onDispose { IslandBus.textInput.value = false } }
+    Box(
+        Modifier.width(72.dp).height(34.dp).clip(RoundedCornerShape(12.dp))
+            .background(Color.White.copy(alpha = if (editing) 0.2f else 0.1f))
+            .clickable(enabled = !editing) { text = value.toString(); editing = true },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (!editing) {
+            Text("$value%", color = Color.White, fontSize = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        } else {
+            BasicTextField(
+                value = text,
+                onValueChange = { text = it.filter(Char::isDigit).take(3); IslandBus.lastTouch = SystemClock.elapsedRealtime() },
+                singleLine = true,
+                textStyle = TextStyle(color = Color.White, fontSize = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center),
+                cursorBrush = SolidColor(Color.White),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { commit() }),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp).focusRequester(focus).onFocusChanged {
+                    if (it.isFocused) hadFocus = true else if (hadFocus && editing) commit()
+                },
+            )
+        }
     }
 }
