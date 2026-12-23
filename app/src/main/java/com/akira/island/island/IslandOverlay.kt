@@ -1081,8 +1081,8 @@ internal fun IslandBody(
             } else Modifier)
             // Outside the surface's clip, otherwise the dot beside the pill is cut off.
             .privacyDot(privacyUse.takeIf {
-                // A compact notification with music in the island: the dot stays out of its way.
-                !calibrating && !preview && !(!large && primary is Act.NoticeA && activities.any { it is Act.MediaA })
+                // Music in the island (playing or paused) or a notification showing: the dot stays out of the way.
+                !calibrating && !preview && !(primary is Act.NoticeA || primary is Act.InboxA || (!large && activities.any { it is Act.MediaA }))
             }, large, animate = !s.reduceEffects)
             .then(if (s.fxGlow && !s.reduceEffects && !calibrating) Modifier.drawBehind {
                 // Glow is decorative; skip its halo passes while the card is resizing.
