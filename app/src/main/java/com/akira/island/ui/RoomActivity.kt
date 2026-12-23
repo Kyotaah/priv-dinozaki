@@ -1,5 +1,6 @@
 package com.akira.island.ui
 
+import androidx.compose.runtime.rememberUpdatedState
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -228,7 +229,28 @@ private fun RoomContent(m: MediaInfo, s: IslandSettings) {
     }
     // Text follows the background: dark ink on light colours, white on dark ones.
     val ink = if (s.roomMode != 3 && bgLuma > 0.45f) Color(0xFF14141A) else Color.White
-    val position = rememberPlaybackTimeline(m, active = m.playing)
+    val base = rememberPlaybackTimeline(m, active = m.playing)
+    // A jump shows at once instead of waiting for the player to report the new position: the timeline starts
+    // from the target and keeps running, and hands back to the player as soon as it has caught up (or after 1.5 s).
+    val jump = remember(m.key) { mutableStateOf<LongArray?>(null) }
+    val latest = rememberUpdatedState(m)
+    val position = remember(base) {
+        derivedStateOf {
+            val j = jump.value
+            val b = base.value
+            if (j == null) b else {
+                val now = SystemClock.elapsedRealtime()
+                val mm = latest.value
+                val expected = j[0] + if (mm.playing) ((now - j[1]) * mm.speed.coerceAtLeast(0.1f)).toLong() else 0L
+                if (now - j[1] > 1_500L || kotlin.math.abs(b - expected) < 250L) b else expected
+            }
+        }
+    }
+    val onJump: (Long) -> Unit = { ms ->
+        val target = ms.coerceAtLeast(0L)
+        jump.value = longArrayOf(target, SystemClock.elapsedRealtime())
+        Controls.seekTo(target, m.pkg)
+    }
     val spec = s.roomSpec()
     val hasPanel = spec.panelWidth > 0 && (spec.art || spec.info || spec.controls || spec.seek)
 
@@ -249,17 +271,17 @@ private fun RoomContent(m: MediaInfo, s: IslandSettings) {
             horizontalArrangement = Arrangement.spacedBy(32.dp),
         ) {
             val panel: @Composable () -> Unit = {
-                if (hasPanel) RoomPanel(m, s, spec, ink, position, Modifier.fillMaxHeight().weight(spec.panelWidth / 100f))
+                if (hasPanel) RoomPanel(m, s, spec, ink, position, onJump, Modifier.fillMaxHeight().weight(spec.panelWidth / 100f))
             }
             if (!spec.panelRight) panel()
-            LyricsPane(m, s, ink, position, Modifier.fillMaxHeight().weight(if (hasPanel) 1f - spec.panelWidth / 100f else 1f))
+            LyricsPane(m, s, ink, position, onJump, Modifier.fillMaxHeight().weight(if (hasPanel) 1f - spec.panelWidth / 100f else 1f))
             if (spec.panelRight) panel()
         }
     }
 }
 
 @Composable
-private fun RoomPanel(m: MediaInfo, s: IslandSettings, spec: RoomSpec, ink: Color, position: State<Long>, modifier: Modifier) {
+private fun RoomPanel(m: MediaInfo, s: IslandSettings, spec: RoomSpec, ink: Color, position: State<Long>, onJump: (Long) -> Unit, modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         val art = m.art
         // The album name sits above the artwork; a single (album = the song itself, or "… - Single") or no album shows nothing.
@@ -308,7 +330,7 @@ private fun RoomPanel(m: MediaInfo, s: IslandSettings, spec: RoomSpec, ink: Colo
                     fraction = { if (m.durationMs > 0) (position.value.toFloat() / m.durationMs).coerceIn(0f, 1f) else 0f },
                     accessibleFraction = if (m.durationMs > 0) (pos.toFloat() / m.durationMs).coerceIn(0f, 1f) else 0f,
                     color = ink, enabled = m.canSeek, style = SeekBarStyle.PILL,
-                    onSeek = { f -> Controls.seekTo((f * m.durationMs).toLong(), m.pkg) },
+                    onSeek = { f -> onJump((f * m.durationMs).toLong()) },
                     modifier = Modifier.weight(1f),
                 )
                 Text(formatDuration(m.durationMs), color = ink.copy(alpha = 0.7f), fontSize = 11.sp, maxLines = 1)
@@ -320,7 +342,7 @@ private fun RoomPanel(m: MediaInfo, s: IslandSettings, spec: RoomSpec, ink: Colo
 private const val ROOM_LEAD_MS = 90L
 
 @Composable
-private fun LyricsPane(m: MediaInfo, s: IslandSettings, ink: Color, position: State<Long>, modifier: Modifier) {
+private fun LyricsPane(m: MediaInfo, s: IslandSettings, ink: Color, position: State<Long>, onJump: (Long) -> Unit, modifier: Modifier) {
     val lyrics by IslandBus.lyrics.collectAsState()
     val l = lyrics?.takeIf { it.key == m.key && it.lines.isNotEmpty() }
     if (l == null) {
@@ -353,7 +375,7 @@ private fun LyricsPane(m: MediaInfo, s: IslandSettings, ink: Color, position: St
                 val wrap = Modifier.fillMaxWidth()
                     // Tap a line and the song jumps there.
                     .clickable(remember { MutableInteractionSource() }, indication = null, enabled = canJump) {
-                        Controls.seekTo((line.timeMs - s.lyricsOffsetMs - ROOM_LEAD_MS + 20L).coerceAtLeast(0L), m.pkg)
+                        onJump(line.timeMs - s.lyricsOffsetMs - ROOM_LEAD_MS + 20L)
                     }
                     .padding(vertical = 8.dp)
                     .graphicsLayer {

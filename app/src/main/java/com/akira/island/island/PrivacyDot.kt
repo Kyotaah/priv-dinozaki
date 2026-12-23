@@ -42,7 +42,8 @@ internal fun Modifier.privacyDot(use: PrivacyUse?, card: Boolean, animate: Boole
         val p = presence.value.coerceAtLeast(0f)
         if (p <= 0f) return@drawWithContent
         val phase = pulseState?.value ?: 0.5f
-        val r = 3.5.dp.toPx() * p
+        // Inside the pill, at its right end, like the dot sitting in the Dynamic Island.
+        val r = 3.dp.toPx() * p
         val gap = 9.dp.toPx()
         // Several uses at once show as separate dots side by side — iOS folds them into one.
         tints.forEachIndexed { i, tint ->
@@ -51,7 +52,7 @@ internal fun Modifier.privacyDot(use: PrivacyUse?, card: Boolean, animate: Boole
             // Each dot is a little out of step with the others.
             val ph = (phase + i * 0.35f) % 1f
             val breath = 0.5f + 0.5f * kotlin.math.sin(ph * 2f * Math.PI.toFloat() - Math.PI.toFloat() / 2f)
-            val halo = (r * (2.0f + 0.8f * breath)).coerceAtLeast(0.01f)
+            val halo = (r * (1.9f + 0.7f * breath)).coerceAtLeast(0.01f)
             drawCircle(
                 Brush.radialGradient(listOf(tint.copy(alpha = 0.45f), Color.Transparent), center, halo),
                 radius = halo, center = center,
