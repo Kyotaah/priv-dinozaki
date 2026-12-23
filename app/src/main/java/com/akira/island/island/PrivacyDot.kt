@@ -16,8 +16,8 @@ import androidx.compose.ui.unit.dp
 import com.akira.island.service.PrivacyUse
 
 /**
- * The privacy dot: green for the camera, orange for the microphone. Collapsed, it sits just outside
- * the pill's right edge like on an iPhone; in a card it sits inside the top-right corner.
+ * The privacy dot: green for the camera, orange for the microphone. Collapsed, it sits inside
+ * the pill at its right end like on an iPhone; in a card it sits inside the top-right corner.
  */
 @Composable
 internal fun Modifier.privacyDot(use: PrivacyUse?, card: Boolean, animate: Boolean): Modifier {
@@ -47,7 +47,7 @@ internal fun Modifier.privacyDot(use: PrivacyUse?, card: Boolean, animate: Boole
         // Several uses at once show as separate dots side by side — iOS folds them into one.
         tints.forEachIndexed { i, tint ->
             val center = if (card) Offset(size.width - 16.dp.toPx() - i * gap, 16.dp.toPx())
-            else Offset(size.width + 6.5.dp.toPx() + i * gap, size.height / 2f)
+            else Offset(size.width - minOf(size.height / 2f, 14.dp.toPx()) - i * gap, size.height / 2f)
             // Each dot is a little out of step with the others.
             val ph = (phase + i * 0.35f) % 1f
             val breath = 0.5f + 0.5f * kotlin.math.sin(ph * 2f * Math.PI.toFloat() - Math.PI.toFloat() / 2f)
