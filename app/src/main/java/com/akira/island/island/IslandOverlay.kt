@@ -1080,7 +1080,10 @@ internal fun IslandBody(
                 drawContent()
             } else Modifier)
             // Outside the surface's clip, otherwise the dot beside the pill is cut off.
-            .privacyDot(privacyUse.takeIf { !calibrating && !preview }, large, animate = !s.reduceEffects)
+            .privacyDot(privacyUse.takeIf {
+                // A compact notification with music in the island: the dot stays out of its way.
+                !calibrating && !preview && !(!large && primary is Act.NoticeA && activities.any { it is Act.MediaA })
+            }, large, animate = !s.reduceEffects)
             .then(if (s.fxGlow && !s.reduceEffects && !calibrating) Modifier.drawBehind {
                 // Glow is decorative; skip its halo passes while the card is resizing.
                 // This avoids expensive repeated overdraw on top of the size/shape animation.
