@@ -156,6 +156,8 @@ class PrivacyMonitor(private val context: Context) {
         runCatching { camera?.registerAvailabilityCallback(cameraCallback, main) }
         runCatching { audio?.registerAudioRecordingCallback(micCallback, main) }
         registerLocation()
+        // Something may already be recording when the island starts; the callback only reports changes.
+        runCatching { micCallback.onRecordingConfigChanged(audio?.activeRecordingConfigurations ?: mutableListOf()) }
     }
 
     /** Called again when the setting or the permission changes. */
@@ -172,6 +174,7 @@ class PrivacyMonitor(private val context: Context) {
         runCatching { audio?.unregisterAudioRecordingCallback(micCallback) }
         runCatching { location?.unregisterGnssStatusCallback(gnssCallback) }
         main.removeCallbacks(clear)
+        main.removeCallbacks(retryName)
         IslandBus.privacy.value = null
     }
 
@@ -179,6 +182,19 @@ class PrivacyMonitor(private val context: Context) {
         finishUse("camera"); finishUse("mic"); finishUse("location")
         IslandBus.privacy.value = null
         lastNotified = null
+    }
+
+    private var nameTries = 0
+    private val retryName = Runnable {
+        val name = foregroundLabel()
+        if (name != null) {
+            if (cameras.isNotEmpty() && cameraApp == null) cameraApp = name
+            if (mic && micApp == null) micApp = name
+            nameTries = 0
+            IslandBus.privacy.value = IslandBus.privacy.value?.copy(app = cameraApp ?: micApp, cameraApp = cameraApp, micApp = micApp)
+        } else if (++nameTries < 4) {
+            main.postDelayed(retryName, 300L)
+        } else nameTries = 0
     }
 
     private fun foregroundLabel(): String? = appLabel(IslandBus.foregroundPackage.value?.takeUnless { it in ignored })
@@ -205,7 +221,8 @@ class PrivacyMonitor(private val context: Context) {
         val gpsBusy = gps && s.privacyLocation
         if (!cameraBusy && !mic && !gpsBusy) {
             // Cameras flap while an app switches lenses: hold the dot briefly so it never flickers.
-            if (IslandBus.privacy.value != null) main.postDelayed(clear, 1_500L)
+            // Only a camera can flap that way; a microphone or GPS that stops is gone at once.
+            if (IslandBus.privacy.value != null) { main.removeCallbacks(clear); main.postDelayed(clear, if (cameras.isNotEmpty() || cameraSince != 0L) 600L else 0L) }
             return
         }
         main.removeCallbacks(clear)
@@ -218,6 +235,11 @@ class PrivacyMonitor(private val context: Context) {
             since = listOf(cameraSince, micSince, gpsSince).filter { it != 0L }.minOrNull() ?: now,
         )
         IslandBus.privacy.value = use
+        // The foreground app is sometimes not known yet at the very first instant: ask again shortly, and name the use then.
+        if ((cameraBusy && cameraApp == null) || (mic && micApp == null)) {
+            main.removeCallbacks(retryName)
+            main.postDelayed(retryName, 250L)
+        }
         // One cue when a new kind of use starts, never on the initial baseline right after start-up.
         val last = lastNotified
         val isNew = last == null || (use.camera && !last.camera) || (use.microphone && !last.microphone) || (use.location && !last.location)
