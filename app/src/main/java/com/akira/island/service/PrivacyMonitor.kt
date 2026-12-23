@@ -185,7 +185,8 @@ class PrivacyMonitor(private val context: Context) {
     }
 
     private var nameTries = 0
-    private val retryName = Runnable {
+    private val retryName: Runnable = Runnable { retryNameNow() }
+    private fun retryNameNow() {
         val name = foregroundLabel()
         if (name != null) {
             if (cameras.isNotEmpty() && cameraApp == null) cameraApp = name
