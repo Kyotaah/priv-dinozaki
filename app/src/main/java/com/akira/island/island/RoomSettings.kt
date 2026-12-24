@@ -65,7 +65,11 @@ internal val ROOM_PRESETS: List<Pair<Int, Int>> = listOf(
 internal data class RoomSpec(val panelRight: Boolean, val panelWidth: Int, val art: Boolean, val info: Boolean,
                              val controls: Boolean, val seek: Boolean, val artSize: Int)
 
-internal fun IslandSettings.roomSpec(): RoomSpec = when (roomLayout) {
+/** The layout in force: songs without lyrics have their own remembered choice (lyrics-only makes no sense there). */
+internal fun IslandSettings.layoutFor(hasLyrics: Boolean): Int =
+    if (hasLyrics) roomLayout else roomLayoutPlain.takeIf { it >= 0 } ?: roomLayout.takeIf { it != 3 } ?: 2
+
+internal fun IslandSettings.roomSpec(hasLyrics: Boolean = true): RoomSpec = when (layoutFor(hasLyrics)) {
     1 -> RoomSpec(true, 42, true, true, true, true, 100)
     2 -> RoomSpec(false, 30, true, true, true, true, 80)
     3 -> RoomSpec(false, 0, false, false, false, false, 100)
@@ -89,15 +93,21 @@ internal fun RoomSettings(s: IslandSettings) {
             else Chip(tr("Вернуться", "Return"), true) { com.akira.island.ui.RoomActivity.open(ctx) }
         }
         if (custom) CustomLayout(s) { custom = false } else {
-        Label(tr("Макет", "Layout"))
+        // Songs with and without lyrics each remember their own layout.
+        val media by com.akira.island.core.IslandBus.media.collectAsState()
+        val lyr by com.akira.island.core.IslandBus.lyrics.collectAsState()
+        val hasLyrics = lyr?.let { it.key == media?.key && it.lines.isNotEmpty() } ?: false
+        val layout = s.layoutFor(hasLyrics)
+        Label(if (hasLyrics) tr("Макет", "Layout") else tr("Макет (для песен без текста)", "Layout (songs without lyrics)"))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
             listOf(tr("Слева", "Split"), tr("Справа", "Split right"), tr("Фокус", "Focus"), tr("Только текст", "Lyrics only")).forEachIndexed { i, t ->
-                Chip(t, s.roomLayout == i) { set { copy(roomLayout = i) } }
+                if (i == 3 && !hasLyrics) return@forEachIndexed
+                Chip(t, layout == i) { set { if (hasLyrics) copy(roomLayout = i) else copy(roomLayoutPlain = i) } }
             }
-            Chip(tr("Свой макет", "Custom layout"), s.roomLayout == 4) {
+            Chip(tr("Свой макет", "Custom layout"), layout == 4) {
                 // Start from what is on screen now, then let the pieces be adjusted.
-                val cur = s.roomSpec()
-                set { copy(roomLayout = 4, roomPanelRight = cur.panelRight, roomPanelWidth = cur.panelWidth.coerceAtLeast(28),
+                val cur = s.roomSpec(hasLyrics)
+                set { (if (hasLyrics) copy(roomLayout = 4) else copy(roomLayoutPlain = 4)).copy(roomPanelRight = cur.panelRight, roomPanelWidth = cur.panelWidth.coerceAtLeast(28),
                     roomShowArt = cur.art || cur.panelWidth == 0, roomShowInfo = true, roomShowControls = true, roomShowSeek = true, roomArtSize = cur.artSize) }
                 custom = true
             }

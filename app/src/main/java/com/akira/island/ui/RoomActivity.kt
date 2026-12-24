@@ -251,7 +251,9 @@ private fun RoomContent(m: MediaInfo, s: IslandSettings) {
         jump.value = longArrayOf(target, SystemClock.elapsedRealtime())
         Controls.seekTo(target, m.pkg)
     }
-    val spec = s.roomSpec()
+    val lyr by IslandBus.lyrics.collectAsState()
+    val hasLyrics = lyr?.let { it.key == m.key && it.lines.isNotEmpty() } ?: false
+    val spec = s.roomSpec(hasLyrics)
     val hasPanel = spec.panelWidth > 0 && (spec.art || spec.info || spec.controls || spec.seek)
 
     Box(Modifier.fillMaxSize().background(brush)) {
@@ -366,7 +368,14 @@ private fun LyricsPane(m: MediaInfo, s: IslandSettings, ink: Color, position: St
         LazyColumn(Modifier.fillMaxSize(), state = listState,
             contentPadding = androidx.compose.foundation.layout.PaddingValues(top = maxHeight * 0.34f, bottom = maxHeight * 0.55f)) {
             itemsIndexed(l.lines) { i, line ->
-                val active = !l.synced || i == index
+                // When the next line starts before this one has finished, this one keeps sweeping to its last word
+                // instead of being cut off, so the two lines hand over smoothly.
+                val holdPrev by remember(l, i) {
+                    derivedStateOf {
+                        l.synced && i == index - 1 && (line.words.lastOrNull()?.endTimeMs ?: 0L) > offsetPosition.value
+                    }
+                }
+                val active = !l.synced || i == index || holdPrev
                 // The line about to be sung is a little brighter than the rest.
                 val target = when { active -> 1f; l.synced && i == index + 1 && dimAlpha > 0f -> (dimAlpha + 0.18f).coerceAtMost(1f); else -> dimAlpha }
                 val a by animateFloatAsState(target, tween(320), label = "line alpha")
@@ -382,8 +391,8 @@ private fun LyricsPane(m: MediaInfo, s: IslandSettings, ink: Color, position: St
                         alpha = a; scaleX = z; scaleY = z
                         transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (s.roomAlign == 0) 0f else 0.5f, 0.5f)
                     }
-                if (l.synced && i == index && line.text.isNotBlank()) {
-                    val end = l.lines.getOrNull(i + 1)?.timeMs ?: m.durationMs.takeIf { it > line.timeMs } ?: (line.timeMs + 4_000L)
+                if (l.synced && (i == index || holdPrev) && line.text.isNotBlank()) {
+                    val end = if (holdPrev) line.words.last().endTimeMs else l.lines.getOrNull(i + 1)?.timeMs ?: m.durationMs.takeIf { it > line.timeMs } ?: (line.timeMs + 4_000L)
                     Box(wrap) {
                         SmoothKaraokeText(
                             line.text, offsetPosition, line.timeMs, end,

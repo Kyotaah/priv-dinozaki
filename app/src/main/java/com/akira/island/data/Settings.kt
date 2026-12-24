@@ -677,6 +677,8 @@ data class IslandSettings(
     val roomDim: Int = 62,
     /** 0 split (panel left), 1 split (panel right), 2 focus (narrow panel), 3 lyrics only, 4 custom */
     val roomLayout: Int = 0,
+    /** Layout for songs that have no lyrics (nothing to show on the right): -1 follows [roomLayout] */
+    val roomLayoutPlain: Int = -1,
     val roomPanelRight: Boolean = false,
     val roomPanelWidth: Int = 42,
     val roomArtSize: Int = 100,

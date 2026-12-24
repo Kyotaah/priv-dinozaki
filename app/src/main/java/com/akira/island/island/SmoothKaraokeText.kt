@@ -216,6 +216,8 @@ private fun ScrollingKaraokeLine(
 private const val FOLLOW_ANCHOR = 0.42f
 
 /** Reuse shader, paint and matrix. The soft front moves in pixels, never UTF-16 characters. */
+private const val BIG = 4000f
+
 internal class LyricSweepMask(tailAlpha: Int = 0x52) {
     private val tailColor = (tailAlpha shl 24) or 0x00FFFFFF
     var layout: TextLayoutResult? = null
@@ -248,14 +250,14 @@ internal class LyricSweepMask(tailAlpha: Int = 0x52) {
         // Lines after the active line remain dim; earlier lines stay fully sung.
         paint.shader = null
         paint.color = tailColor
+        // The glow reaches past the text box, so every rect is stretched outward: left of the head stays lit, right of
+        // it stays dim, and the first/last lines extend up/down. Otherwise the halo outside the box would be fully
+        // bright and the box edge would show as an outline.
+        val last = text.lineCount - 1
+        fun top(line: Int) = if (line == 0) -BIG else text.getLineTop(line)
+        fun bottom(line: Int) = if (line == last) BIG else text.getLineBottom(line)
         for (line in (headLine + 1) until text.lineCount) {
-            canvas.drawRect(
-                text.getLineLeft(line),
-                text.getLineTop(line),
-                text.getLineRight(line),
-                text.getLineBottom(line),
-                paint,
-            )
+            canvas.drawRect(-BIG, top(line), BIG, bottom(line), paint)
         }
 
         val lineStart = text.getLineStart(headLine)
@@ -281,13 +283,7 @@ internal class LyricSweepMask(tailAlpha: Int = 0x52) {
         gradient.setLocalMatrix(transform)
         paint.shader = gradient
         paint.color = android.graphics.Color.WHITE
-        canvas.drawRect(
-            text.getLineLeft(headLine),
-            text.getLineTop(headLine),
-            text.getLineRight(headLine),
-            text.getLineBottom(headLine),
-            paint,
-        )
+        canvas.drawRect(-BIG, top(headLine), BIG, bottom(headLine), paint)
         paint.shader = null
         paint.color = android.graphics.Color.WHITE
     }
