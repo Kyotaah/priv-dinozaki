@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.ScreenRotation
@@ -186,7 +187,10 @@ fun FeaturesScreen(open: (Screen) -> Unit) {
         SectionHeader(tr("Общие", "General"))
         Group {
             // Значок глобуса и «Language» рядом — язык найдётся, даже если сейчас он непонятен
-            GroupItem(Pos.First, Icons.Rounded.Language, languageTitle(), s.language.title,
+            GroupItem(Pos.First, Icons.Rounded.Shield, tr("Браузер без рекламы", "Ad-blocking browser"),
+                tr("Встроенный браузер с блокировкой рекламы и трекеров", "Built-in browser that blocks ads and trackers"),
+                color = Tile.Green, onClick = { com.akira.island.browser.BrowserActivity.open(context) }) { Arrow() }
+            GroupItem(Pos.Middle, Icons.Rounded.Language, languageTitle(), s.language.title,
                 color = Tile.Blue, newFeatures = setOf(NewFeature.TURKISH), onClick = { languageDialog = true }) { Arrow() }
             GroupItem(Pos.Last, Icons.Rounded.Restore, tr("Сбросить все настройки", "Reset all settings"),
                 tr("Вернуть всё как было после установки", "Back to how it was after installing"),

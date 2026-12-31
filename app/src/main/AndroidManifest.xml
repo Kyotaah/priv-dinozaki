@@ -134,6 +134,11 @@
         <!-- «Поставь таймер» от помощника или виджета: если выбрать остров, таймер сразу в нём.
          Как у «Часов» Android: позвать его могут только приложения с правом ставить будильники и таймеры -->
         <activity
+            android:name=".browser.BrowserActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
             android:name=".ui.RoomActivity"
             android:exported="false"
             android:excludeFromRecents="true"
