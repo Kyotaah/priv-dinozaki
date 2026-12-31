@@ -1,49 +1,78 @@
+<div align="center">
+
 # Dinozaki
 
-A Dynamic-Island-style overlay for Android, tuned for XOS (Infinix / Transsion) and working on any Android 8.0+ phone. A capsule sits over the camera and grows into live cards for whatever is happening on the phone.
+**A Dynamic Island for Android, built for XOS and Android 16.**
 
-## What it does
+![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-Compose-7F52FF?logo=kotlin&logoColor=white)
+![Package](https://img.shields.io/badge/package-com.kyotaah.dinozaki-0A84FF)
 
-- **Music** – artwork, equalizer, ambient light that rises with the beat, word-synced lyrics, and a full-screen **Lyrics Room** with its own layouts, backgrounds and tap-to-seek lyrics.
-- **Notifications** – message cards with replies, compact pills, per-app styles, and a "read later" inbox.
-- **Live activities** – timers, stopwatch, downloads, navigation, calls, payments, charging and system events.
-- **Privacy indicators** – a dot inside the capsule for camera, microphone and location use, with the app that used it. Face unlock and lock-screen camera use are ignored.
-- **Bubbles** – a second activity pops out beside the capsule; drag it anywhere, and drop it near the pill to merge it back.
-- **Looks** – glass and liquid effects, gooey touch response, colours, fonts, sizes and landscape support.
-- **Ad-blocking browser** – a small built-in browser that blocks ad and tracker requests and pop-ups (EasyList / EasyPrivacy filters).
-- **Optional extras** – LSPosed module for a real status-bar fade; Face-ID-style unlock card (needs Shizuku).
+</div>
 
-## Requirements
+A small capsule sits over your camera cutout and stretches into live cards for music, calls, timers, notifications and more. Everything is tweakable from an iOS-style settings app with frosted glass bars.
 
-- Android 8.0 (API 26) or newer. Android 13+ recommended.
-- The Accessibility service must be enabled for the island to draw over other apps.
+## Highlights
+
+- Lyrics Room: full-screen word-synced lyrics, tap a line to seek, ambient light that follows the beat.
+- Privacy dot inside the capsule for camera, microphone and location, with the app name.
+- Bubbles you can drag anywhere and merge back into the pill.
+- Ad-blocking browser with EasyList / EasyPrivacy filters.
+- Gooey, glassy touch response and a lot of colour and size options.
+
+## Features
+
+| Area | What you get |
+|------|--------------|
+| Music | Artwork, equalizer, glow, synced lyrics, switching between players |
+| Notifications | Reply cards, compact pills, per-app styles, a read-later inbox |
+| Live activities | Timers, stopwatch, downloads, navigation, calls, payments, charging |
+| Privacy | Camera, mic and location dots; face unlock and lock-screen camera ignored |
+| Looks | Glass and liquid effects, fonts, colours, landscape layouts |
+| Extras | Optional LSPosed status-bar fade, Face-ID-style card via Shizuku |
+
+## Install
+
+1. Download the latest APK from the Releases page (or a CI artifact) and install it.
+2. Open Dinozaki and finish the short setup.
+3. Turn on the Accessibility service so the island can draw over other apps.
+4. On XOS / Transsion phones, allow auto-start and exempt the app from battery limits.
+
+## Gestures
+
+- Tap the capsule to expand it, swipe to dismiss a card.
+- Long-press for quick actions; drag the second bubble to move or merge it.
+- Pull down on the capsule to open the expanded view.
+
+## Settings
+
+Four tabs: Home, Features, Appearance and About. The search box jumps straight to the setting you pick, and every screen can be reset on its own. Settings can be exported as a backup.
+
+## How it works
+
+An accessibility service owns a few overlay windows. Media sessions, notifications and system callbacks feed one event bus, and Jetpack Compose draws the cards on top of it.
 
 ## Build
 
-Needs JDK 17 and the Android SDK 36.
+Needs JDK 17 and Android SDK 36.
 
 ```bash
 ./gradlew testDebugUnitTest lintDebug assembleDebug
 ```
 
-The debug APK is written to `app/build/outputs/apk/debug/`. Pushing to the repository also builds it in CI.
-
-## Releases and updates
-
-Pushing a `v*` tag builds and signs a release APK (`Dinozaki.apk`) used by the in-app updater. Signing keys are supplied as CI secrets and are never stored in the repository; see [release signing](docs/release-signing.md). Export a settings backup from the app before switching signing keys or reinstalling.
+The debug APK lands in `app/build/outputs/apk/debug/`. Pushing also builds it in CI. Tags starting with `v` build a signed release; keys come from CI secrets (see [release signing](docs/release-signing.md)).
 
 ## Project layout
 
 | Path | Contents |
 |------|----------|
-| `app/src/main/java/com/kyotaah/dinozaki/island` | The overlay: capsule, cards, effects |
-| `.../service` | Accessibility service, notifications, media, privacy monitor |
-| `.../ui` | The settings app and the Lyrics Room |
-| `.../lyrics` | Lyric providers and word-sync engine |
-| `.../browser` | The ad-blocking browser |
+| `app/src/main/java/com/kyotaah/dinozaki/island` | Capsule, cards, effects |
+| `.../service` | Accessibility service, media, notifications, privacy monitor |
+| `.../ui` | Settings app and Lyrics Room |
+| `.../lyrics` | Lyric providers and word-sync |
+| `.../browser` | Ad-blocking browser |
 | `.../face` | Optional face-unlock card |
-| `xposed-stub` | Compile-time stubs for the optional LSPosed module |
 
-## Attribution and licenses
+## Credits
 
-Dinozaki builds on an earlier open-source Dynamic Island project and bundles third-party components. Their notices and licenses are listed in [NOTICE](NOTICE), `docs/licenses/` and `app/src/main/assets/third-party/`. Keep them when you modify or redistribute this project.
+Dinozaki grew out of an earlier open-source Dynamic Island project and uses third-party components. Their notices are in [NOTICE](NOTICE), `docs/licenses/` and `app/src/main/assets/third-party/`; please keep them when redistributing.

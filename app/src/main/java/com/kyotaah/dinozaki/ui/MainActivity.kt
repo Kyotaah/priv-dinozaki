@@ -36,6 +36,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -206,7 +209,10 @@ private fun AppRoot(launcherSettingsRequest: Int) {
     LangScope {
         WhatsNewDialog()
 
+        val glass = rememberGlassBackdrop()
         Box(Modifier.fillMaxSize().background(Ui.Bg)) {
+          CompositionLocalProvider(LocalGlassBackdrop provides glass) {
+            Box(Modifier.fillMaxSize().glassSource(glass)) {
             val key = stack.lastOrNull()?.name ?: "tab$tab"
             AnimatedContent(
                 targetState = key,
@@ -262,6 +268,12 @@ private fun AppRoot(launcherSettingsRequest: Int) {
                     }
                 }
             }
+            }
+
+            // Frosted status-bar strip: content blurs under the clock and icons
+            Box(Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                .windowInsetsTopHeight(WindowInsets.statusBars)
+                .glassBar(androidx.compose.ui.graphics.RectangleShape, Ui.Bg, hairline = androidx.compose.ui.graphics.Color.Transparent))
 
             AnimatedVisibility(
                 visible = stack.isEmpty(),
@@ -271,6 +283,7 @@ private fun AppRoot(launcherSettingsRequest: Int) {
             ) {
                 BottomBar(tab, onHeightChange = { bottomBarHeight = it }) { tab = it }
             }
+          }
         }
     }
 }
@@ -311,8 +324,7 @@ private fun BottomBar(selected: Int, onHeightChange: (Dp) -> Unit, onSelect: (In
             .fillMaxWidth()
             .shadow(8.dp, panelShape)
             .clip(panelShape)
-            .background(Ui.Nav)
-            .border(1.dp, Ui.CardBorder, panelShape)
+            .glassBar(panelShape)
             .selectableGroup()
             .padding(6.dp),
     ) {
