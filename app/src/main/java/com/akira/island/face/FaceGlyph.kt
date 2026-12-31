@@ -109,6 +109,7 @@ fun FaceUnlockCard(phase: FacePhase, reduced: Boolean, modifier: Modifier = Modi
             Text(when (phase) {
                 FacePhase.WAITING_FOR_UNLOCK, FacePhase.SCANNING -> "Unlocking"
                 FacePhase.UNLOCKED -> "Unlocked"
+                FacePhase.FAILURE -> "Failed"
                 else -> "Face ID"
             }, color = Color.White, fontSize = 15.sp, customizable = false)
         }

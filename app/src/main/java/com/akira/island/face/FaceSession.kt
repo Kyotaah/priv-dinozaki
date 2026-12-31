@@ -85,9 +85,9 @@ internal class FaceSession {
             FaceSignal.REJECTED -> {
                 accepted = -1; acceptedReceived = -1
                 phase = if (present < 0) FacePhase.FAILURE else FacePhase.HIDDEN
-                expires = now + 700
+                expires = now + FAILED_MS
             }
-            FaceSignal.STOPPED -> if (accepted < 0) { phase = FacePhase.WAITING_FOR_UNLOCK; expires = -1 }
+            FaceSignal.STOPPED -> if (accepted < 0 && phase != FacePhase.FAILURE) { phase = FacePhase.WAITING_FOR_UNLOCK; expires = -1 }
             FaceSignal.OTHER_UNLOCK -> Unit
         }
         tick(now)
@@ -123,7 +123,9 @@ internal class FaceSession {
         if (phase != FacePhase.HIDDEN && phase != FacePhase.WAITING_FOR_UNLOCK &&
             expires >= 0 && now >= expires) {
             phase = when (phase) {
-                FacePhase.SCANNING, FacePhase.AUTHENTICATED, FacePhase.FAILURE -> FacePhase.WAITING_FOR_UNLOCK
+                FacePhase.SCANNING, FacePhase.AUTHENTICATED -> FacePhase.WAITING_FOR_UNLOCK
+                // A failed scan says so, then fades away; a retry brings the card back with START.
+                FacePhase.FAILURE -> FacePhase.HIDDEN
                 else -> FacePhase.HIDDEN
             }
             expires = -1
@@ -166,5 +168,6 @@ internal class FaceSession {
         const val AUTHENTICATED_MS = 1_200L
         const val UNLOCKED_MS = 1_200L
         const val SETTLE_MS = 400L
+        const val FAILED_MS = 1_300L
     }
 }

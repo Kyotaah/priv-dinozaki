@@ -92,6 +92,8 @@ object PrivacyLog {
 class PrivacyMonitor(private val context: Context) {
     private val main = Handler(Looper.getMainLooper())
     private val cameras = HashSet<String>()
+    private val systemCameras = HashSet<String>()
+    private val keyguard by lazy { context.getSystemService(android.app.KeyguardManager::class.java) }
     private val startedAt = SystemClock.elapsedRealtime()
     private var mic = false
     private var gps = false
@@ -114,8 +116,16 @@ class PrivacyMonitor(private val context: Context) {
     }
 
     private val cameraCallback = object : CameraManager.AvailabilityCallback() {
-        override fun onCameraUnavailable(cameraId: String) { main.post { cameras += cameraId; publish() } }
-        override fun onCameraAvailable(cameraId: String) { main.post { cameras -= cameraId; publish() } }
+        override fun onCameraUnavailable(cameraId: String) {
+            main.post {
+                cameras += cameraId
+                // Face unlock and the lock screen open the camera too. That is the system, not an app watching you:
+                // remember that this open belongs to it and keep it out of the indicator until it closes.
+                if (systemUsingCamera()) systemCameras += cameraId
+                publish()
+            }
+        }
+        override fun onCameraAvailable(cameraId: String) { main.post { cameras -= cameraId; systemCameras -= cameraId; publish() } }
     }
 
     private val micCallback = object : AudioManager.AudioRecordingCallback() {
@@ -209,10 +219,17 @@ class PrivacyMonitor(private val context: Context) {
         }
     }
 
+    /** True while face unlock is working, or the lock screen (not an app over it) is what's in front. */
+    private fun systemUsingCamera(): Boolean {
+        if (com.akira.island.face.FaceUnlockState.phase.value != com.akira.island.face.FacePhase.HIDDEN) return true
+        val front = IslandBus.foregroundPackage.value
+        return keyguard?.isKeyguardLocked == true && (front == null || front in ignored)
+    }
+
     private fun publish() {
         val s = SettingsRepo.current
         // The flashlight holds the camera too, and that is us: it is not another app watching.
-        val cameraBusy = cameras.isNotEmpty() && !IslandBus.torch.value.on
+        val cameraBusy = (cameras - systemCameras).isNotEmpty() && !IslandBus.torch.value.on
         if (!s.enabled || !s.privacyIndicators) {
             main.removeCallbacks(clear)
             IslandBus.privacy.value = null
