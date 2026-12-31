@@ -2,6 +2,7 @@ package com.akira.island.island
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -23,6 +24,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 internal class FingerState {
     val pos = Animatable(Offset.Zero, Offset.VectorConverter)
     val down = Animatable(0f)
+    /** What the last event said, kept apart from the animation: a quick tap lifts before the press animation even starts. */
+    var engaged = false
 }
 
 @Composable
@@ -44,8 +47,8 @@ internal fun Modifier.trackFinger(f: FingerState, enabled: Boolean): Modifier {
                     else awaitPointerEvent(PointerEventPass.Initial))
                 if (e == null) {
                     held = false
-                    scope.launch { f.down.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 300f)) }
-                    scope.launch { f.pos.animateTo(Offset.Zero, spring(dampingRatio = 0.6f, stiffness = 320f)) }
+                    f.engaged = false
+                    scope.launch { f.down.animateTo(0f, tween(220)) }
                     continue
                 }
                 val c = e.changes.firstOrNull { it.pressed }
@@ -58,16 +61,19 @@ internal fun Modifier.trackFinger(f: FingerState, enabled: Boolean): Modifier {
                         ((c.position.y / h - 0.5f) * 2f).coerceIn(-1.4f, 1.4f),
                     )
                     scope.launch { f.pos.animateTo(n, spring(dampingRatio = 0.72f, stiffness = 750f)) }
-                    if (f.down.targetValue != 1f) scope.launch { f.down.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = 650f)) }
-                } else if (f.down.targetValue != 0f) {
+                    if (!f.engaged) { f.engaged = true; scope.launch { f.down.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 650f)) } }
+                } else if (f.engaged) {
+                    f.engaged = false
                     // Let go: the surface wobbles back like a drop of liquid.
-                    scope.launch { f.down.animateTo(0f, spring(dampingRatio = 0.4f, stiffness = 300f)) }
-                    scope.launch { f.pos.animateTo(Offset.Zero, spring(dampingRatio = 0.34f, stiffness = 320f)) }
+                    // The light fades without bouncing (a bounce kept it hanging on the pill); only its position wobbles.
+                    scope.launch { f.down.animateTo(0f, tween(240)) }
+                    scope.launch { f.pos.animateTo(Offset.Zero, spring(dampingRatio = 0.5f, stiffness = 320f)) }
                 }
             }
         }
         } finally {
             // The surface left the screen or was rebuilt mid-touch: never keep the glow.
+            f.engaged = false
             scope.launch(kotlinx.coroutines.NonCancellable) { f.down.snapTo(0f); f.pos.snapTo(Offset.Zero) }
         }
     }

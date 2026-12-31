@@ -376,6 +376,7 @@ fun GroupItem(
         Modifier
             .fillMaxWidth()
             .settingsRow(pos, LocalSettingsGroup.current)
+            .searchTarget(title)
             .then(action)
             .heightIn(min = 56.dp)
             .padding(horizontal = 15.dp, vertical = 12.dp),
@@ -420,6 +421,7 @@ fun GroupRow(
         Modifier
             .fillMaxWidth()
             .settingsRow(pos, LocalSettingsGroup.current)
+            .searchTarget(title)
             .clickable(onClick = onClick)
             .heightIn(min = 56.dp)
             .padding(horizontal = 15.dp, vertical = 12.dp),
@@ -544,6 +546,7 @@ fun GroupSlider(
     Column(
         Modifier.fillMaxWidth()
             .settingsRow(pos, LocalSettingsGroup.current, if (icon == null) 16.dp else 59.dp)
+            .searchTarget(title)
             .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
     ) {
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -612,6 +615,7 @@ fun GroupStepSlider(
         Modifier
             .fillMaxWidth()
             .settingsRow(pos, LocalSettingsGroup.current)
+            .searchTarget(title)
             .padding(start = 15.dp, end = 15.dp, top = 12.dp, bottom = 4.dp),
     ) {
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

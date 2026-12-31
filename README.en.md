@@ -1,34 +1,49 @@
 # Dinozaki
 
-Dinozaki is a personal Android customization project built around a Dynamic-Island-style overlay. It adds media controls, notifications, timers, calls, system events, configurable appearance, and XOS-oriented behavior.
+A Dynamic-Island-style overlay for Android, tuned for XOS (Infinix / Transsion) and working on any Android 8.0+ phone. A capsule sits over the camera and grows into live cards for whatever is happening on the phone.
 
-## Current development build
+## What it does
 
-- Version: **1.7.4-dinozaki.6** (versionCode 59)
-- Application ID: `com.dinozaki.island`
-- Android minimum: 8.0 (API 26)
-- Main development branch: `claude/dinozaki-visual-redesign`
+- **Music** – artwork, equalizer, ambient light that rises with the beat, word-synced lyrics, and a full-screen **Lyrics Room** with its own layouts, backgrounds and tap-to-seek lyrics.
+- **Notifications** – message cards with replies, compact pills, per-app styles, and a "read later" inbox.
+- **Live activities** – timers, stopwatch, downloads, navigation, calls, payments, charging and system events.
+- **Privacy indicators** – a dot inside the capsule for camera, microphone and location use, with the app that used it. Face unlock and lock-screen camera use are ignored.
+- **Bubbles** – a second activity pops out beside the capsule; drag it anywhere, and drop it near the pill to merge it back.
+- **Looks** – glass and liquid effects, gooey touch response, colours, fonts, sizes and landscape support.
+- **Ad-blocking browser** – a small built-in browser that blocks ad and tracker requests and pop-ups (EasyList / EasyPrivacy filters).
+- **Optional extras** – LSPosed module for a real status-bar fade; Face-ID-style unlock card (needs Shizuku).
 
-This repository is private. Debug APKs are temporary test builds, not stable updater releases.
+## Requirements
 
-## Build and test
+- Android 8.0 (API 26) or newer. Android 13+ recommended.
+- The Accessibility service must be enabled for the island to draw over other apps.
 
-Requires JDK 17 and Android SDK 36.
+## Build
+
+Needs JDK 17 and the Android SDK 36.
 
 ```bash
 ./gradlew testDebugUnitTest lintDebug assembleDebug
 ```
 
-The debug APK is written to `app/build/outputs/apk/debug/`.
+The debug APK is written to `app/build/outputs/apk/debug/`. Pushing to the repository also builds it in CI.
 
-A version tag (`v*`) triggers the signed release workflow. It publishes the exact `Dinozaki.apk` asset consumed by the in-app updater. Release signing must be configured first; see [release signing](docs/release-signing.md).
+## Releases and updates
 
-## Settings backup
+Pushing a `v*` tag builds and signs a release APK (`Dinozaki.apk`) used by the in-app updater. Signing keys are supplied as CI secrets and are never stored in the repository; see [release signing](docs/release-signing.md). Export a settings backup from the app before switching signing keys or reinstalling.
 
-Export a settings backup from Dinozaki before changing signing keys or reinstalling. A one-time reinstall may be needed when moving from an APK signed with a different certificate.
+## Project layout
+
+| Path | Contents |
+|------|----------|
+| `app/src/main/java/com/akira/island/island` | The overlay: capsule, cards, effects |
+| `.../service` | Accessibility service, notifications, media, privacy monitor |
+| `.../ui` | The settings app and the Lyrics Room |
+| `.../lyrics` | Lyric providers and word-sync engine |
+| `.../browser` | The ad-blocking browser |
+| `.../face` | Optional face-unlock card |
+| `xposed-stub` | Compile-time stubs for the optional LSPosed module |
 
 ## Attribution and licenses
 
-This project retains upstream-derived code and third-party components. See [NOTICE](NOTICE) and the license texts in `docs/licenses/` and `app/src/main/assets/third-party/`.
-
-Keep this repository private and do not redistribute builds without confirming the rights and license obligations for all included material.
+Dinozaki builds on an earlier open-source Dynamic Island project and bundles third-party components. Their notices and licenses are listed in [NOTICE](NOTICE), `docs/licenses/` and `app/src/main/assets/third-party/`. Keep them when you modify or redistribute this project.

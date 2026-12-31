@@ -167,17 +167,6 @@ private fun Step(n: Int, title: String, text: String) {
     }
 }
 
-private val GithubPurple = Color(0xFF8250DF)
-
-/** Главная страница проекта на GitHub — в браузере или приложении GitHub. */
-private fun openGithub(context: Context) {
-    runCatching {
-        context.startActivity(
-            Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/${UpdateChecker.REPO}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        )
-    }
-}
-
 /** «О приложении»: версия и обновления, помощь и ссылки — отдельно от настроек. */
 @Composable
 fun AppInfoScreen(open: (Screen) -> Unit) {
@@ -224,17 +213,10 @@ fun AppInfoScreen(open: (Screen) -> Unit) {
             tr("Скрыть только после проверки входа через плитку", "Hide only after testing access through the tile"),
             onClick = { open(Screen.LAUNCHER) }, color = Tile.Purple) { Arrow() }
 
-        SupportAuthorItem { open(Screen.SUPPORT) }
-
-        SectionHeader(tr("Проект", "Project"))
-        Group {
-            GroupItem(Pos.First, ImageVector.vectorResource(R.drawable.ic_github), tr("Страница GitHub", "GitHub page"),
-                tr("Описание, новые версии и исходный код", "Description, new versions and source code"),
-                onClick = { openGithub(context) }, color = GithubPurple) { Arrow() }
-            GroupItem(Pos.Last, Icons.Rounded.Info, tr("Об острове", "About the island"),
-                tr("Что умеет и откуда идея", "What it does and where the idea comes from"),
-                onClick = { open(Screen.ABOUT) }, color = Tile.Indigo) { Arrow() }
-        }
+        SectionHeader(tr("Приложение", "App"))
+        GroupItem(Pos.Single, Icons.Rounded.Info, tr("О Dinozaki", "About Dinozaki"),
+            tr("Что умеет остров", "What the island does"),
+            onClick = { open(Screen.ABOUT) }, color = Tile.Indigo) { Arrow() }
     }
 
     if (notes) NotesDialog { notes = false }
@@ -253,7 +235,7 @@ private fun AppHeader(version: String, update: UpdateState) {
             Image(ImageVector.vectorResource(R.drawable.ic_launcher_foreground), null, Modifier.requiredSize(126.dp))
         }
         Spacer(Modifier.height(14.dp))
-        Text(tr("Динамический остров", "Dynamic Island"), color = Ui.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("Dinozaki", color = Ui.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Text(trf("Версия {0}", "Version {0}", version), color = Ui.Sub, fontSize = 15.sp, modifier = Modifier.padding(top = 2.dp))
         val (label, color) = when (update) {
             UpdateState.UpToDate -> tr("Последняя версия", "Up to date") to Tints.Green
@@ -275,29 +257,28 @@ private fun AppHeader(version: String, update: UpdateState) {
 /** «Об острове»: что он умеет, откуда идея и как устроен. */
 @Composable
 fun IdeaScreen(onBack: () -> Unit) {
-    Page(tr("Об острове", "About the island"), onBack) {
+    Page(tr("О Dinozaki", "About Dinozaki"), onBack) {
         IslandPreview()
         SectionHeader(tr("Что умеет", "What it does"))
         InfoText(
             tr(
-                "Капсула в духе iPhone над камерой Android: музыка с обложкой, эквалайзером и синхронным текстом песен, " +
-                    "таймер с кольцом остатка, секундомер, прогресс загрузок, фонарик с регулировкой яркости, " +
-                    "уведомления с ответом, оплата, навигация, зарядка и системные события. Вторая активность уходит в пузырь рядом с островом.",
-                "An iPhone-style capsule over your Android camera: music with artwork, an equalizer and synced lyrics, a " +
-                    "timer with a progress ring, a stopwatch, download progress, a flashlight with brightness control, " +
-                    "notifications with replies, payments, navigation, charging and system events. A second activity goes into" +
-                    " a bubble next to the island.",
+                "Капсула в духе iPhone над камерой Android: музыка с обложкой, эквалайзером, эмбиент-светом и синхронным текстом песен, " +
+                    "комната текстов во весь экран, таймер, секундомер, прогресс загрузок, уведомления с ответом, " +
+                    "оплата, навигация, зарядка и системные события. Вторая активность уходит в пузырь рядом с островом, " +
+                    "который можно перетащить и слить с капсулой.",
+                "An iPhone-style capsule over your Android camera: music with artwork, an equalizer, ambient light and synced " +
+                    "lyrics, a full-screen Lyrics Room, a timer, a stopwatch, download progress, notifications with replies, " +
+                    "payments, navigation, charging and system events. A second activity goes into a bubble next to the island " +
+                    "that you can drag around and merge back into the capsule.",
             ),
         )
-        SectionHeader(tr("Откуда идея", "Where the idea comes from"))
+        SectionHeader(tr("Приватность", "Privacy"))
         InfoText(
             tr(
-                "Идея и поведение перенесены с ПК-версии Dynamic Island для Windows (github.com/mihailkotovski/DynamicIsland): " +
-                    "пружинные анимации формы, плеер по клику, толчок вбок для смены трека, таймер от 1 до 99 минут " +
-                    "с кольцом вокруг паузы и звонком, текст песен с LRCLIB.",
-                "The idea and behavior come from the PC version, Dynamic Island for Windows " +
-                    "(github.com/mihailkotovski/DynamicIsland): spring shape animations, the player on click, a sideways push " +
-                    "to change tracks, a 1 to 99 minute timer with a ring around pause and an alarm, lyrics from LRCLIB.",
+                "Индикаторы камеры, микрофона и геолокации показываются точкой в капсуле. Всё работает на устройстве: " +
+                    "остров ничего не отправляет и не хранит ваши данные вне телефона.",
+                "Camera, microphone and location indicators appear as a dot in the capsule. Everything runs on your device: " +
+                    "the island sends nothing out and keeps no data of yours off the phone.",
             ),
         )
         SectionHeader(tr("Как устроено", "How it works"))

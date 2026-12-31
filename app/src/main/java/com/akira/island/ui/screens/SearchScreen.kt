@@ -46,7 +46,7 @@ fun SearchScreen(query: String, onQuery: (String) -> Unit, onBack: () -> Unit, o
         else Group {
             found.forEachIndexed { index, item ->
                 GroupItem(posOf(index, found.size), Icons.Rounded.Search, item.title, item.section,
-                    color = Tile.Indigo, onClick = { keyboard?.hide(); open(item.screen) }) { Arrow() }
+                    color = Tile.Indigo, onClick = { keyboard?.hide(); SettingsFocus.arm(item.title); open(item.screen) }) { Arrow() }
             }
         }
     }
