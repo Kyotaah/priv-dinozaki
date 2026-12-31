@@ -177,7 +177,7 @@ fun FeaturesScreen(open: (Screen) -> Unit) {
         Group {
             GroupItem(Pos.First, Icons.Rounded.Save, tr("Сохранить настройки", "Back up settings"),
                 tr("Экспортировать все настройки в JSON-файл", "Export all settings to a JSON file"),
-                color = Tile.Blue, onClick = { exportBackup.launch("Dinozaki-settings-backup.json") }) { Arrow() }
+                color = Tile.Blue, onClick = { exportBackup.launch("Rizaki-settings-backup.json") }) { Arrow() }
             GroupItem(Pos.Last, Icons.Rounded.Restore, tr("Восстановить настройки", "Restore settings"),
                 tr("Загрузить ранее сохранённую резервную копию", "Import a previously saved backup"),
                 color = Tile.Indigo, onClick = { importBackup.launch(arrayOf("application/json", "text/plain")) }) { Arrow() }
@@ -211,8 +211,8 @@ fun FeaturesScreen(open: (Screen) -> Unit) {
             containerColor = Ui.Card,
             title = { Text(tr("Восстановить резервную копию?", "Restore settings backup?")) },
             text = {
-                Text(tr("Текущие настройки Dinozaki будут заменены настройками из выбранного файла. Это действие нельзя отменить без другой резервной копии.",
-                    "Your current Dinozaki settings will be replaced by the selected backup. You can only undo this by restoring another backup."))
+                Text(tr("Текущие настройки Rizaki будут заменены настройками из выбранного файла. Это действие нельзя отменить без другой резервной копии.",
+                    "Your current Rizaki settings will be replaced by the selected backup. You can only undo this by restoring another backup."))
             },
             confirmButton = {
                 TextButton(onClick = {

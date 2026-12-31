@@ -87,7 +87,7 @@ fun PrivateUpdateAccessSection() {
         Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Ui.Card).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(tr("Приватные обновления Dinozaki", "Private Dinozaki updates"),
+        Text(tr("Приватные обновления Rizaki", "Private Rizaki updates"),
             color = Ui.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         Text(
             if (connected)

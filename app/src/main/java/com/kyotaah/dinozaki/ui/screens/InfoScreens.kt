@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -214,7 +215,7 @@ fun AppInfoScreen(open: (Screen) -> Unit) {
             onClick = { open(Screen.LAUNCHER) }, color = Tile.Purple) { Arrow() }
 
         SectionHeader(tr("Приложение", "App"))
-        GroupItem(Pos.Single, Icons.Rounded.Info, tr("О Dinozaki", "About Dinozaki"),
+        GroupItem(Pos.Single, Icons.Rounded.Info, tr("О Rizaki", "About Rizaki"),
             tr("Что умеет остров", "What the island does"),
             onClick = { open(Screen.ABOUT) }, color = Tile.Indigo) { Arrow() }
     }
@@ -229,13 +230,15 @@ private fun AppHeader(version: String, update: UpdateState) {
         Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Ui.Card).padding(vertical = 26.dp, horizontal = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // Как значок приложения на рабочем столе: капсула на сиреневом
-        Box(Modifier.size(84.dp).clip(RoundedCornerShape(24.dp)), contentAlignment = Alignment.Center) {
-            Image(ImageVector.vectorResource(R.drawable.ic_launcher_background), null, Modifier.requiredSize(126.dp))
-            Image(ImageVector.vectorResource(R.drawable.ic_launcher_foreground), null, Modifier.requiredSize(126.dp))
+        // Match the black-hole Rizaki launcher artwork.
+        Box(
+            Modifier.size(84.dp).clip(RoundedCornerShape(24.dp)).background(Color.Black),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(painterResource(R.drawable.rizaki_launcher), null, Modifier.requiredSize(84.dp))
         }
         Spacer(Modifier.height(14.dp))
-        Text("Dinozaki", color = Ui.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("Rizaki", color = Ui.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Text(trf("Версия {0}", "Version {0}", version), color = Ui.Sub, fontSize = 15.sp, modifier = Modifier.padding(top = 2.dp))
         val (label, color) = when (update) {
             UpdateState.UpToDate -> tr("Последняя версия", "Up to date") to Tints.Green
@@ -257,7 +260,7 @@ private fun AppHeader(version: String, update: UpdateState) {
 /** «Об острове»: что он умеет, откуда идея и как устроен. */
 @Composable
 fun IdeaScreen(onBack: () -> Unit) {
-    Page(tr("О Dinozaki", "About Dinozaki"), onBack) {
+    Page(tr("О Rizaki", "About Rizaki"), onBack) {
         IslandPreview()
         SectionHeader(tr("Что умеет", "What it does"))
         InfoText(

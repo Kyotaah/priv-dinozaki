@@ -132,8 +132,8 @@ private fun lockHint(v: Vendor): String = when (v) {
         "Open recent apps, tap the icon above the Dynamic Island card and choose “Keep open”.",
     )
     Vendor.TRANSSION -> tr(
-        "Откройте недавние приложения. Если над карточкой Dinozaki есть меню рядом с названием приложения, выберите «Закрепить» или «Заблокировать». На некоторых сборках XOS этот пункт отсутствует.",
-        "Open Recents. If a menu appears beside Dinozaki’s app name above its card, choose “Pin” or “Lock”. Some XOS builds do not show this option.",
+        "Откройте недавние приложения. Если над карточкой Rizaki есть меню рядом с названием приложения, выберите «Закрепить» или «Заблокировать». На некоторых сборках XOS этот пункт отсутствует.",
+        "Open Recents. If a menu appears beside Rizaki’s app name above its card, choose “Pin” or “Lock”. Some XOS builds do not show this option.",
     )
     else -> tr(
         "Откройте недавние приложения и потяните карточку «Динамический остров» вниз или зажмите её — " +
@@ -145,9 +145,9 @@ private fun lockHint(v: Vendor): String = when (v) {
 
 
 private fun transsionBackgroundHint(android16: Boolean): String = if (android16) tr(
-    "В XOS 16 откройте Настройки → Управление приложениями → Список приложений → Dinozaki → Батарея. Разрешите работу в фоне и, если такой переключатель есть, выключите «Останавливать приложение при бездействии». Если на вашей прошивке есть Phone Master / Auto-start management, разрешите Dinozaki в автозапуске и Protected apps. Названия и наличие пунктов могут отличаться после обновлений.",
-    "On XOS 16, open Settings → App management → App list → Dinozaki → Battery. Allow background activity and, if shown, turn off “Stop app when idle”. If your build includes Phone Master / Auto-start management, allow Dinozaki in Auto-start and Protected apps. Menu names and availability can vary by update."
+    "В XOS 16 откройте Настройки → Управление приложениями → Список приложений → Rizaki → Батарея. Разрешите работу в фоне и, если такой переключатель есть, выключите «Останавливать приложение при бездействии». Если на вашей прошивке есть Phone Master / Auto-start management, разрешите Rizaki в автозапуске и Protected apps. Названия и наличие пунктов могут отличаться после обновлений.",
+    "On XOS 16, open Settings → App management → App list → Rizaki → Battery. Allow background activity and, if shown, turn off “Stop app when idle”. If your build includes Phone Master / Auto-start management, allow Rizaki in Auto-start and Protected apps. Menu names and availability can vary by update."
 ) else tr(
-    "Откройте Настройки → Управление приложениями → Dinozaki → Батарея и разрешите работу в фоне. Если Phone Master / Auto-start management доступен, разрешите Dinozaki в автозапуске и Protected apps. Названия пунктов зависят от версии XOS / HiOS.",
-    "Open Settings → App management → Dinozaki → Battery and allow background activity. If Phone Master / Auto-start management is available, allow Dinozaki in Auto-start and Protected apps. Menu names vary by XOS / HiOS version."
+    "Откройте Настройки → Управление приложениями → Rizaki → Батарея и разрешите работу в фоне. Если Phone Master / Auto-start management доступен, разрешите Rizaki в автозапуске и Protected apps. Названия пунктов зависят от версии XOS / HiOS.",
+    "Open Settings → App management → Rizaki → Battery and allow background activity. If Phone Master / Auto-start management is available, allow Rizaki in Auto-start and Protected apps. Menu names vary by XOS / HiOS version."
 )

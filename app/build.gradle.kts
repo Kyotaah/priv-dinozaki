@@ -27,8 +27,8 @@ android {
         applicationId = "com.kyotaah.dinozaki"
         minSdk = 26
         targetSdk = 35
-        versionCode = 59
-        versionName = "1.7.4-dinozaki.6"
+        versionCode = 60
+        versionName = "1.7.5"
         buildConfigField("String", "LRC_RED_CONTACT_EMAIL", "\"$lrcRedContactEmail\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

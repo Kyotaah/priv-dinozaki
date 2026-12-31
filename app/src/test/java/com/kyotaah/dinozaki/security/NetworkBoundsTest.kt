@@ -27,7 +27,7 @@ class NetworkBoundsTest {
         for (url in listOf("http://lrclib.net/get", "https://evil.test/get", "https://lrclib.net:8443/get", "https://x@lrclib.net/get", "https://lrclib.net.evil.test/get"))
             assertFalse(url, sameHttpsOrigin(original, url))
     }
-    @Test fun updaterOnlyAcceptsAssetsFromThePrivateDinozakiRepository() {
+    @Test fun updaterOnlyAcceptsAssetsFromThePrivateRizakiRepository() {
         val asset = "https://api.github.com/repos/Kyotaah/priv-dinozaki/releases/assets/13"
         assertTrue(UpdateDownloadPolicy.isReleaseAssetUrl(asset))
         assertTrue(UpdateDownloadPolicy.isDownloadHop(asset))
@@ -40,7 +40,7 @@ class NetworkBoundsTest {
             "https://api.github.com/repos/Kyotaah/priv-dinozaki/releases/assets/0",
             "https://api.github.com.evil.test/repos/Kyotaah/priv-dinozaki/releases/assets/13",
             "https://api.github.com/repos/Kyotaah/priv-dinozaki/releases/assets/13?redirect=elsewhere",
-            "https://github.com/Kyotaah/priv-dinozaki/releases/download/v1.7.4/Dinozaki.apk",
+            "https://github.com/Kyotaah/priv-dinozaki/releases/download/v1.7.4/Rizaki.apk",
             "https://github.com/Akira9021/Dynamic-Island-/releases/download/v1.7.0/DynamicIsland.apk",
         )) {
             assertFalse(url, UpdateDownloadPolicy.isReleaseAssetUrl(url))

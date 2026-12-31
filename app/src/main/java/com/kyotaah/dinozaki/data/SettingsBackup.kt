@@ -7,7 +7,7 @@ import kotlinx.serialization.json.Json
 
 /** Versioned, portable copy of the user's complete Dinozaki settings. */
 @Serializable
-internal data class DinozakiSettingsBackup(
+internal data class RizakiSettingsBackup(
     val app: String,
     val formatVersion: Int,
     val createdAtEpochMillis: Long,
@@ -17,7 +17,8 @@ internal data class DinozakiSettingsBackup(
 
 internal object SettingsBackupCodec {
     const val MAX_BACKUP_BYTES = 1_048_576
-    private const val APP_MARKER = "Dinozaki"
+    private const val APP_MARKER = "Rizaki"
+    private const val LEGACY_APP_MARKER = "Dinozaki"
     private const val FORMAT_VERSION = 1
 
     private val json = Json {
@@ -27,7 +28,7 @@ internal object SettingsBackupCodec {
     }
 
     fun encode(settings: IslandSettings, extras: ExtraSettings): String {
-        val backup = DinozakiSettingsBackup(
+        val backup = RizakiSettingsBackup(
             app = APP_MARKER,
             formatVersion = FORMAT_VERSION,
             createdAtEpochMillis = System.currentTimeMillis(),
@@ -37,12 +38,12 @@ internal object SettingsBackupCodec {
         return json.encodeToString(backup)
     }
 
-    fun decode(raw: String): DinozakiSettingsBackup {
+    fun decode(raw: String): RizakiSettingsBackup {
         require(raw.toByteArray(Charsets.UTF_8).size <= MAX_BACKUP_BYTES) {
             "Backup file is larger than 1 MB"
         }
-        val backup = json.decodeFromString<DinozakiSettingsBackup>(raw)
-        require(backup.app == APP_MARKER) { "This file is not a Dinozaki settings backup" }
+        val backup = json.decodeFromString<RizakiSettingsBackup>(raw)
+        require(backup.app == APP_MARKER || backup.app == LEGACY_APP_MARKER) { "This file is not a Rizaki settings backup" }
         require(backup.formatVersion == FORMAT_VERSION) { "This backup version is not supported" }
         return backup
     }

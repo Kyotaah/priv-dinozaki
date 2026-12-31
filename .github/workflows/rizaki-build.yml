@@ -1,7 +1,7 @@
-name: Dinozaki Android CI
+name: Rizaki Android CI
 
 concurrency:
-  group: dinozaki-${{ github.workflow }}-${{ github.ref }}
+  group: rizaki-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 on:
@@ -46,11 +46,19 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         run: ./gradlew --no-daemon --max-workers=4 assembleRelease
 
-      - name: Upload Dinozaki debug APK
+      - name: Prepare versioned debug APK
+        id: apk
+        run: |
+          app_version="$(grep -m1 'versionName =' app/build.gradle.kts | cut -d '"' -f2)"
+          echo "version=$app_version" >> "$GITHUB_OUTPUT"
+          mkdir -p out
+          cp app/build/outputs/apk/debug/app-debug.apk "out/Rizaki-$app_version-debug.apk"
+
+      - name: Upload versioned Rizaki debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: Dinozaki-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: Rizaki-debug-v${{ steps.apk.outputs.version }}
+          path: out/Rizaki-${{ steps.apk.outputs.version }}-debug.apk
           if-no-files-found: error
           retention-days: 7
 
@@ -58,13 +66,13 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@v4
         with:
-          name: Dinozaki-unsigned-release
+          name: Rizaki-unsigned-release
           path: app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
           retention-days: 1
 
   release:
-    name: Sign and publish Dinozaki.apk
+    name: Sign and publish Rizaki.apk
     needs: verify
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
@@ -74,7 +82,7 @@ jobs:
       - name: Download unsigned release APK
         uses: actions/download-artifact@v4
         with:
-          name: Dinozaki-unsigned-release
+          name: Rizaki-unsigned-release
           path: unsigned
 
       - name: Checkout tag source
@@ -100,7 +108,7 @@ jobs:
               exit 1
             fi
           done
-          ks="$RUNNER_TEMP/dinozaki-release.p12"
+          ks="$RUNNER_TEMP/rizaki-release.p12"
           trap 'rm -f "$ks"' EXIT
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$ks"
           store_info="$(keytool -list -v -keystore "$ks" -storetype PKCS12 -storepass:env KEYSTORE_PASSWORD -alias "$KEYSTORE_ALIAS")"
@@ -117,12 +125,12 @@ jobs:
           key_password="${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
           bt="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
           mkdir -p out
-          "$bt/zipalign" -f 4 unsigned/app-release-unsigned.apk "$RUNNER_TEMP/dinozaki-aligned.apk"
+          "$bt/zipalign" -f 4 unsigned/app-release-unsigned.apk "$RUNNER_TEMP/rizaki-aligned.apk"
           KEY_PASSWORD="$key_password" "$bt/apksigner" sign \
             --ks "$ks" --ks-type PKCS12 --ks-key-alias "$KEYSTORE_ALIAS" \
             --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD \
-            --out out/Dinozaki.apk "$RUNNER_TEMP/dinozaki-aligned.apk"
-          "$bt/apksigner" verify --verbose --print-certs out/Dinozaki.apk
+            --out out/Rizaki.apk "$RUNNER_TEMP/rizaki-aligned.apk"
+          "$bt/apksigner" verify --verbose --print-certs out/Rizaki.apk
 
       - name: Confirm tag matches app version
         run: |
@@ -137,7 +145,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" out/Dinozaki.apk \
+          gh release create "$GITHUB_REF_NAME" out/Rizaki.apk \
             --repo "$GITHUB_REPOSITORY" \
-            --title "Dinozaki $GITHUB_REF_NAME" \
+            --title "Rizaki $GITHUB_REF_NAME" \
             --generate-notes --latest

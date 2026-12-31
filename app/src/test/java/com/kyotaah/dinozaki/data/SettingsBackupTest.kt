@@ -5,6 +5,18 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class SettingsBackupTest {
+    @Test fun newBackupsUseTheRizakiMarker() {
+        val raw = SettingsBackupCodec.encode(IslandSettings(), ExtraSettings())
+        assertEquals(true, raw.contains("\"app\":\"Rizaki\""))
+    }
+
+    @Test fun legacyDinozakiBackupsRemainImportable() {
+        val raw = SettingsBackupCodec.encode(IslandSettings(), ExtraSettings())
+            .replace("\"app\":\"Rizaki\"", "\"app\":\"Dinozaki\"")
+        val restored = SettingsBackupCodec.decode(raw)
+        assertEquals(IslandSettings(), restored.settings)
+    }
+
     @Test fun completeSettingsRoundTripThroughVersionedBackup() {
         val original = IslandSettings(
             width = 142,
@@ -33,7 +45,7 @@ class SettingsBackupTest {
         assertEquals(extras, restored.extras)
     }
 
-    @Test fun backupRejectsFilesThatAreNotDinozakiBackups() {
+    @Test fun backupRejectsFilesThatAreNotRizakiBackups() {
         assertThrows(IllegalArgumentException::class.java) {
             SettingsBackupCodec.decode("""{"app":"OtherApp","formatVersion":1,"createdAtEpochMillis":0,"settings":{},"extras":{}}""")
         }

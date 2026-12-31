@@ -38,7 +38,7 @@ import com.kyotaah.dinozaki.security.copyBoundedTo
 import com.kyotaah.dinozaki.security.readUtf8Bounded
 import com.kyotaah.dinozaki.security.openTrustedHttps
 
-/** New version in the private Dinozaki repository. */
+/** New version in the private Rizaki repository. */
 data class Release(
     val version: String,
     val notes: String,
@@ -69,7 +69,7 @@ private class NoPublishedPrivateRelease : Exception()
 private class GitHubRateLimited : Exception()
 
 /**
- * Checks private GitHub Releases, downloads the matching Dinozaki APK, verifies its package and
+ * Checks private GitHub Releases, downloads the matching Rizaki APK, verifies its package and
  * signing identity against the installed app, then asks Android's package installer to finish.
  */
 object UpdateChecker {
@@ -122,8 +122,8 @@ object UpdateChecker {
             result.isFailure -> if (force) {
                 val message = when (result.exceptionOrNull()) {
                     is MissingPrivateUpdateAccess -> tr(
-                        "Подключите доступ к приватному GitHub-репозиторию Dinozaki.",
-                        "Connect private GitHub access for Dinozaki.",
+                        "Подключите доступ к приватному GitHub-репозиторию Rizaki.",
+                        "Connect private GitHub access for Rizaki.",
                     )
                     is InvalidPrivateUpdateToken -> tr(
                         "GitHub отклонил токен. Создайте новый Fine-grained token и подключите его снова.",
@@ -134,8 +134,8 @@ object UpdateChecker {
                         "The token cannot read Kyotaah/priv-dinozaki. Select that repository and grant Contents: Read-only.",
                     )
                     is NoPublishedPrivateRelease -> tr(
-                        "В Kyotaah/priv-dinozaki пока нет опубликованного релиза. Сначала создайте GitHub Release с Dinozaki.apk.",
-                        "No release is published in Kyotaah/priv-dinozaki yet. Create a GitHub Release with Dinozaki.apk attached.",
+                        "В Kyotaah/priv-dinozaki пока нет опубликованного релиза. Сначала создайте GitHub Release с Rizaki.apk.",
+                        "No release is published in Kyotaah/priv-dinozaki yet. Create a GitHub Release with Rizaki.apk attached.",
                     )
                     is GitHubRateLimited -> tr(
                         "GitHub временно ограничил запросы. Попробуйте проверить обновления позже.",
@@ -162,7 +162,7 @@ object UpdateChecker {
                     title = trf("Доступна версия {0}", "Version {0} is available", available.version),
                     icon = Ios.load(context, R.drawable.ios_download),
                     tint = Tints.Lavender,
-                    caption = releaseHighlights(available.notes) ?: tr("Доступно обновление Dinozaki", "A Dinozaki update is available"),
+                    caption = releaseHighlights(available.notes) ?: tr("Доступно обновление Rizaki", "A Rizaki update is available"),
                     style = NoticeStyle.UPDATE,
                     appIcon = NotificationParser.icon(context, context.packageName),
                     update = available,
@@ -205,7 +205,7 @@ object UpdateChecker {
     }
 
     private fun apkName(version: String) =
-        "Dinozaki-${version.filter { it.isLetterOrDigit() || it == '.' || it == '-' }}.apk"
+        "Rizaki-${version.filter { it.isLetterOrDigit() || it == '.' || it == '-' }}.apk"
 
     fun readyFile(release: Release, state: DownloadState): File? =
         (state as? DownloadState.Ready)?.file?.takeIf { it.name == apkName(release.version) && it.exists() }
@@ -232,7 +232,7 @@ object UpdateChecker {
             return
         }
         if (url == null) {
-            download.value = DownloadState.Failed(tr("В релизе нет Dinozaki.apk.", "The release has no Dinozaki.apk asset."))
+            download.value = DownloadState.Failed(tr("В релизе нет Rizaki.apk.", "The release has no Rizaki.apk asset."))
             return
         }
         val token = UpdateTokenStore.get(context)
@@ -255,7 +255,7 @@ object UpdateChecker {
                 val conn = openTrustedHttps(
                     url, 15_000, 30_000,
                     mapOf(
-                        "User-Agent" to "Dinozaki-Android",
+                        "User-Agent" to "Rizaki-Android",
                         "Accept" to "application/octet-stream",
                         "Authorization" to "Bearer $token",
                     ),
@@ -299,8 +299,8 @@ object UpdateChecker {
         }
         val file = result.getOrNull()
         if (file == null) {
-            download.value = DownloadState.Failed(tr("Не удалось скачать или проверить Dinozaki. Проверьте доступ и попробуйте ещё раз.",
-                "Couldn't download or verify Dinozaki. Check access and try again."))
+            download.value = DownloadState.Failed(tr("Не удалось скачать или проверить Rizaki. Проверьте доступ и попробуйте ещё раз.",
+                "Couldn't download or verify Rizaki. Check access and try again."))
             return
         }
         download.value = DownloadState.Ready(file)
@@ -348,7 +348,7 @@ object UpdateChecker {
             10_000, 15_000,
             mapOf(
                 "Accept" to "application/vnd.github+json",
-                "User-Agent" to "Dinozaki-Android",
+                "User-Agent" to "Rizaki-Android",
                 "Authorization" to "Bearer $token",
             ),
         )
@@ -374,7 +374,7 @@ object UpdateChecker {
             10_000, 15_000,
             mapOf(
                 "Accept" to "application/vnd.github+json",
-                "User-Agent" to "Dinozaki-Android",
+                "User-Agent" to "Rizaki-Android",
                 "Authorization" to "Bearer $token",
             ),
         )
@@ -396,7 +396,7 @@ object UpdateChecker {
         }
     }
 
-    /** Parses a private GitHub Releases response and selects only the Dinozaki APK asset. */
+    /** Parses a private GitHub Releases response and selects only the Rizaki APK asset. */
     internal fun parseRelease(json: String): Release? {
         val o = Json.parseToJsonElement(json).jsonObject
         val tag = o["tag_name"]?.jsonPrimitive?.contentOrNull ?: return null
@@ -404,7 +404,7 @@ object UpdateChecker {
             val name = a["name"]?.jsonPrimitive?.contentOrNull.orEmpty()
             val size = a["size"]?.jsonPrimitive?.longOrNull ?: 0L
             val id = a["id"]?.jsonPrimitive?.longOrNull ?: 0L
-            name.equals("Dinozaki.apk", ignoreCase = true) &&
+            name.equals("Rizaki.apk", ignoreCase = true) &&
                 id > 0L && size in 1..UpdateDownloadPolicy.MAX_APK_BYTES
         }
         val assetId = apk?.get("id")?.jsonPrimitive?.longOrNull
@@ -417,7 +417,7 @@ object UpdateChecker {
         )
     }
 
-    /** Compares regular versions and Dinozaki's numeric suffix (for example .dinozaki.4). */
+    /** Compares regular versions and Rizaki's numeric suffix (for example .dinozaki.4). */
     internal fun isNewer(remote: String, local: String): Boolean {
         data class Parsed(val base: List<Int>, val revision: Int, val prerelease: Boolean)
         fun parse(value: String): Parsed {

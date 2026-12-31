@@ -1,9 +1,34 @@
 # What's new
 
+## [1.7.5] — 2027-01-01
+
+### Rizaki rebrand and launcher refresh
+- Renamed the app's user-facing identity to **Rizaki**.
+- Replaced the launcher artwork with the black-hole island icon and updated the in-app About preview.
+- Set the app version to **1.7.5**.
+
+### Feature set in this build
+- Full-screen Lyrics Room with synchronized lyric timing, enhanced LRC rendering and smooth active-line presentation.
+- Music cards with artwork, playback controls, animated equalizer and ambient glow.
+- Movable secondary activity bubbles that can be dragged and merged back into the island.
+- Notification cards with quick replies, per-app display choices and read-later history.
+- Timers, stopwatch, alarms, calls, downloads, navigation, payments, charging and system-event cards.
+- Privacy indicators for camera, microphone and location activity.
+- Liquid Glass / frosted appearance controls, custom colors and fonts, capsule sizing and landscape layouts.
+- Built-in ad-blocking browser, video panel, mini-games, Brief clock/steps/weather views and hotspot status.
+- Settings search, individual reset controls and import/export backups.
+
+### Compatibility
+- The Android application ID is deliberately retained for in-place upgrades from existing installs.
+- Settings backups created by older builds remain importable; new backups use the Rizaki marker.
+- Some features depend on the Android version, device firmware, hardware support or Shizuku setup.
+
+---
+
 ## [1.7.4-dinozaki.5] — 2026-12-16
 
 ### Updates
-- The existing update checker now looks for releases in the private Dinozaki repository.
+- The existing update checker now looks for releases in the private Rizaki repository.
 - Downloading and installation remain manual: the app only downloads after you tap Update, and Android asks for installation confirmation.
 - Private repository access is stored encrypted on the device.
 - No background update checks or downloads run; use **Check now** to look for a release.
@@ -11,8 +36,8 @@
 
 ## [1.7.4-dinozaki.4] — 2026-12-16
 
-### Dinozaki XOS Edition
-- Private GitHub update channel for the Dinozaki repository, with device-local encrypted read access.
+### Rizaki XOS Edition
+- Private GitHub update channel for the Rizaki repository, with device-local encrypted read access.
 - Background checks can pre-download a matching release APK; Android still asks before installation.
 - Update packages are checked for the installed package name, version and signing identity.
 - Wide media cards use a two-column player layout on landscape and larger screens; portrait keeps the compact player.
