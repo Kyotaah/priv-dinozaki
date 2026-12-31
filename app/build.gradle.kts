@@ -20,11 +20,11 @@ kotlin {
 }
 
 android {
-    namespace = "com.akira.island"
+    namespace = "com.kyotaah.dinozaki"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.dinozaki.island"
+        applicationId = "com.kyotaah.dinozaki"
         minSdk = 26
         targetSdk = 35
         versionCode = 59

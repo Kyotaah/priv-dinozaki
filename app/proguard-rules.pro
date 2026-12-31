@@ -1,12 +1,12 @@
 # Настройки хранятся через kotlinx.serialization
 -keepattributes *Annotation*, InnerClasses
--keep,includedescriptorclasses class com.akira.island.data.**$$serializer { *; }
--keepclassmembers class com.akira.island.data.** {
+-keep,includedescriptorclasses class com.kyotaah.dinozaki.data.**$$serializer { *; }
+-keepclassmembers class com.kyotaah.dinozaki.data.** {
     *** Companion;
 }
--keepclasseswithmembers class com.akira.island.data.** {
+-keepclasseswithmembers class com.kyotaah.dinozaki.data.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
 
--keep class com.akira.island.xposed.** { *; }
+-keep class com.kyotaah.dinozaki.xposed.** { *; }
 -dontwarn de.robv.android.xposed.**

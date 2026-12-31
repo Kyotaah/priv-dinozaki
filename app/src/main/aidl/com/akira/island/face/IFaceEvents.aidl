@@ -1,4 +1,4 @@
-package com.akira.island.face;
+package com.kyotaah.dinozaki.face;
 
 // Semantic codes only. Raw journal data and biometric identifiers never cross this interface.
 oneway interface IFaceEvents {

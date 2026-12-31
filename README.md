@@ -36,7 +36,7 @@ Pushing a `v*` tag builds and signs a release APK (`Dinozaki.apk`) used by the i
 
 | Path | Contents |
 |------|----------|
-| `app/src/main/java/com/akira/island/island` | The overlay: capsule, cards, effects |
+| `app/src/main/java/com/kyotaah/dinozaki/island` | The overlay: capsule, cards, effects |
 | `.../service` | Accessibility service, notifications, media, privacy monitor |
 | `.../ui` | The settings app and the Lyrics Room |
 | `.../lyrics` | Lyric providers and word-sync engine |

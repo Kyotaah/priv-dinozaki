@@ -1,5 +1,5 @@
-package com.akira.island.face;
-import com.akira.island.face.IFaceEvents;
+package com.kyotaah.dinozaki.face;
+import com.kyotaah.dinozaki.face.IFaceEvents;
 
 interface IFaceSource {
     void start(IFaceEvents events, int userId, int systemUiUid) = 0;
