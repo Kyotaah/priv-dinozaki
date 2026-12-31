@@ -40,9 +40,7 @@ A small capsule sits over your camera cutout and stretches into live cards for m
 
 ## Gestures
 
-- Tap the capsule to expand it, swipe to dismiss a card.
-- Long-press for quick actions; drag the second bubble to move or merge it.
-- Pull down on the capsule to open the expanded view.
+Tap, long-press and swipe actions are configurable under Features → Gestures in the app.
 
 ## Settings
 
