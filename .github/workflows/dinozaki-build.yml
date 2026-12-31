@@ -37,10 +37,18 @@ jobs:
           chmod +x ./gradlew
           ./gradlew --no-daemon assembleDebug
 
-      - name: Upload Dinozaki APK
+      - name: Prepare versioned debug APK
+        id: apk
+        run: |
+          version=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -1)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          mkdir -p out
+          cp app/build/outputs/apk/debug/app-debug.apk "out/Dinozaki-$version-debug.apk"
+
+      - name: Upload versioned Dinozaki APK
         uses: actions/upload-artifact@v4
         with:
-          name: Dinozaki-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: Dinozaki-debug-v${{ steps.apk.outputs.version }}
+          path: out/Dinozaki-${{ steps.apk.outputs.version }}-debug.apk
           if-no-files-found: error
           retention-days: 7

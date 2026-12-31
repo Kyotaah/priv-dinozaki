@@ -6,9 +6,7 @@ concurrency:
 
 on:
   push:
-    branches: ["**"]
     tags: ["v*"]
-  pull_request:
   workflow_dispatch:
 
 # Сборка только читает репозиторий: Gradle и его зависимости не получают права на запись.
