@@ -107,30 +107,30 @@ private val LocalSettingsGroup = staticCompositionLocalOf { false }
 private val SettingsGroupShape = RoundedCornerShape(20.dp)
 
 @Composable
-private fun Modifier.settingsSurface(): Modifier {
-    // A faint sheen on top and a rim that is brighter at the top edge, like glass catching light.
-    val top = lerp(Ui.Card, if (Ui.isLight) Color.White else Ui.Primary, if (Ui.isLight) 0.5f else 0.06f)
-    val rimTop = lerp(Ui.CardBorder, if (Ui.isLight) Color.White else Ui.Primary, if (Ui.isLight) 0.4f else 0.22f)
-    return clip(SettingsGroupShape)
-        .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(top, Ui.Card)))
-        .border(1.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(rimTop, Ui.CardBorder)), SettingsGroupShape)
-}
+private fun Modifier.settingsSurface(): Modifier = clip(SettingsGroupShape).background(Ui.Card)
 
 @Composable
 private fun IslandSwitch(checked: Boolean, enabled: Boolean = true) {
-    Box(Modifier.size(width = 42.dp, height = 26.dp), contentAlignment = Alignment.Center) {
+    // The iOS switch: a green track, a white round thumb, no outline.
+    Box(Modifier.size(width = 51.dp, height = 31.dp), contentAlignment = Alignment.Center) {
         Switch(
             checked = checked,
             onCheckedChange = null,
             enabled = enabled,
-            modifier = Modifier.requiredSize(width = 52.dp, height = 32.dp).scale(0.8f),
+            modifier = Modifier.requiredSize(width = 52.dp, height = 32.dp).scale(0.96f),
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Ui.OnPrimary,
-                checkedTrackColor = Ui.Primary,
-                checkedBorderColor = Ui.Primary,
-                uncheckedThumbColor = Ui.Sub,
+                checkedThumbColor = Color.White,
+                checkedTrackColor = Color(0xFF34C759),
+                checkedBorderColor = Color.Transparent,
+                uncheckedThumbColor = Color.White,
                 uncheckedTrackColor = Ui.InactiveTrack,
-                uncheckedBorderColor = Ui.Outline,
+                uncheckedBorderColor = Color.Transparent,
+                disabledCheckedThumbColor = Color.White.copy(alpha = 0.7f),
+                disabledCheckedTrackColor = Color(0xFF34C759).copy(alpha = 0.4f),
+                disabledUncheckedThumbColor = Color.White.copy(alpha = 0.7f),
+                disabledUncheckedTrackColor = Ui.InactiveTrack.copy(alpha = 0.5f),
+                disabledCheckedBorderColor = Color.Transparent,
+                disabledUncheckedBorderColor = Color.Transparent,
             ),
         )
     }
@@ -140,9 +140,9 @@ private fun IslandSwitch(checked: Boolean, enabled: Boolean = true) {
 private fun PageTitle(title: String, modifier: Modifier = Modifier) {
     BoxWithConstraints(modifier) {
         val style = MaterialTheme.typography.headlineSmall.copy(
-            fontSize = 30.sp,
-            lineHeight = 34.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontSize = 34.sp,
+            lineHeight = 40.sp,
+            fontWeight = FontWeight.Bold,
             lineBreak = LineBreak.Heading,
             localeList = LocaleList(Lang.code),
         )
@@ -244,9 +244,10 @@ fun PillAction(text: String, onClick: () -> Unit) {
 
 @Composable
 fun SectionHeader(text: String, topSpace: Dp = 16.dp, trailing: (@Composable () -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().padding(top = topSpace), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, color = Ui.Text, style = MaterialTheme.typography.titleMedium,
-            fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold,
+    // Small grey caption above the group, like iOS Settings.
+    Row(Modifier.fillMaxWidth().padding(top = topSpace, start = 16.dp, bottom = 0.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text.uppercase(Lang.locale), color = Ui.Sub, style = MaterialTheme.typography.labelMedium,
+            fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.3.sp,
             modifier = Modifier.weight(1f).semantics { heading() })
         trailing?.invoke()
     }
@@ -318,7 +319,7 @@ private fun Modifier.settingsRow(pos: Pos, inGroup: Boolean, inset: Dp = 59.dp):
     if (pos == Pos.Single || pos == Pos.Last) return this
     val dividerColor = Ui.Divider
     return drawBehind {
-        val divider = 1.dp.toPx()
+        val divider = 0.5.dp.toPx()
         val endInset = 15.dp.toPx().coerceAtMost(size.width)
         val startInset = inset.toPx().coerceAtMost(size.width - endInset)
         val y = size.height - divider / 2
@@ -338,16 +339,16 @@ fun Group(content: @Composable ColumnScope.() -> Unit) {
 
 @Composable
 fun ItemIcon(icon: ImageVector, color: Color?, size: Dp = 32.dp) {
-    val accent = color ?: Ui.Sub
-    val tint = if (Ui.isLight && color != null) lerp(color, Ui.Text, 0.41f) else accent
+    // iOS Settings tile: a saturated rounded square with a white glyph.
+    val accent = color ?: Ui.Outline
+    val shape = RoundedCornerShape(size * 0.24f)
     Box(
         Modifier.size(size)
-            .clip(RoundedCornerShape(10.dp))
-            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(lerp(Ui.IconBg, accent, 0.24f), lerp(Ui.IconBg, accent, 0.07f))))
-            .border(0.7.dp, accent.copy(alpha = 0.22f), RoundedCornerShape(10.dp)),
+            .clip(shape)
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(lerp(accent, Color.White, 0.06f), lerp(accent, Color.Black, 0.22f)))),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, null, tint = tint, modifier = Modifier.size(if (size == 32.dp) 20.dp else size * 0.62f))
+        Icon(icon, null, tint = Color.White, modifier = Modifier.size(size * 0.62f))
     }
 }
 

@@ -484,7 +484,7 @@ private fun CountBadge(n: Int) {
 
 @Composable
 fun Arrow() {
-    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Ui.Sub)
+    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Ui.Sub.copy(alpha = 0.65f))
 }
 
 /** Живой пример капсулы с текущими настройками: толщина, боковые части, цвет и контур. */

@@ -129,7 +129,7 @@ enum class IslandMaterial(private val ru: String, private val en: String) {
 /** App-wide color identity, saved independently from the Dynamic Island surface colors. */
 @Serializable
 enum class UiThemePreset(private val ru: String, private val en: String) {
-    NEON("Неоновый циан", "Neon cyan"),
+    NEON("iOS (по умолчанию)", "iOS (default)"),
     OBSIDIAN("AMOLED Obsidian", "AMOLED Obsidian"),
     VIOLET("Ирис", "Iris violet"),
     MINT("Мятный импульс", "Mint pulse"),
