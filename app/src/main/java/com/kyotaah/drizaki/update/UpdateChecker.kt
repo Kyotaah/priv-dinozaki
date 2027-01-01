@@ -38,7 +38,7 @@ import com.kyotaah.drizaki.security.copyBoundedTo
 import com.kyotaah.drizaki.security.readUtf8Bounded
 import com.kyotaah.drizaki.security.openTrustedHttps
 
-/** New version in the private Rizaki repository. */
+/** New version in the private Dynamic Rizaki repository. */
 data class Release(
     val version: String,
     val notes: String,
@@ -69,7 +69,7 @@ private class NoPublishedPrivateRelease : Exception()
 private class GitHubRateLimited : Exception()
 
 /**
- * Checks private GitHub Releases, downloads the matching Rizaki APK, verifies its package and
+ * Checks private GitHub Releases, downloads the matching Dynamic Rizaki APK, verifies its package and
  * signing identity against the installed app, then asks Android's package installer to finish.
  */
 object UpdateChecker {
@@ -122,8 +122,8 @@ object UpdateChecker {
             result.isFailure -> if (force) {
                 val message = when (result.exceptionOrNull()) {
                     is MissingPrivateUpdateAccess -> tr(
-                        "Подключите доступ к приватному GitHub-репозиторию Rizaki.",
-                        "Connect private GitHub access for Rizaki.",
+                        "Подключите доступ к приватному GitHub-репозиторию Dynamic Rizaki.",
+                        "Connect private GitHub access for Dynamic Rizaki.",
                     )
                     is InvalidPrivateUpdateToken -> tr(
                         "GitHub отклонил токен. Создайте новый Fine-grained token и подключите его снова.",
@@ -162,7 +162,7 @@ object UpdateChecker {
                     title = trf("Доступна версия {0}", "Version {0} is available", available.version),
                     icon = Ios.load(context, R.drawable.ios_download),
                     tint = Tints.Lavender,
-                    caption = releaseHighlights(available.notes) ?: tr("Доступно обновление Rizaki", "A Rizaki update is available"),
+                    caption = releaseHighlights(available.notes) ?: tr("Доступно обновление Dynamic Rizaki", "A Dynamic Rizaki update is available"),
                     style = NoticeStyle.UPDATE,
                     appIcon = NotificationParser.icon(context, context.packageName),
                     update = available,
@@ -299,8 +299,8 @@ object UpdateChecker {
         }
         val file = result.getOrNull()
         if (file == null) {
-            download.value = DownloadState.Failed(tr("Не удалось скачать или проверить Rizaki. Проверьте доступ и попробуйте ещё раз.",
-                "Couldn't download or verify Rizaki. Check access and try again."))
+            download.value = DownloadState.Failed(tr("Не удалось скачать или проверить Dynamic Rizaki. Проверьте доступ и попробуйте ещё раз.",
+                "Couldn't download or verify Dynamic Rizaki. Check access and try again."))
             return
         }
         download.value = DownloadState.Ready(file)
@@ -396,7 +396,7 @@ object UpdateChecker {
         }
     }
 
-    /** Parses a private GitHub Releases response and selects only the Rizaki APK asset. */
+    /** Parses a private GitHub Releases response and selects only the Dynamic Rizaki APK asset. */
     internal fun parseRelease(json: String): Release? {
         val o = Json.parseToJsonElement(json).jsonObject
         val tag = o["tag_name"]?.jsonPrimitive?.contentOrNull ?: return null
@@ -417,7 +417,7 @@ object UpdateChecker {
         )
     }
 
-    /** Compares regular versions and Rizaki's numeric suffix (for example .dinozaki.4). */
+    /** Compares regular versions and Dynamic Rizaki's numeric suffix (for example .dinozaki.4). */
     internal fun isNewer(remote: String, local: String): Boolean {
         data class Parsed(val base: List<Int>, val revision: Int, val prerelease: Boolean)
         fun parse(value: String): Parsed {

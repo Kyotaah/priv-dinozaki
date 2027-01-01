@@ -1,4 +1,4 @@
-# Rizaki
+# Dynamic Rizaki
 
 **An iPhone-inspired Dynamic Island for Android, with deep customization and live activity cards.**
 
@@ -6,7 +6,7 @@
 ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)
 ![Version](https://img.shields.io/badge/version-1.7.5-111111)
 
-Rizaki places a compact, animated island around your phone's camera cutout. It expands into useful cards for music, messages, calls, timers, navigation, downloads, payments and system events. The appearance and behavior are configurable from the companion settings app.
+Dynamic Rizaki places a compact, animated island around your phone's camera cutout. It expands into useful cards for music, messages, calls, timers, navigation, downloads, payments and system events. The appearance and behavior are configurable from the companion settings app.
 
 ## Highlights
 
@@ -20,7 +20,7 @@ Rizaki places a compact, animated island around your phone's camera cutout. It e
 
 ## Features
 
-| Area | What Rizaki includes |
+| Area | What Dynamic Rizaki includes |
 |---|---|
 | Music | Artwork, multiple-player support, playback controls, equalizer, ambient glow, lyrics and Lyrics Room |
 | Notifications | Compact pills, expanded cards, quick replies, per-app rules and read-later history |
@@ -35,9 +35,9 @@ Some capabilities depend on Android version, firmware, installed apps or device 
 
 ## Install and setup
 
-1. Download the current Rizaki APK from the repository's Releases page or a recent GitHub Actions artifact.
+1. Download the current Dynamic Rizaki APK from the repository's Releases page or a recent GitHub Actions artifact.
 2. Install it and complete the in-app setup.
-3. Enable Rizaki's Accessibility service so it can display the island over other apps.
+3. Enable Dynamic Rizaki's Accessibility service so it can display the island over other apps.
 4. Grant notification access for media, notification, timer and download cards.
 5. On XOS / Transsion devices, allow auto-start and remove battery restrictions if the system stops the service.
 
@@ -71,6 +71,6 @@ Most island presentation and settings processing happens locally on the device. 
 
 ## Credits and notices
 
-Rizaki builds on an earlier Android Dynamic Island project and includes separately licensed components. Upstream attribution and the applicable third-party license texts are retained in [NOTICE](NOTICE), `docs/licenses/` and `app/src/main/assets/third-party/`. These component licenses do not automatically license the whole Rizaki application.
+Dynamic Rizaki builds on an earlier Android Dynamic Island project and includes separately licensed components. Upstream attribution and the applicable third-party license texts are retained in [NOTICE](NOTICE), `docs/licenses/` and `app/src/main/assets/third-party/`. These component licenses do not automatically license the whole Dynamic Rizaki application.
 
 Original project: Dynamic Island by Akira9021.

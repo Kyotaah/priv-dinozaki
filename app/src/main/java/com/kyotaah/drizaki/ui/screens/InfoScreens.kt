@@ -215,7 +215,7 @@ fun AppInfoScreen(open: (Screen) -> Unit) {
             onClick = { open(Screen.LAUNCHER) }, color = Tile.Purple) { Arrow() }
 
         SectionHeader(tr("Приложение", "App"))
-        GroupItem(Pos.Single, Icons.Rounded.Info, tr("О Rizaki", "About Rizaki"),
+        GroupItem(Pos.Single, Icons.Rounded.Info, tr("О Dynamic Rizaki", "About Dynamic Rizaki"),
             tr("Что умеет остров", "What the island does"),
             onClick = { open(Screen.ABOUT) }, color = Tile.Indigo) { Arrow() }
     }
@@ -230,7 +230,7 @@ private fun AppHeader(version: String, update: UpdateState) {
         Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Ui.Card).padding(vertical = 26.dp, horizontal = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // Match the black-hole Rizaki launcher artwork.
+        // Match the black-hole Dynamic Rizaki launcher artwork.
         Box(
             Modifier.size(84.dp).clip(RoundedCornerShape(24.dp)).background(Color.Black),
             contentAlignment = Alignment.Center,
@@ -238,7 +238,7 @@ private fun AppHeader(version: String, update: UpdateState) {
             Image(painterResource(R.drawable.app_logo), null, Modifier.requiredSize(84.dp))
         }
         Spacer(Modifier.height(14.dp))
-        Text("Rizaki", color = Ui.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("Dynamic Rizaki", color = Ui.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Text(trf("Версия {0}", "Version {0}", version), color = Ui.Sub, fontSize = 15.sp, modifier = Modifier.padding(top = 2.dp))
         val (label, color) = when (update) {
             UpdateState.UpToDate -> tr("Последняя версия", "Up to date") to Tints.Green
@@ -260,7 +260,7 @@ private fun AppHeader(version: String, update: UpdateState) {
 /** «Об острове»: что он умеет, откуда идея и как устроен. */
 @Composable
 fun IdeaScreen(onBack: () -> Unit) {
-    Page(tr("О Rizaki", "About Rizaki"), onBack) {
+    Page(tr("О Dynamic Rizaki", "About Dynamic Rizaki"), onBack) {
         IslandPreview()
         SectionHeader(tr("Что умеет", "What it does"))
         InfoText(

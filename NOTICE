@@ -2,7 +2,7 @@
 
 ## Upstream project
 
-Rizaki is derived from the Android Dynamic Island project previously identified in this source tree as **Dynamic Island by Akira9021**. The inherited source and documentation point to the upstream repository:
+Dynamic Rizaki is derived from the Android Dynamic Island project previously identified in this source tree as **Dynamic Island by Akira9021**. The inherited source and documentation point to the upstream repository:
 
 - https://github.com/Akira9021/Dynamic-Island-
 
@@ -14,7 +14,7 @@ The original upstream commit ID was not preserved as a distinct parent/import co
 - **Ionicons** — MIT License. The license text is in `docs/licenses/Ionicons-MIT.txt`.
 - **Shizuku API** — MIT License, copyright RikkaW (2021). The bundled license text is in `app/src/main/assets/third-party/shizuku-api-license.txt`.
 
-The relevant license texts accompany the repository. Their inclusion does not mean that the entire Rizaki application is licensed under those component licenses.
+The relevant license texts accompany the repository. Their inclusion does not mean that the entire Dynamic Rizaki application is licensed under those component licenses.
 
 ## Permission and credits
 

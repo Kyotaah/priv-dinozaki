@@ -211,8 +211,8 @@ fun FeaturesScreen(open: (Screen) -> Unit) {
             containerColor = Ui.Card,
             title = { Text(tr("Восстановить резервную копию?", "Restore settings backup?")) },
             text = {
-                Text(tr("Текущие настройки Rizaki будут заменены настройками из выбранного файла. Это действие нельзя отменить без другой резервной копии.",
-                    "Your current Rizaki settings will be replaced by the selected backup. You can only undo this by restoring another backup."))
+                Text(tr("Текущие настройки Dynamic Rizaki будут заменены настройками из выбранного файла. Это действие нельзя отменить без другой резервной копии.",
+                    "Your current Dynamic Rizaki settings will be replaced by the selected backup. You can only undo this by restoring another backup."))
             },
             confirmButton = {
                 TextButton(onClick = {

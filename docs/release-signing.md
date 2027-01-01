@@ -23,7 +23,7 @@ The workflow verifies the certificate fingerprint before signing. It will stop r
 3. Configure the required repository secrets.
 4. Set `versionName` and `versionCode` in `app/build.gradle.kts`.
 5. Push a tag whose name is `v` followed by the exact `versionName`, for example `v1.7.4-dinozaki.7`.
-6. The workflow runs tests and lint, builds the release APK, signs it, verifies the APK signature, and creates a private GitHub Release with the asset named `DynamicRizaki.apk`.
+6. The workflow runs tests and lint, builds the release APK, signs it, verifies the APK signature, and creates a private GitHub Release with the asset named `Rizaki.apk`.
 
 The in-app updater checks GitHub Releases, not Actions artifacts. Debug artifacts are for temporary testing only and are not compatible with the stable update channel.
 
