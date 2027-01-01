@@ -18,7 +18,7 @@ internal data class RizakiSettingsBackup(
 internal object SettingsBackupCodec {
     const val MAX_BACKUP_BYTES = 1_048_576
     private const val APP_MARKER = "Rizaki"
-    private const val LEGACY_APP_MARKER = "Dynamic Rizaki"
+    private const val LEGACY_APP_MARKER = "Dinozaki"
     private const val FORMAT_VERSION = 1
 
     private val json = Json {

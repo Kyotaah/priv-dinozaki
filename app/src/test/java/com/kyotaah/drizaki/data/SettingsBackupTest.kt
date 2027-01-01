@@ -10,9 +10,9 @@ class SettingsBackupTest {
         assertEquals(true, raw.contains("\"app\":\"Rizaki\""))
     }
 
-    @Test fun legacyDynamic RizakiBackupsRemainImportable() {
+    @Test fun legacyDinozakiBackupsRemainImportable() {
         val raw = SettingsBackupCodec.encode(IslandSettings(), ExtraSettings())
-            .replace("\"app\":\"Rizaki\"", "\"app\":\"Dynamic Rizaki\"")
+            .replace("\"app\":\"Rizaki\"", "\"app\":\"Dinozaki\"")
         val restored = SettingsBackupCodec.decode(raw)
         assertEquals(IslandSettings(), restored.settings)
     }
