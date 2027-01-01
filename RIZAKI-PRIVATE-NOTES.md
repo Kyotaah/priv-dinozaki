@@ -22,7 +22,7 @@ This repository contains a private personal-use derivative based on the Dynamic 
 - Expanded camera-side content uses the active landscape rotation across expansion styles, rather than only the Soft expansion style.
 - Collapse swipe handling follows the active landscape rotation.
 - The camera-side upright-card layout is enabled in landscape across expansion styles.
-- Android application ID changed to `com.kyotaah.dinozaki`, so Rizaki can be installed separately from the original app.
+- Android application ID changed to `com.kyotaah.drizaki`, so Rizaki can be installed separately from the original app.
 - App, accessibility, and Quick Settings labels changed to Rizaki.
 - Current app version is `1.7.4-dinozaki.6` (versionCode 59).
 

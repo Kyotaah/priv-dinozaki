@@ -15,3 +15,9 @@ The original upstream commit ID was not preserved as a distinct parent/import co
 - **Shizuku API** — MIT License, copyright RikkaW (2021). The bundled license text is in `app/src/main/assets/third-party/shizuku-api-license.txt`.
 
 The relevant license texts accompany the repository. Their inclusion does not mean that the entire Rizaki application is licensed under those component licenses.
+
+## Permission and credits
+
+The original author has permitted this project to change its notices and credits. Dynamic Rizaki keeps the original authors' names at the end of the credits:
+
+- Dynamic Island by Akira9021 (original project)

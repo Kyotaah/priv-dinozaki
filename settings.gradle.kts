@@ -14,6 +14,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Dinozaki"
+rootProject.name = "Dynamic Rizaki"
 include(":app")
 include(":xposed-stub")
