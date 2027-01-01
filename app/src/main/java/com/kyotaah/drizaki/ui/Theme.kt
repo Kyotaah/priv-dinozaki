@@ -6,6 +6,10 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -65,8 +69,31 @@ private val NeonPalette = UiPalette(
     isLight = false,
 )
 
+// iOS semantic light tokens: grouped #F2F2F7, cards #FFFFFF, label #000, secondary label 60%, tint #007AFF.
+private val LightPalette = UiPalette(
+    Bg = Color(0xFFF2F2F7),
+    Card = Color(0xFFFFFFFF),
+    CardBorder = Color(0xFFE5E5EA),
+    IconBg = Color(0xFFE5E5EA),
+    Primary = Color(0xFF007AFF),
+    OnPrimary = Color(0xFFFFFFFF),
+    Text = Color(0xFF000000),
+    Sub = Color(0x993C3C43),
+    Divider = Color(0x4A3C3C43),
+    Nav = Color(0xFFF9F9F9),
+    Outline = Color(0xFFC7C7CC),
+    InactiveTrack = Color(0xFFE9E9EA),
+    ValueBg = Color(0xFFE5E5EA),
+    PreviewStart = Color(0xFFDCE8F7),
+    PreviewEnd = Color(0xFFC9D9EE),
+    PreviewLight = Color(0xFF8FB6E6),
+    PreviewBorder = Color(0xFFA8C4E6),
+    isLight = true,
+)
+
 private fun paletteFor(theme: UiThemePreset): UiPalette = when (theme) {
     UiThemePreset.NEON -> NeonPalette
+    UiThemePreset.LIGHT -> LightPalette
     UiThemePreset.OBSIDIAN -> NeonPalette.copy(
         Bg = Color(0xFF000000),
         Card = Color(0xFF080B10),
@@ -139,7 +166,8 @@ object Tile {
     val Device = Color(0xFF80DCE8)
 }
 
-private fun UiPalette.toColorScheme(): ColorScheme = darkColorScheme(
+private fun UiPalette.toColorScheme(): ColorScheme =
+    (if (isLight) lightColorScheme() else darkColorScheme()).copy(
     primary = Primary,
     onPrimary = OnPrimary,
     secondary = Primary,
@@ -155,16 +183,21 @@ private fun UiPalette.toColorScheme(): ColorScheme = darkColorScheme(
     secondaryContainer = ValueBg,
     outline = Outline,
     outlineVariant = CardBorder,
-)
+    )
 
 /** The app's saved Dynamic Rizaki theme never changes the independently rendered island surface. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 @Suppress("UNUSED_PARAMETER")
 fun IslandTheme(followSystem: Boolean = false, content: @Composable () -> Unit) {
     val settings by SettingsRepo.state.collectAsState()
     val palette = remember(settings.uiTheme) { paletteFor(settings.uiTheme) }
     val scheme = remember(palette) { palette.toColorScheme() }
-    CompositionLocalProvider(LocalPalette provides palette) {
+    CompositionLocalProvider(
+        LocalPalette provides palette,
+        LocalIndication provides IosIndication,
+        LocalRippleConfiguration provides null,
+    ) {
         MaterialTheme(
             colorScheme = scheme,
             typography = InterTypography,

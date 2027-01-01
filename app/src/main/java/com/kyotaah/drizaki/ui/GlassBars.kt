@@ -52,6 +52,7 @@ internal fun Modifier.glassBar(
     tint: Color = Ui.Nav,
     blurPx: Float = 40f,
     hairline: Color = Color.White.copy(alpha = 0.08f),
+    tintAlpha: Float = 0.55f,
 ): Modifier {
     val backdrop = LocalGlassBackdrop.current
     val blur = backdrop != null && Build.VERSION.SDK_INT >= 31
@@ -75,7 +76,7 @@ internal fun Modifier.glassBar(
                         translate(backdrop.origin.x - pos.x, backdrop.origin.y - pos.y) { drawLayer(backdrop.layer) }
                     }
                     drawLayer(blurLayer)
-                    drawRect(tint.copy(alpha = 0.55f))
+                    drawRect(tint.copy(alpha = tintAlpha))
                 } else {
                     drawRect(tint.copy(alpha = 0.94f))
                 }

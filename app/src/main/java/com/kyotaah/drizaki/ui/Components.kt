@@ -61,6 +61,13 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -103,8 +110,16 @@ import com.kyotaah.drizaki.data.SettingsRepo
 internal val LocalCompactSettings = staticCompositionLocalOf { false }
 internal val LocalBottomBarHeight = compositionLocalOf { 0.dp }
 
+/** Feeds the inline (collapsed) navigation title that the glass nav bar shows once the large title scrolls away. */
+internal class NavBarState {
+    var title by mutableStateOf("")
+    var onBack: (() -> Unit)? by mutableStateOf(null)
+    var progress by mutableFloatStateOf(0f)
+}
+internal val LocalNavBar = staticCompositionLocalOf { NavBarState() }
+
 private val LocalSettingsGroup = staticCompositionLocalOf { false }
-private val SettingsGroupShape = RoundedCornerShape(20.dp)
+private val SettingsGroupShape = RoundedCornerShape(12.dp)
 
 @Composable
 private fun Modifier.settingsSurface(): Modifier = clip(SettingsGroupShape).background(Ui.Card)
@@ -168,6 +183,14 @@ fun Page(
 ) {
     val compact = onBack != null
     val scroll = rememberScrollState()
+    val nav = LocalNavBar.current
+    val collapseStart = with(LocalDensity.current) { (if (compact) 64.dp else 52.dp).toPx() }
+    val collapseSpan = with(LocalDensity.current) { 28.dp.toPx() }
+    SideEffect { nav.title = title; nav.onBack = onBack }
+    LaunchedEffect(scroll, collapseStart) {
+        snapshotFlow { ((scroll.value - collapseStart) / collapseSpan).coerceIn(0f, 1f) }.collect { nav.progress = it }
+    }
+    DisposableEffect(Unit) { onDispose { nav.progress = 0f } }
     CompositionLocalProvider(LocalCompactSettings provides compact) {
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
             val pinned = preview != null &&

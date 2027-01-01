@@ -130,6 +130,7 @@ enum class IslandMaterial(private val ru: String, private val en: String) {
 @Serializable
 enum class UiThemePreset(private val ru: String, private val en: String) {
     NEON("iOS (по умолчанию)", "iOS (default)"),
+    LIGHT("iOS светлая", "iOS Light"),
     OBSIDIAN("AMOLED Obsidian", "AMOLED Obsidian"),
     VIOLET("Ирис", "Iris violet"),
     MINT("Мятный импульс", "Mint pulse"),

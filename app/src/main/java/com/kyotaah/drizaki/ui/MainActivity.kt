@@ -26,6 +26,10 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -210,8 +214,9 @@ private fun AppRoot(launcherSettingsRequest: Int) {
         WhatsNewDialog()
 
         val glass = rememberGlassBackdrop()
+        val navBar = remember { NavBarState() }
         Box(Modifier.fillMaxSize().background(Ui.Bg)) {
-          CompositionLocalProvider(LocalGlassBackdrop provides glass) {
+          CompositionLocalProvider(LocalGlassBackdrop provides glass, LocalNavBar provides navBar) {
             Box(Modifier.fillMaxSize().glassSource(glass)) {
             val key = stack.lastOrNull()?.name ?: "tab$tab"
             AnimatedContent(
@@ -220,9 +225,9 @@ private fun AppRoot(launcherSettingsRequest: Int) {
                     if (targetState.startsWith("tab") && initialState.startsWith("tab")) {
                         fadeIn(tween(220)) togetherWith fadeOut(tween(120))
                     } else if (forward) {
-                        (slideInHorizontally { it / 4 } + fadeIn()) togetherWith (slideOutHorizontally { -it / 8 } + fadeOut())
+                        (slideInHorizontally(iosSpring()) { it / 4 } + fadeIn()) togetherWith (slideOutHorizontally(iosSpring()) { -it / 8 } + fadeOut())
                     } else {
-                        (slideInHorizontally { -it / 8 } + fadeIn()) togetherWith (slideOutHorizontally { it / 4 } + fadeOut())
+                        (slideInHorizontally(iosSpring()) { -it / 8 } + fadeIn()) togetherWith (slideOutHorizontally(iosSpring()) { it / 4 } + fadeOut())
                     }
                 },
                 label = "nav",
@@ -275,6 +280,28 @@ private fun AppRoot(launcherSettingsRequest: Int) {
                 .windowInsetsTopHeight(WindowInsets.statusBars)
                 .glassBar(androidx.compose.ui.graphics.RectangleShape, Ui.Bg, hairline = androidx.compose.ui.graphics.Color.Transparent))
 
+            // iOS inline navigation bar: the large title collapses into it on scroll
+            if (navBar.progress > 0.02f) {
+                Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().graphicsLayer { alpha = navBar.progress }) {
+                    Box(
+                        Modifier.fillMaxWidth()
+                            .glassBar(androidx.compose.ui.graphics.RectangleShape, Ui.Bg,
+                                hairline = androidx.compose.ui.graphics.Color.Transparent, tintAlpha = 0.78f)
+                            .statusBarsPadding().height(44.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        navBar.onBack?.let { back ->
+                            Box(Modifier.align(Alignment.CenterStart).padding(start = 8.dp)) {
+                                IconAction(Icons.AutoMirrored.Rounded.ArrowBack, tr("Назад", "Back"), back)
+                            }
+                        }
+                        Text(navBar.title, color = Ui.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 56.dp))
+                    }
+                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(0.5.dp).background(Ui.Divider))
+                }
+            }
+
             AnimatedVisibility(
                 visible = stack.isEmpty(),
                 enter = slideInVertically { it } + fadeIn(),
@@ -301,97 +328,42 @@ private fun BottomBar(selected: Int, onHeightChange: (Dp) -> Unit, onSelect: (In
     )
     val density = LocalDensity.current
     val titles = tabTitles()
-    val labelStyle = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.sp)
-    val measurer = rememberTextMeasurer()
-    val tabPadding = 3.dp
-    val panelShape = RoundedCornerShape(22.dp)
-    val (singleLineWidths, wordWidths) = remember(titles, labelStyle, density, measurer) {
-        val measureStyle = labelStyle.copy(fontWeight = FontWeight.SemiBold)
-        val iconWidth = with(density) { 56.dp.roundToPx() }
-        val padding = with(density) { 2 * tabPadding.roundToPx() }
-        fun labelWidth(text: String) = measurer.measure(text, measureStyle, softWrap = false, maxLines = 1).size.width
-        fun tabWidth(textWidth: Int) = maxOf(iconWidth, textWidth) + padding
-        val singleLine = titles.map { tabWidth(labelWidth(it)) }
-        val byWord = titles.map { title -> tabWidth(title.split(' ').maxOf { labelWidth(it) }) }
-        singleLine to byWord
-    }
-    BoxWithConstraints(
+    // iOS tab bar: edge-to-edge frosted bar, hairline on top, 10sp medium labels, tinted selection, no shadow.
+    Column(
         Modifier
-            .navigationBarsPadding()
-            .onSizeChanged { onHeightChange(with(density) { it.height.toDp() }) }
-            .padding(start = 14.dp, end = 14.dp, bottom = 12.dp)
-            .widthIn(max = 480.dp)
             .fillMaxWidth()
-            .shadow(8.dp, panelShape)
-            .clip(panelShape)
-            .glassBar(panelShape)
-            .selectableGroup()
-            .padding(6.dp),
+            .onSizeChanged { onHeightChange(with(density) { it.height.toDp() }) }
+            .glassBar(androidx.compose.ui.graphics.RectangleShape, Ui.Nav,
+                hairline = androidx.compose.ui.graphics.Color.Transparent, tintAlpha = 0.78f)
+            .navigationBarsPadding(),
     ) {
-        val available = constraints.maxWidth
-        val rows = if (wordWidths.sum() <= available) {
-            listOf(titles.indices.toList())
-        } else {
-            titles.indices.chunked(2).flatMap { tabs ->
-                if (tabs.sumOf { wordWidths[it] } <= available) listOf(tabs) else tabs.map { listOf(it) }
-            }
-        }
-        // Leave room for the page when Android puts the app in a short window.
-        val scroll = if (rows.size > 1 && maxHeight < 400.dp) rememberScrollState() else null
-        val stripWidths = singleLineWidths.map { it.coerceAtMost(available) }
-        if (scroll != null) {
-            LaunchedEffect(selected, available, stripWidths) {
-                val start = stripWidths.take(selected).sum()
-                val end = start + stripWidths[selected]
-                if (start < scroll.value) scroll.scrollTo(start)
-                else if (end > scroll.value + available) scroll.scrollTo(end - available)
-            }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            val visibleRows = if (scroll == null) rows else listOf(titles.indices.toList())
-            visibleRows.forEach { tabs ->
-                val widths = when {
-                    scroll != null -> stripWidths
-                    tabs.sumOf { singleLineWidths[it] } <= available -> singleLineWidths
-                    else -> wordWidths
-                }
-                val spare = (available - tabs.sumOf { widths[it] }).coerceAtLeast(0)
-                val extraPerTab = spare / tabs.size
-                val extraPixels = spare % tabs.size
-                val rowModifier = if (scroll == null) Modifier else Modifier.horizontalScroll(scroll)
-                Row(Modifier.fillMaxWidth().then(rowModifier), verticalAlignment = Alignment.Top) {
-                    tabs.forEachIndexed { column, index ->
-                        val title = titles[index]
-                        val on = index == selected
-                        val tabWidth = widths[index] + extraPerTab + if (column < extraPixels) 1 else 0
-                        val pill by animateColorAsState(if (on) Ui.Primary else Ui.Nav, tween(200), label = "tab")
-                        val tabModifier = if (scroll == null) Modifier.weight(tabWidth.toFloat())
-                        else Modifier.width(with(density) { tabWidth.toDp() })
-                        Column(
-                            tabModifier
-                                .clip(RoundedCornerShape(24.dp))
-                                .selectable(on, role = Role.Tab, onClick = { onSelect(index) })
-                                .padding(horizontal = tabPadding, vertical = 6.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Box(Modifier.size(width = 56.dp, height = 34.dp).clip(CircleShape).background(pill),
-                                contentAlignment = Alignment.Center) {
-                                Icon(icons[index], title, tint = if (on) Ui.OnPrimary else Ui.Text, modifier = Modifier.size(26.dp))
-                                val features = when (index) {
-                                    1 -> NewFeature.functions
-                                    2 -> NewFeature.appearance
-                                    else -> emptySet()
-                                }
-                                NewFeatureDot(features, Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 5.dp),
-                                    color = if (on) Ui.OnPrimary else Tile.Orange)
-                            }
-                            Spacer(Modifier.height(4.dp))
-                            Text(title, color = if (on) Ui.Text else Ui.Sub, style = labelStyle,
-                                fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, textAlign = TextAlign.Center)
+        Box(Modifier.fillMaxWidth().height(0.5.dp).background(Ui.Divider))
+        Row(Modifier.fillMaxWidth().height(49.dp).selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
+            titles.forEachIndexed { index, title ->
+                val on = index == selected
+                val tint by animateColorAsState(if (on) Ui.Primary else Ui.Sub, tween(150), label = "tab")
+                Column(
+                    Modifier.weight(1f).fillMaxHeight()
+                        .selectable(on, role = Role.Tab, onClick = { onSelect(index) }),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(icons[index], title, tint = tint, modifier = Modifier.size(25.dp))
+                        val features = when (index) {
+                            1 -> NewFeature.functions
+                            2 -> NewFeature.appearance
+                            else -> emptySet()
                         }
+                        NewFeatureDot(features, Modifier.align(Alignment.TopEnd).padding(top = 0.dp, end = 0.dp), color = Tile.Orange)
                     }
+                    Text(title, color = tint, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1,
+                        fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
                 }
             }
         }
     }
 }
+
+/** iOS spring: stiffness 350, critically damped (no overshoot). */
+private fun <T> iosSpring() = androidx.compose.animation.core.spring<T>(dampingRatio = 1f, stiffness = 350f)
