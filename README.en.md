@@ -72,3 +72,5 @@ Most island presentation and settings processing happens locally on the device. 
 ## Credits and notices
 
 Rizaki builds on an earlier Android Dynamic Island project and includes separately licensed components. Upstream attribution and the applicable third-party license texts are retained in [NOTICE](NOTICE), `docs/licenses/` and `app/src/main/assets/third-party/`. These component licenses do not automatically license the whole Rizaki application.
+
+Original project: Dynamic Island by Akira9021.
