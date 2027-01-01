@@ -329,8 +329,8 @@ fun NotesDialog(onDismiss: () -> Unit) {
             if (notes != null) {
                 Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                     Image(
-                        painterResource(R.drawable.release174_player),
-                        contentDescription = tr("Плеер «Волны» с виниловой обложкой", "Waves player with vinyl artwork"),
+                        painterResource(R.drawable.whatsnew_banner),
+                        contentDescription = tr("Dynamic Rizaki: остров с музыкой, уведомлениями и индикаторами", "Dynamic Rizaki: the island with music, notifications and privacy dots"),
                         modifier = Modifier.fillMaxWidth().aspectRatio(1000f / 460f),
                     )
                     ReleaseNotes(notes)

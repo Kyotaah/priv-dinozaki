@@ -4,9 +4,24 @@
 
 ![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)
-![Version](https://img.shields.io/badge/version-1.7.5-111111)
+![Version](https://img.shields.io/badge/version-1.8.0-111111)
+
+<p align="center"><img src="docs/dynamic-rizaki-3d.png" alt="Dynamic Rizaki in 3D" width="900"></p>
 
 Dynamic Rizaki places a compact, animated island around your phone's camera cutout. It expands into useful cards for music, messages, calls, timers, navigation, downloads, payments and system events. The appearance and behavior are configurable from the companion settings app.
+
+<p align="center"><img src="docs/dynamic-rizaki-2d.png" alt="Dynamic Rizaki music, notification and privacy cards" width="900"></p>
+
+*Illustrations of the island, drawn for this project; they are not screenshots.*
+
+## What's new in 1.8
+
+- **Dynamic Rizaki:** new name, app ID `com.kyotaah.drizaki` and a new black-hole icon with a matching themed icon.
+- **iOS-style settings:** flat grouped lists, coloured icon tiles and a frosted-glass tab bar and status bar.
+- **Smarter search:** pick a result and the app opens that setting and highlights it.
+- **Privacy dots inside the capsule:** one merged gradient dot when several are active.
+- **Lyrics Room:** tap a line to seek, number inputs, ambient light background and cleaner glow.
+- **Free bubble drag:** move the second activity anywhere, in landscape too.
 
 ## Highlights
 
@@ -63,7 +78,7 @@ Requirements: JDK 17 and Android SDK 36.
 ./gradlew --no-daemon --max-workers=4 testDebugUnitTest lintDebug assembleDebug
 ```
 
-The debug APK is produced under `app/build/outputs/apk/debug/`. GitHub Actions also runs tests, lint and a debug build on pushes. The debug artifact is versioned as `Rizaki-debug-v1.7.5`. A version tag such as `v1.7.5` builds and signs the release asset `Rizaki.apk` using the repository's configured release secrets.
+The debug APK is produced under `app/build/outputs/apk/debug/`. GitHub Actions also runs tests, lint and a debug build on pushes. The debug artifact is versioned as `Rizaki-debug-v1.8.0`. A version tag such as `v1.8.0` builds and signs the release asset `Rizaki.apk` using the repository's configured release secrets.
 
 ## Privacy
 

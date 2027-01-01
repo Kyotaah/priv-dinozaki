@@ -1,5 +1,26 @@
 # What's new
 
+## [1.8.0] — 2027-01-01
+
+### Dynamic Rizaki
+- The app, its labels and documentation are now **Dynamic Rizaki**; the application ID is `com.kyotaah.drizaki`.
+- New black-hole launcher icon with a transparent foreground and a matching monochrome layer.
+- iOS-style settings UI with frosted-glass tab bar and status-bar strip.
+- Settings search jumps to the chosen setting and highlights it.
+- New README with 2D and 3D preview images (`docs/dynamic-rizaki-2d.png`, `docs/dynamic-rizaki-3d.png`).
+
+### Island
+- Privacy dots inside the capsule, merged gradient dot, face-unlock and lock-screen camera ignored.
+- Lyrics Room tap-to-seek, number inputs, ambient light background and cleaner glow.
+- Free 2D bubble drag (landscape too) and a non-sticking gooey touch.
+- Built-in ad-blocking browser.
+
+### Compatibility
+- The new application ID installs alongside older builds. Export a settings backup first; backups from older builds remain importable.
+- Some features depend on the Android version, device firmware, hardware support or Shizuku setup.
+
+---
+
 ## [1.7.5] — 2027-01-01
 
 ### Rizaki rebrand and launcher refresh
@@ -19,7 +40,7 @@
 - Settings search, individual reset controls and import/export backups.
 
 ### Compatibility
-- The Android application ID is deliberately retained for in-place upgrades from existing installs.
+- (Superseded in 1.8.0: the application ID is now `com.kyotaah.drizaki`.)
 - Settings backups created by older builds remain importable; new backups use the Rizaki marker.
 - Some features depend on the Android version, device firmware, hardware support or Shizuku setup.
 
