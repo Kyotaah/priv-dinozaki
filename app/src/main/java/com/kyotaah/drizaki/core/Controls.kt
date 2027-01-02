@@ -135,8 +135,18 @@ object Controls {
 
     fun seekTo(ms: Long, pkg: String? = null) {
         val controller = mediaController?.takeIf { pkg == null || it.packageName == pkg } ?: return
-        runCatching { controller.transportControls.seekTo(ms) }
+        runCatching { controller.transportControls.seekTo(ms) }.onSuccess {
+            pendingSeek = PendingSeek((pendingSeek?.id ?: 0) + 1, controller.packageName, ms.coerceAtLeast(0L),
+                android.os.SystemClock.elapsedRealtime())
+            onSeek?.invoke()
+        }
     }
+
+    internal var pendingSeek: PendingSeek? = null
+        private set
+
+    /** Lets the media monitor publish the new position without waiting for the player. */
+    @Volatile var onSeek: (() -> Unit)? = null
 
     // Таймер
 

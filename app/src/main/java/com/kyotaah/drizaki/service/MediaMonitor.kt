@@ -225,6 +225,7 @@ class MediaMonitor(private val context: Context) {
         previous.values.forEach { (controller, callback) -> runCatching { controller.unregisterCallback(callback) } }
         bound.clear()
         bound.addAll(next)
+        Controls.onSeek = { handler.post { refresh() } }
         refresh()
     }
 
@@ -300,6 +301,7 @@ class MediaMonitor(private val context: Context) {
             speed = state?.playbackSpeed ?: 1f,
             playing = playing,
             now = now,
+            seek = Controls.pendingSeek?.takeIf { it.pkg == chosen.packageName },
         )
         playbackAnchor = positionAnchor
 
@@ -331,6 +333,7 @@ class MediaMonitor(private val context: Context) {
             loading = loading,
             sessionToken = chosen.sessionToken.takeIf { chosen.packageName == SPOTIFY_PACKAGE },
             mediaId = track.mediaId,
+            seekId = Controls.pendingSeek?.takeIf { it.pkg == chosen.packageName }?.id ?: 0,
         )
 
         // На паузе карточка держится ещё немного и уходит, как на iPhone

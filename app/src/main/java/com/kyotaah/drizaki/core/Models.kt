@@ -32,6 +32,8 @@ data class MediaInfo(
     val sessionToken: MediaSession.Token? = null,
     /** Media-session track/video identifier; used only by sources that require an exact media ID. */
     val mediaId: String = "",
+    /** Changes with every seek made from our UI, so frame clocks jump instead of smoothing over it. */
+    val seekId: Int = 0,
 ) {
     internal val hasPlaybackPosition: Boolean get() = positionMs >= 0L
 
@@ -69,6 +71,13 @@ internal data class PlaybackPositionAnchor(
     }
 }
 
+/** A seek we asked a player for. Players report the old position for a moment afterwards. */
+internal data class PendingSeek(val id: Int, val pkg: String, val targetMs: Long, val atMs: Long)
+
+private const val SEEK_SETTLE_MS = 3_000L
+private const val SEEK_MATCH_MS = 1_500L
+private const val RESUME_JITTER_MS = 1_500L
+
 /**
  * Stabilize MediaSession samples without confusing our extrapolated clock time with the
  * source's last real update time. This prevents notification refreshes from rewinding lyrics.
@@ -81,9 +90,28 @@ internal fun stabilizePlaybackPositionAnchor(
     speed: Float,
     playing: Boolean,
     now: Long,
+    seek: PendingSeek? = null,
 ): PlaybackPositionAnchor {
     val rate = speed.takeIf { it.isFinite() && it > 0f } ?: 1f
     val old = previous?.takeIf { it.key == key }
+
+    if (old != null && seek != null && now - seek.atMs in 0L..SEEK_SETTLE_MS) {
+        val expected = seek.targetMs + if (playing) ((now - seek.atMs) * rate.toDouble()).toLong() else 0L
+        val time = reportedPositionTime?.takeIf { it in 1..now }
+        val afterSeek = reportedPositionMs >= 0L &&
+            if (time != null) time >= seek.atMs else reportedPositionMs != old.sourcePositionMs
+        val reportedNow = reportedPositionMs + if (playing && time != null) ((now - time) * rate.toDouble()).toLong() else 0L
+        val confirmed = afterSeek && kotlin.math.abs(reportedNow - expected) <= SEEK_MATCH_MS
+        return PlaybackPositionAnchor(
+            key = key,
+            positionMs = if (confirmed) reportedNow else expected,
+            positionTime = now,
+            speed = rate,
+            playing = playing,
+            sourcePositionMs = reportedPositionMs.takeIf { it >= 0L } ?: old.sourcePositionMs,
+            sourcePositionTime = time ?: old.sourcePositionTime,
+        )
+    }
 
     if (reportedPositionMs < 0L) {
         if (old != null) {
@@ -106,12 +134,25 @@ internal fun stabilizePlaybackPositionAnchor(
     if (old == null) return next
 
     // A resumed player must not extrapolate through the paused interval.
-    if (!old.playing && playing) return next.copy(positionTime = now)
+    if (!old.playing && playing) {
+        // Players often resume with the sample from before the pause; never step back to it.
+        val stale = reportedPositionMs == old.sourcePositionMs ||
+            (explicitTime != null && old.sourcePositionTime != null && explicitTime <= old.sourcePositionTime)
+        val jitter = old.positionMs - reportedPositionMs in 1L..RESUME_JITTER_MS
+        return next.copy(positionMs = if (stale || jitter) old.positionMs else reportedPositionMs, positionTime = now)
+    }
+
+    if (!old.playing && !playing) {
+        val stale = reportedPositionMs == old.sourcePositionMs ||
+            (explicitTime != null && old.sourcePositionTime != null && explicitTime < old.sourcePositionTime)
+        if (stale) return old.copy(speed = rate)
+    }
 
     if (old.playing && !playing) {
         val hasFreshPosition = explicitTime != null &&
             (old.sourcePositionTime == null || explicitTime > old.sourcePositionTime)
-        val frozen = if (hasFreshPosition) reportedPositionMs else old.positionAt(now)
+        val current = old.positionAt(now)
+        val frozen = if (hasFreshPosition && current - reportedPositionMs !in 1L..RESUME_JITTER_MS) reportedPositionMs else current
         return old.copy(
             positionMs = frozen,
             positionTime = now,

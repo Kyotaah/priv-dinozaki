@@ -133,7 +133,8 @@ internal fun SmoothKaraokeText(
                     val offset = head()
                     if (offset < displayText.length) {
                         drawIntoCanvas {
-                            mask.draw(it.nativeCanvas, offset, 8.dp.toPx(), 2.dp.toPx())
+                            if (glowing) mask.drawGlow(it.nativeCanvas, offset, 6.dp.toPx(), GLOW_BLEED.toPx() * 2, size.width, size.height)
+                            else mask.draw(it.nativeCanvas, offset, 8.dp.toPx(), 2.dp.toPx())
                         }
                     }
                 }
@@ -234,6 +235,51 @@ internal class LyricSweepMask(tailAlpha: Int = 0x52) {
         color = android.graphics.Color.WHITE
     }
 
+    private val dstIn = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
+    private val sung = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE }
+    private val sungPath = android.graphics.Path()
+    private var blurRadius = 0f
+
+    /**
+     * Mask for glowing text. The glow of one line spills into its neighbours, so splitting the mask into hard
+     * per-line rectangles leaves visible box edges on wrapped lyrics. Here the sung area is a single shape with
+     * blurred edges, dim everywhere else.
+     */
+    fun drawGlow(canvas: NativeCanvas, head: Float, feather: Float, extent: Float, width: Float, height: Float) {
+        val text = layout ?: return
+        val textLength = text.layoutInput.text.length
+        if (text.lineCount == 0 || textLength == 0 || head >= textLength) return
+        val line = text.getLineForOffset(head.toInt().coerceIn(0, textLength - 1)).coerceIn(0, text.lineCount - 1)
+        val rtl = text.getParagraphDirection(text.getLineStart(line)) == ResolvedTextDirection.Rtl
+        val x = headX(text, head, line)
+        val top = if (line == 0) -extent else text.getLineTop(line)
+        val bottom = if (line == text.lineCount - 1) height + extent else text.getLineBottom(line)
+        sungPath.rewind()
+        if (line > 0) sungPath.addRect(-extent, -extent, width + extent, top, android.graphics.Path.Direction.CW)
+        if (rtl) sungPath.addRect(x, top, width + extent, bottom, android.graphics.Path.Direction.CW)
+        else sungPath.addRect(-extent, top, x, bottom, android.graphics.Path.Direction.CW)
+        if (blurRadius != feather) {
+            blurRadius = feather
+            sung.maskFilter = android.graphics.BlurMaskFilter(feather, android.graphics.BlurMaskFilter.Blur.NORMAL)
+        }
+        val layer = canvas.saveLayer(-extent, -extent, width + extent, height + extent, dstIn)
+        canvas.drawColor(tailColor)
+        canvas.drawPath(sungPath, sung)
+        canvas.restoreToCount(layer)
+    }
+
+    private fun headX(text: TextLayoutResult, head: Float, line: Int): Float {
+        val start = text.getLineStart(line)
+        val end = text.getLineEnd(line).coerceAtMost(text.layoutInput.text.length)
+        val local = head.coerceIn(start.toFloat(), end.toFloat())
+        val offset = local.toInt().coerceIn(start, end)
+        val x0 = text.getHorizontalPosition(offset, true)
+        val x1 = text.getHorizontalPosition((offset + 1).coerceAtMost(end), true)
+        val rtl = text.getParagraphDirection(start) == ResolvedTextDirection.Rtl
+        val forward = if (rtl) x1 <= x0 else x1 >= x0
+        return if (forward) x0 + (x1 - x0) * (local - offset) else x0
+    }
+
     /**
      * Draw the same tight moving edge as Mochy's SweepBrush: 0.55 em behind the head
      * and 2 dp ahead. The previous 24 dp feather made the sung edge visibly trail.
@@ -260,20 +306,8 @@ internal class LyricSweepMask(tailAlpha: Int = 0x52) {
             canvas.drawRect(-BIG, top(line), BIG, bottom(line), paint)
         }
 
-        val lineStart = text.getLineStart(headLine)
-        val lineEnd = text.getLineEnd(headLine).coerceAtMost(textLength)
-        val localHead = head.coerceIn(lineStart.toFloat(), lineEnd.toFloat())
-        val offset = localHead.toInt().coerceIn(lineStart, lineEnd)
-        val nextOffset = (offset + 1).coerceAtMost(lineEnd)
-        val x0 = text.getHorizontalPosition(offset, true)
-        val x1 = text.getHorizontalPosition(nextOffset, true)
-        val rtl = text.getParagraphDirection(lineStart) == ResolvedTextDirection.Rtl
-        val forward = if (rtl) x1 <= x0 else x1 >= x0
-        val headX = if (forward) {
-            x0 + (x1 - x0) * (localHead - offset)
-        } else {
-            x0
-        }
+        val rtl = text.getParagraphDirection(text.getLineStart(headLine)) == ResolvedTextDirection.Rtl
+        val headX = headX(text, head, headLine)
 
         val soft = softPx.coerceAtLeast(1f)
         val lead = leadPx.coerceAtLeast(0.5f)

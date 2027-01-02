@@ -60,4 +60,19 @@ class PlaybackPositionAnchorTest {
         val next = stabilizePlaybackPositionAnchor(previous, "new", 1_500L, 2_000L, 1f, true, 2_000L)
         assertEquals(1_500L, next.positionAt(2_000L))
     }
+
+    @Test fun `stale sample after a seek does not pull the clock back`() {
+        val previous = PlaybackPositionAnchor("track", 10_000L, 1_000L, 1f, true)
+        val seek = PendingSeek(1, "player", 60_000L, 2_000L)
+        val next = stabilizePlaybackPositionAnchor(previous, "track", 10_000L, 1_000L, 1f, true, 2_500L, seek)
+        assertEquals(60_500L, next.positionAt(2_500L))
+        val later = stabilizePlaybackPositionAnchor(next, "track", 10_000L, 1_000L, 1f, true, 7_000L, seek)
+        assertEquals(65_000L, later.positionAt(7_000L))
+    }
+
+    @Test fun `resume with the pre-pause sample keeps the paused position`() {
+        val paused = PlaybackPositionAnchor("track", 30_000L, 5_000L, 1f, false, 0L, 1_000L)
+        val next = stabilizePlaybackPositionAnchor(paused, "track", 0L, 1_000L, 1f, true, 10_000L)
+        assertEquals(30_000L, next.positionAt(10_000L))
+    }
 }

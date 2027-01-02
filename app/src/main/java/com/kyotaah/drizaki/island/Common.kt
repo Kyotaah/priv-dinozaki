@@ -216,11 +216,14 @@ fun rememberPlaybackTimeline(media: MediaInfo, active: Boolean): State<Long> {
             return@LaunchedEffect
         }
 
+        var seekId = latestMedia.value.seekId
         while (true) {
             if (!IslandBus.screenOn.value) IslandBus.screenOn.first { it }
             withFrameNanos {
                 val now = SystemClock.elapsedRealtime()
                 val m = latestMedia.value
+                // A seek must move the clock even when it is a short step back.
+                if (m.seekId != seekId) { seekId = m.seekId; follower.reset() }
                 position.longValue = follower.step(m.positionAt(now), now, m.playing, m.speed)
             }
         }
